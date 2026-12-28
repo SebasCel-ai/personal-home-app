@@ -1,0 +1,137 @@
+use std::{collections::HashSet, path::Path, time::Duration};
+
+use chrono::Utc;
+use rusqlite::{Connection, TransactionBehavior};
+
+use crate::{Error, Resultado, ajustes, dia, habitos, notas, sitios, tareas};
+
+/// Un cambio de esquema. Ya publicado, no se edita: se agrega otro.
+///
+/// El nombre es `area/numero_descripcion`. Cada área lleva su propia lista,
+/// así dos ramas pueden agregar migraciones sin chocar.
+pub(crate) struct Migracion {
+    pub nombre: &'static str,
+    pub sql: &'static str,
+}
+
+const AREAS: [&[Migracion]; 6] = [
+    tareas::MIGRACIONES,
+    dia::MIGRACIONES,
+    habitos::MIGRACIONES,
+    notas::MIGRACIONES,
+    ajustes::MIGRACIONES,
+    sitios::MIGRACIONES,
+];
+
+/// La base de datos. Cada área agrega sus operaciones en su `datos.rs`.
+pub struct Almacen {
+    pub(crate) conexion: Connection,
+}
+
+impl Almacen {
+    pub fn abrir(ruta: &Path) -> Resultado<Self> {
+        let conexion = Connection::open(ruta)?;
+        conexion.pragma_update(None, "journal_mode", "WAL")?;
+        Self::preparar(conexion)
+    }
+
+    pub fn en_memoria() -> Resultado<Self> {
+        Self::preparar(Connection::open_in_memory()?)
+    }
+
+    fn preparar(mut conexion: Connection) -> Resultado<Self> {
+        // La ventana espera mientras tanto: mejor avisar pronto que congelarse.
+        conexion.busy_timeout(Duration::from_secs(1))?;
+        // Toda escritura lee antes de guardar: se reserva el turno al empezar.
+        conexion.set_transaction_behavior(TransactionBehavior::Immediate);
+        migrar(&mut conexion)?;
+        Ok(Self { conexion })
+    }
+}
+
+fn migrar(conexion: &mut Connection) -> Resultado<()> {
+    let tx = conexion.transaction()?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS migraciones (
+            nombre TEXT PRIMARY KEY NOT NULL,
+            aplicada_en TEXT NOT NULL
+        )",
+    )?;
+    let mut aplicadas: HashSet<String> = tx
+        .prepare("SELECT nombre FROM migraciones")?
+        .query_map([], |fila| fila.get(0))?
+        .collect::<Result<_, _>>()?;
+    for migracion in AREAS.into_iter().flatten() {
+        if !aplicadas.remove(migracion.nombre) {
+            tx.execute_batch(migracion.sql)?;
+            tx.execute(
+                "INSERT INTO migraciones (nombre, aplicada_en) VALUES (?1, ?2)",
+                (migracion.nombre, Utc::now()),
+            )?;
+        }
+    }
+    if !aplicadas.is_empty() {
+        return Err(Error::DatosMasNuevos);
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn migrar_dos_veces_no_repite_nada() {
+        let mut almacen = Almacen::en_memoria().unwrap();
+        migrar(&mut almacen.conexion).unwrap();
+        let total: usize = AREAS.iter().map(|area| area.len()).sum();
+        let guardadas: i64 = almacen
+            .conexion
+            .query_row("SELECT count(*) FROM migraciones", [], |f| f.get(0))
+            .unwrap();
+        assert_eq!(guardadas, total as i64);
+    }
+
+    #[test]
+    fn rechaza_datos_de_una_version_mas_nueva() {
+        let mut almacen = Almacen::en_memoria().unwrap();
+        almacen
+            .conexion
+            .execute("INSERT INTO migraciones VALUES ('futuro/0001', '')", [])
+            .unwrap();
+        assert!(matches!(
+            migrar(&mut almacen.conexion),
+            Err(Error::DatosMasNuevos)
+        ));
+    }
+
+    #[test]
+    fn toda_tabla_esta_lista_para_sincronizar() {
+        let almacen = Almacen::en_memoria().unwrap();
+        let tablas: Vec<String> = almacen
+            .conexion
+            .prepare(
+                "SELECT name FROM sqlite_master WHERE type = 'table'
+                 AND name <> 'migraciones' AND name NOT LIKE 'sqlite_%'",
+            )
+            .unwrap()
+            .query_map([], |f| f.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(!tablas.is_empty());
+        for tabla in tablas {
+            let comunes: i64 = almacen
+                .conexion
+                .query_row(
+                    "SELECT count(*) FROM pragma_table_info(?1)
+                     WHERE name IN ('id', 'actualizado_en', 'borrado')",
+                    [&tabla],
+                    |f| f.get(0),
+                )
+                .unwrap();
+            assert_eq!(comunes, 3, "faltan columnas comunes en {tabla}");
+        }
+    }
+}
