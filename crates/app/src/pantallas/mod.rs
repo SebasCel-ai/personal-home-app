@@ -4,15 +4,18 @@ mod ajustes;
 mod habitos;
 mod hoy;
 mod notas;
+#[cfg(test)]
+mod recorrido;
 
 use slint::{ModelRc, VecModel};
 
 use crate::{VentanaPrincipal, contexto::Contexto};
 
 pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
+    // Primero Notas: guarda lo escrito y cambia tareas antes de que otros lean.
+    notas::conectar(ctx, ventana);
     hoy::conectar(ctx, ventana);
     habitos::conectar(ctx, ventana);
-    notas::conectar(ctx, ventana);
     ajustes::conectar(ctx, ventana);
 
     let ctx = ctx.clone();

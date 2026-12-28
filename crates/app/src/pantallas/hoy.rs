@@ -16,7 +16,11 @@ use nucleo::{
 };
 use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel, Weak};
 
-use crate::{DatosHoy, FaseHoy, PanelHoy, TareaVista, VentanaPrincipal, contexto::Contexto};
+use super::notas::lectura;
+use crate::{
+    DatosHoy, DatosNotas, FaseHoy, PanelHoy, Seccion, TareaVista, VentanaPrincipal,
+    contexto::Contexto,
+};
 
 /// En el orden en que se ven.
 const COLUMNAS: [Columna; 4] = [
@@ -113,6 +117,8 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
     datos.on_guardar_paso(move |paso| h.guardar_paso(&paso));
     let h = hoy.clone();
     datos.on_descartar_paso(move || h.descartar_paso());
+    let h = hoy.clone();
+    datos.on_abrir_nota(move || h.abrir_nota());
 
     let h = hoy.clone();
     datos.on_empezar_enfoque(move || h.empezar_fase(Almacen::empezar_enfoque));
@@ -391,6 +397,29 @@ impl Hoy {
         self.ctx.refrescar();
     }
 
+    /// Abre en Notas la nota de la tarea que toca; si no tiene, la crea.
+    fn abrir_nota(&self) {
+        let (Some(id), Some(ventana)) = (self.siguiente(), self.ventana.upgrade()) else {
+            return;
+        };
+        let nota = self.ctx.cambiar(|almacen, ahora| {
+            let tareas = almacen.tareas()?;
+            let nota = tareas.iter().find(|t| t.id == id).and_then(|t| t.nota_id);
+            match nota {
+                // Pudo borrarse la nota y quedar la tarea.
+                Some(nota) if almacen.nota(nota).is_ok() => Ok(nota),
+                _ => almacen.crear_nota_de_tarea(id, ahora),
+            }
+        });
+        if let Some(nota) = nota {
+            ventana.set_seccion(Seccion::Notas);
+            ventana
+                .global::<DatosNotas>()
+                .invoke_abrir(nota.to_string().into());
+            ventana.invoke_seccion_cambiada();
+        }
+    }
+
     fn empezar_fase(&self, empezar: fn(&mut Almacen, &Momento) -> nucleo::Resultado<()>) {
         if self.ctx.cambiar(empezar).is_some() {
             self.olvidar_avisos();
@@ -467,6 +496,7 @@ impl Hoy {
         let tareas = almacen.tareas()?;
         self.refrescar_tablero(&datos, &tareas, ahora);
         self.refrescar_siguiente(&datos, &tareas);
+        refrescar_nota(&datos, almacen, &tareas)?;
         self.refrescar_pomodoro(&datos, almacen.pomodoro()?, ahora);
         Ok(())
     }
@@ -550,6 +580,21 @@ impl Hoy {
     }
 }
 
+fn refrescar_nota(datos: &DatosHoy, almacen: &Almacen, tareas: &[Tarea]) -> nucleo::Resultado<()> {
+    let en_curso = tareas.iter().find(|t| t.columna == Columna::Curso);
+    let nota = match en_curso.and_then(|t| t.nota_id).map(|id| almacen.nota(id)) {
+        Some(Err(nucleo::Error::NoExiste)) | None => None,
+        Some(nota) => Some(nota?),
+    };
+    datos.set_con_nota(nota.is_some());
+    let (titulo, texto) = nota.map_or_else(Default::default, |nota| {
+        (nota.titulo, lectura::resumen(&nota.cuerpo))
+    });
+    datos.set_nota_titulo(titulo.into());
+    datos.set_nota_texto(texto.into());
+    Ok(())
+}
+
 fn mostrar_tiempo(datos: &DatosHoy, pomodoro: &Pomodoro, ahora: &Momento) {
     let segundos = pomodoro.minutos * 60 - pomodoro.segundos(ahora.utc);
     datos.set_minutos(puntos(pomodoro.minutos));
@@ -597,4 +642,4 @@ fn sincronizar(modelo: &VecModel<TareaVista>, filas: Vec<TareaVista>) {
 }
 
 #[cfg(test)]
-mod pruebas;
+pub(super) mod pruebas;

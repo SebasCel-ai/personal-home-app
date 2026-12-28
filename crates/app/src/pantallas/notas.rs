@@ -4,7 +4,7 @@
 //! primera tecla. Las casillas `[ ]` esperan a una pausa ([`PAUSA`]), a salir
 //! de la línea, a cambiar de nota o de pantalla, o a cerrar la app.
 
-mod lectura;
+pub(super) mod lectura;
 mod lista;
 mod teclas;
 
@@ -178,7 +178,7 @@ fn conectar_editor(p: &Rc<Pantalla>, datos: &DatosNotas) {
     });
     let q = p.clone();
     datos.on_alternar_lectura(move || {
-        q.con_la_nota(|q, a, ahora| q.guardar_y_sincronizar(a, ahora).map(drop));
+        q.con_la_nota(|q, a, ahora| q.guardar_y_sincronizar(a, ahora));
         q.datos(|d| d.set_leyendo(!d.get_leyendo()));
         q.ctx.refrescar();
         q.pedir_foco(FocoNotas::Cuerpo);
@@ -218,7 +218,7 @@ fn conectar_editor(p: &Rc<Pantalla>, datos: &DatosNotas) {
                 d.set_cuerpo(cuerpo.into());
             }
         });
-        q.con_la_nota(|q, a, ahora| q.guardar_y_sincronizar(a, ahora).map(drop));
+        q.con_la_nota(|q, a, ahora| q.guardar_y_sincronizar(a, ahora));
     });
     let q = p.clone();
     datos.on_seguir(move |enlace| match lectura::destino(&enlace) {
@@ -361,19 +361,18 @@ impl Pantalla {
         Ok(())
     }
 
-    /// Devuelve si cambió alguna tarea.
-    fn guardar_y_sincronizar(&self, almacen: &mut Almacen, ahora: &Momento) -> Resultado<bool> {
+    fn guardar_y_sincronizar(&self, almacen: &mut Almacen, ahora: &Momento) -> Resultado<()> {
         self.guardar_texto(almacen, ahora)?;
         self.pausa.stop();
         let Some(id) = self.abierta.get().filter(|_| self.por_sincronizar.get()) else {
-            return Ok(false);
+            return Ok(());
         };
         let hecha = almacen.sincronizar_nota(id, ahora)?;
         self.por_sincronizar.set(false);
         if let Some(cuerpo) = hecha.cuerpo {
             self.poner_cuerpo(cuerpo.into());
         }
-        Ok(hecha.tareas)
+        Ok(())
     }
 
     fn titulo_cambiado(&self) -> Option<SharedString> {
@@ -392,19 +391,19 @@ impl Pantalla {
         Ok(())
     }
 
-    fn guardar_nota(&self, almacen: &mut Almacen, ahora: &Momento) -> Resultado<bool> {
+    fn guardar_nota(&self, almacen: &mut Almacen, ahora: &Momento) -> Resultado<()> {
         self.guardar_titulo(almacen, ahora)?;
         self.guardar_y_sincronizar(almacen, ahora)
     }
 
     fn guardar_todo(&self) {
-        self.con_la_nota(|p, a, ahora| p.guardar_nota(a, ahora).map(drop));
+        self.con_la_nota(|p, a, ahora| p.guardar_nota(a, ahora));
     }
 
     fn sincronizar_en(self: &Rc<Self>, espera: Duration) {
         let p = self.clone();
         self.pausa.start(TimerMode::SingleShot, espera, move || {
-            p.con_la_nota(|p, a, ahora| p.guardar_y_sincronizar(a, ahora).map(drop));
+            p.con_la_nota(|p, a, ahora| p.guardar_y_sincronizar(a, ahora));
         });
     }
 
@@ -635,16 +634,10 @@ impl Pantalla {
     ) -> Resultado<()> {
         let datos = ventana.global::<DatosNotas>();
         // Al salir de la pantalla se guarda todo, casillas incluidas.
-        let tareas = if ventana.get_seccion() == Seccion::Notas {
+        if ventana.get_seccion() == Seccion::Notas {
             self.guardar_texto(almacen, ahora)?;
-            false
         } else {
-            self.guardar_nota(almacen, ahora)?
-        };
-        if tareas {
-            // Las otras pantallas ya leyeron: que lo hagan otra vez.
-            let ctx = self.ctx.clone();
-            Timer::single_shot(Duration::ZERO, move || ctx.refrescar());
+            self.guardar_nota(almacen, ahora)?;
         }
 
         almacen.traer_marcas(ahora)?;

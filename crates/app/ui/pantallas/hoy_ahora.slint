@@ -45,6 +45,7 @@ component PrimerPaso inherits VerticalLayout {
 export component Ahora inherits HorizontalLayout {
     // La puerta ya tiene su punto rojo: no puede haber otro.
     in property <bool> con-punto;
+    in property <bool> ofrece-nota;
 
     property <bool> activo: DatosHoy.fase != FaseHoy.ninguna;
     property <string> que-queda: "Quedan " + DatosHoy.quedan + " min de "
@@ -117,6 +118,10 @@ export component Ahora inherits HorizontalLayout {
             if root.activo: Boton {
                 texto: DatosHoy.viendo-tablero ? "Ver tiempo" : "Ver tablero";
                 pulsado => { DatosHoy.viendo-tablero = !DatosHoy.viendo-tablero; }
+            }
+            if root.ofrece-nota && DatosHoy.en-curso: Boton {
+                texto: DatosHoy.con-nota ? "Ver nota" : "Crear nota";
+                pulsado => { DatosHoy.abrir-nota(); }
             }
             if !root.activo && !DatosHoy.en-curso && DatosHoy.pendientes.length > 1: Boton {
                 texto: "Cambiar";

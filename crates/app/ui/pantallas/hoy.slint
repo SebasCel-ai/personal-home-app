@@ -3,6 +3,7 @@ import { Boton, Campo, Desplazable, Texto } from "../componentes.slint";
 import { DatosHoy, FaseHoy, PanelHoy, TareaVista } from "hoy_datos.slint";
 import { Ahora } from "hoy_ahora.slint";
 import { PanelCerrar, PanelElegir } from "hoy_paneles.slint";
+import { PanelNota } from "hoy_nota.slint";
 import { Puerta } from "hoy_puerta.slint";
 import { Arrastre, PieTablero, Tablero } from "hoy_tablero.slint";
 
@@ -45,6 +46,9 @@ export component PantallaHoy inherits Rectangle {
     // En una ventana baja los bloques se acercan para dejar sitio al tablero.
     property <length> bloque: root.height < 720px ? 20px : Tema.bloque;
 
+    // La nota va bajo el tablero si caben los dos; si no, arriba como acción.
+    property <bool> nota-a-la-vista: DatosHoy.en-curso && !root.con-puerta && DatosHoy.panel == PanelHoy.ninguno && root.height >= 760px;
+
     // Un arrastre a medias no sobrevive a un cambio de sección.
     init => { Arrastre.terminar(); }
 
@@ -74,6 +78,7 @@ export component PantallaHoy inherits Rectangle {
                 Ahora {
                     vertical-stretch: 0;
                     con-punto: DatosHoy.hay-siguiente && !root.con-puerta;
+                    ofrece-nota: !root.nota-a-la-vista;
                 }
                 if !root.con-puerta: Acciones { vertical-stretch: 0; }
                 Rectangle {
@@ -106,6 +111,10 @@ export component PantallaHoy inherits Rectangle {
                         width: 100%;
                         height: 100%;
                     }
+                }
+                if root.nota-a-la-vista: PanelNota {
+                    vertical-stretch: 0;
+                    height: DatosHoy.con-nota ? max(182px, root.height * 0.25) : 76px;
                 }
                 if !root.con-puerta: PieTablero { vertical-stretch: 0; }
             }

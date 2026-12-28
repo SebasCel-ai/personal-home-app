@@ -18,9 +18,9 @@ use crate::{DatosHoy, FaseHoy, PanelHoy, TareaVista, VentanaPrincipal, contexto:
 const ANCHO: u32 = 900;
 const ALTO: u32 = 600;
 
-struct EnMemoria {
-    ventana: Rc<MinimalSoftwareWindow>,
-    reloj: Rc<Cell<Duration>>,
+pub struct EnMemoria {
+    pub ventana: Rc<MinimalSoftwareWindow>,
+    pub reloj: Rc<Cell<Duration>>,
 }
 
 impl Platform for EnMemoria {
@@ -36,7 +36,7 @@ impl Platform for EnMemoria {
 /// La app abierta con datos en memoria.
 struct App {
     pantalla: Rc<MinimalSoftwareWindow>,
-    reloj: Rc<Cell<Duration>>,
+    pub reloj: Rc<Cell<Duration>>,
     ventana: VentanaPrincipal,
     ctx: Contexto,
 }

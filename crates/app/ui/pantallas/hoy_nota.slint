@@ -1,0 +1,66 @@
+import { Movimiento, Tema } from "../tema.slint";
+import { Detalle, Foco, Pulsable, Texto, TextoSuave } from "../componentes.slint";
+import { DatosHoy } from "hoy_datos.slint";
+
+// La nota de la tarea en curso. Un clic la abre, o la crea si no hay.
+export component PanelNota inherits Pulsable {
+    nombre: DatosHoy.con-nota ? "Abrir la nota de esta tarea: " + DatosHoy.nota-titulo
+        : "Crear una nota para esta tarea";
+    pulsado => { DatosHoy.abrir-nota(); }
+
+    Rectangle {
+        background: root.encima ? Tema.linea : Tema.panel;
+        border-radius: Tema.radio-panel;
+        clip: true;
+        animate background { duration: Movimiento.rapido; easing: Movimiento.curva; }
+
+        if DatosHoy.con-nota: VerticalLayout {
+            padding: 28px;
+            padding-left: 32px;
+            padding-right: 32px;
+            alignment: start;
+
+            Detalle {
+                text: "Nota de esta tarea";
+                accessible-role: none;
+            }
+            Rectangle { height: 6px; }
+            Texto {
+                text: DatosHoy.nota-titulo;
+                font-size: Tema.letra-seccion;
+                font-weight: 500;
+                accessible-role: none;
+            }
+            Rectangle { height: 12px; }
+            HorizontalLayout {
+                alignment: start;
+                Texto {
+                    width: min(Tema.ancho-lectura, root.width - 64px);
+                    // Lo que queda del panel; lo que no cabe acaba en puntos.
+                    height: max(0px, root.height - 128px);
+                    text: DatosHoy.nota-texto != "" ? DatosHoy.nota-texto : "Todavía está vacía.";
+                    color: DatosHoy.nota-texto != "" ? Tema.texto : Tema.texto-suave;
+                    font-size: Tema.letra-cuerpo;
+                    // La letra ya trae 1.2: en total, 1.6.
+                    line-height-factor: 1.33;
+                    wrap: word-wrap;
+                    vertical-alignment: top;
+                    accessible-role: none;
+                }
+            }
+        }
+        if !DatosHoy.con-nota: VerticalLayout {
+            padding-left: 32px;
+            padding-right: 32px;
+            alignment: center;
+            TextoSuave {
+                text: "Crear una nota para esta tarea";
+                accessible-role: none;
+            }
+        }
+    }
+    Foco {
+        border-radius: Tema.radio-panel;
+        visto: root.enfocado;
+    }
+}

@@ -21,6 +21,11 @@ export global DatosHoy {
     in property <bool> sugiere-paso;
     in property <bool> hubo-hechas;
 
+    // La nota de la tarea en curso.
+    in property <bool> con-nota;
+    in property <string> nota-titulo;
+    in property <string> nota-texto;
+
     in property <[TareaVista]> bandeja;
     in property <[TareaVista]> hoy;
     in property <[TareaVista]> curso;
@@ -76,6 +81,8 @@ export global DatosHoy {
     callback elegir-siguiente(id: string);
     callback guardar-paso(texto: string) -> bool;
     callback descartar-paso();
+    // Abre la nota de la tarea en curso; si no tiene, la crea.
+    callback abrir-nota();
 
     callback empezar-enfoque();
     callback empezar-descanso();
