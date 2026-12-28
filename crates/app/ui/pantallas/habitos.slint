@@ -1,0 +1,35 @@
+import { Tema } from "../tema.slint";
+import { Pantalla, PuntoAhora, Texto, TextoSuave } from "../componentes.slint";
+
+export struct HabitoVista {
+    id: string,
+    nombre: string,
+    cumplido: bool,
+    // El primero de hoy sin cumplir.
+    ahora: bool,
+}
+
+export global DatosHabitos {
+    in property <[HabitoVista]> de-hoy;
+}
+
+export component PantallaHabitos inherits Pantalla {
+    titulo: "Hábitos";
+
+    if DatosHabitos.de-hoy.length == 0: TextoSuave { text: "Hoy no toca ningún hábito."; }
+
+    for habito in DatosHabitos.de-hoy: HorizontalLayout {
+        spacing: Tema.espacio * 2;
+
+        VerticalLayout {
+            width: 8px;
+            alignment: center;
+            if habito.ahora: PuntoAhora { }
+        }
+        Texto {
+            text: habito.nombre;
+            horizontal-stretch: 1;
+        }
+        TextoSuave { text: habito.cumplido ? "Cumplido" : "Pendiente"; }
+    }
+}

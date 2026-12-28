@@ -1,0 +1,69 @@
+import { Tema } from "../tema.slint";
+import { Boton, Campo, Pantalla, PuntoAhora, Subtitulo, Texto, TextoSuave } from "../componentes.slint";
+
+export struct TareaVista {
+    id: string,
+    titulo: string,
+}
+
+export global DatosHoy {
+    in property <bool> hay-siguiente;
+    in property <TareaVista> siguiente;
+    in property <[TareaVista]> en-hoy;
+    in property <[TareaVista]> bandeja;
+
+    callback crear(titulo: string) -> bool;
+    callback terminar(id: string);
+}
+
+component Lista inherits VerticalLayout {
+    in property <string> titulo;
+    in property <[TareaVista]> tareas;
+
+    spacing: Tema.espacio;
+    alignment: start;
+
+    Subtitulo { text: root.titulo; }
+    for tarea in root.tareas: Texto { text: tarea.titulo; }
+    if root.tareas.length == 0: TextoSuave { text: "Nada por ahora."; }
+}
+
+export component PantallaHoy inherits Pantalla {
+    titulo: "Hoy";
+
+    HorizontalLayout {
+        spacing: Tema.espacio * 2;
+
+        if DatosHoy.hay-siguiente: VerticalLayout {
+            alignment: center;
+            PuntoAhora { }
+        }
+        Texto {
+            text: DatosHoy.hay-siguiente ? DatosHoy.siguiente.titulo : "Nada pendiente.";
+            font-size: Tema.letra-grande;
+            horizontal-stretch: 1;
+        }
+        if DatosHoy.hay-siguiente: Boton {
+            texto: "Terminar";
+            pulsado => { DatosHoy.terminar(DatosHoy.siguiente.id); }
+        }
+    }
+
+    nueva := Campo {
+        pista: "Anotar en la Bandeja";
+        aceptado(texto) => {
+            if (DatosHoy.crear(texto)) {
+                nueva.texto = "";
+            }
+        }
+    }
+
+    Lista {
+        titulo: "Hoy";
+        tareas: DatosHoy.en-hoy;
+    }
+    Lista {
+        titulo: "Bandeja";
+        tareas: DatosHoy.bandeja;
+    }
+}

@@ -1,0 +1,170 @@
+import { ScrollView } from "std-widgets.slint";
+import { Tema } from "tema.slint";
+
+// Marca lo que toca ahora. Uno por pantalla como máximo.
+export component PuntoAhora inherits Rectangle {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: Tema.acento;
+}
+
+export component Texto inherits Text {
+    color: Tema.texto;
+    font-size: Tema.letra-normal;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component TextoSuave inherits Texto {
+    color: Tema.texto-suave;
+}
+
+export component Subtitulo inherits TextoSuave {
+    font-size: Tema.letra-chica;
+    font-weight: 500;
+}
+
+export component Boton inherits Rectangle {
+    in property <string> texto;
+    // Para opciones que quedan marcadas, como las de un grupo.
+    in property <bool> marcable: false;
+    in property <bool> elegido: false;
+    in property <bool> activo: true;
+    in property <TextHorizontalAlignment> alineacion: center;
+    callback pulsado();
+
+    height: 36px;
+    min-width: etiqueta.preferred-width + 32px;
+    horizontal-stretch: 0;
+    border-radius: Tema.radio;
+    border-width: 1px;
+    border-color: foco.has-focus ? Tema.texto : transparent;
+    background: root.elegido || zona.has-hover ? Tema.linea : Tema.panel;
+    opacity: root.activo ? 1 : 0.5;
+    animate background { duration: Tema.rapido; }
+
+    accessible-role: button;
+    accessible-label: root.texto;
+    accessible-enabled: root.activo;
+    accessible-checkable: root.marcable;
+    accessible-checked: root.elegido;
+    accessible-action-default => {
+        if (root.activo) {
+            root.pulsado();
+        }
+    }
+
+    foco := FocusScope {
+        enabled: root.activo;
+        key-pressed(evento) => {
+            if (evento.text == " " || evento.text == Key.Return) {
+                root.pulsado();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    zona := TouchArea {
+        enabled: root.activo;
+        mouse-cursor: pointer;
+        clicked => { root.pulsado(); }
+    }
+
+    etiqueta := Texto {
+        x: 16px;
+        width: parent.width - 32px;
+        text: root.texto;
+        font-weight: 500;
+        horizontal-alignment: root.alineacion;
+        accessible-role: none;
+    }
+}
+
+export component Campo inherits Rectangle {
+    in property <string> pista;
+    in-out property <string> texto <=> entrada.text;
+    callback aceptado(texto: string);
+
+    height: 40px;
+    border-radius: Tema.radio;
+    border-width: 1px;
+    border-color: entrada.has-focus ? Tema.texto-suave : Tema.linea;
+    background: Tema.panel;
+    animate border-color { duration: Tema.rapido; }
+
+    if entrada.text == "": TextoSuave {
+        x: 12px;
+        width: parent.width - 24px;
+        text: root.pista;
+        accessible-role: none;
+    }
+
+    entrada := TextInput {
+        x: 12px;
+        width: parent.width - 24px;
+        color: Tema.texto;
+        font-size: Tema.letra-normal;
+        selection-background-color: Tema.linea;
+        selection-foreground-color: Tema.texto;
+        vertical-alignment: center;
+        single-line: true;
+        accessible-role: text-input;
+        accessible-label: root.pista;
+        accepted => { root.aceptado(self.text); }
+    }
+}
+
+// Título y contenido con desplazamiento: la base de cada pantalla.
+export component Pantalla inherits Rectangle {
+    in property <string> titulo;
+
+    ScrollView {
+        VerticalLayout {
+            padding: Tema.margen;
+            spacing: Tema.espacio * 3;
+            alignment: start;
+
+            Texto {
+                text: root.titulo;
+                font-size: Tema.letra-titulo;
+                font-weight: 600;
+                accessible-role: text;
+            }
+
+            @children
+        }
+    }
+}
+
+// Los errores al guardar se ven aquí hasta que la persona los cierra.
+export component AvisoError inherits Rectangle {
+    in property <string> mensaje;
+    callback cerrado();
+
+    background: Tema.panel;
+    border-width: 1px;
+    border-color: Tema.linea;
+    border-radius: Tema.radio;
+
+    HorizontalLayout {
+        padding: Tema.espacio * 2;
+        spacing: Tema.espacio * 2;
+
+        Texto {
+            text: root.mensaje;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+            accessible-role: text;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Boton {
+                texto: "Entendido";
+                pulsado => { root.cerrado(); }
+            }
+        }
+    }
+}

@@ -1,0 +1,47 @@
+import { Tema } from "../tema.slint";
+import { Boton, Pantalla, Subtitulo, Texto, TextoSuave } from "../componentes.slint";
+
+export struct FilaAjuste {
+    nombre: string,
+    valor: string,
+}
+
+export global DatosAjustes {
+    in property <[string]> letras;
+    in property <string> letra;
+    in property <[FilaAjuste]> filas;
+
+    callback elegir-letra(letra: string);
+}
+
+export component PantallaAjustes inherits Pantalla {
+    titulo: "Ajustes";
+
+    VerticalLayout {
+        spacing: Tema.espacio;
+        Subtitulo { text: "Letra"; }
+        HorizontalLayout {
+            spacing: Tema.espacio;
+            alignment: start;
+            for letra in DatosAjustes.letras: Boton {
+                texto: letra;
+                marcable: true;
+                elegido: letra == DatosAjustes.letra;
+                pulsado => { DatosAjustes.elegir-letra(letra); }
+            }
+        }
+    }
+
+    for fila in DatosAjustes.filas: HorizontalLayout {
+        spacing: Tema.espacio * 2;
+
+        TextoSuave {
+            text: fila.nombre;
+            width: 200px;
+        }
+        Texto {
+            text: fila.valor;
+            horizontal-stretch: 1;
+        }
+    }
+}

@@ -1,0 +1,43 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod bloqueo;
+mod contexto;
+mod pantallas;
+mod rutas;
+
+use std::{error::Error, time::Duration};
+
+use nucleo::Almacen;
+use slint::{ComponentHandle, Timer, TimerMode};
+
+use contexto::Contexto;
+
+slint::include_modules!();
+
+/// Cada cuánto se relee todo, para notar el cambio de día.
+const PULSO: Duration = Duration::from_secs(30);
+
+fn main() -> Result<(), slint::PlatformError> {
+    let almacen = match abrir_datos() {
+        Ok(almacen) => almacen,
+        Err(error) => {
+            let ventana = VentanaFallo::new()?;
+            ventana.set_mensaje(error.to_string().into());
+            return ventana.run();
+        }
+    };
+
+    let ventana = VentanaPrincipal::new()?;
+    let ctx = Contexto::nuevo(almacen, &ventana);
+    pantallas::conectar(&ctx, &ventana);
+    bloqueo::conectar(&ctx);
+    ctx.refrescar();
+
+    let pulso = Timer::default();
+    pulso.start(TimerMode::Repeated, PULSO, move || ctx.refrescar());
+    ventana.run()
+}
+
+fn abrir_datos() -> Result<Almacen, Box<dyn Error>> {
+    Ok(Almacen::abrir(&rutas::base_de_datos()?)?)
+}

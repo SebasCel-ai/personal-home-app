@@ -1,0 +1,34 @@
+import "../fuentes/figtree/Figtree-Regular.ttf";
+import "../fuentes/figtree/Figtree-Medium.ttf";
+import "../fuentes/figtree/Figtree-SemiBold.ttf";
+import "../fuentes/geist/Geist-Regular.ttf";
+import "../fuentes/geist/Geist-Medium.ttf";
+import "../fuentes/geist/Geist-SemiBold.ttf";
+import "../fuentes/outfit/Outfit-Regular.ttf";
+import "../fuentes/outfit/Outfit-Medium.ttf";
+import "../fuentes/outfit/Outfit-SemiBold.ttf";
+
+export global Tema {
+    // La cambia Rust según Ajustes.
+    in property <string> letra: "Figtree";
+
+    out property <color> fondo: #000000;
+    out property <color> lateral: #0E0E0D;
+    out property <color> panel: #181817;
+    out property <color> linea: #30302E;
+    out property <color> texto: #F2F2F0;
+    out property <color> texto-suave: #B4B4B0;
+    // Solo para el punto de lo que toca ahora.
+    out property <color> acento: #FF4438;
+
+    out property <length> letra-chica: 13px;
+    out property <length> letra-normal: 15px;
+    out property <length> letra-grande: 20px;
+    out property <length> letra-titulo: 28px;
+
+    out property <length> espacio: 8px;
+    out property <length> margen: 40px;
+    out property <length> radio: 8px;
+
+    out property <duration> rapido: 160ms;
+}

@@ -1,0 +1,28 @@
+import { Tema } from "../tema.slint";
+import { Pantalla, Texto, TextoSuave } from "../componentes.slint";
+
+export struct NotaVista {
+    id: string,
+    titulo: string,
+    carpeta: string,
+}
+
+export global DatosNotas {
+    in property <[NotaVista]> notas;
+}
+
+export component PantallaNotas inherits Pantalla {
+    titulo: "Notas";
+
+    if DatosNotas.notas.length == 0: TextoSuave { text: "Todavía no hay notas."; }
+
+    for nota in DatosNotas.notas: HorizontalLayout {
+        spacing: Tema.espacio * 2;
+
+        Texto {
+            text: nota.titulo;
+            horizontal-stretch: 1;
+        }
+        TextoSuave { text: nota.carpeta; }
+    }
+}
