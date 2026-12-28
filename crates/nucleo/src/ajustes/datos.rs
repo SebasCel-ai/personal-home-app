@@ -3,7 +3,7 @@ use std::path::Path;
 use chrono::{NaiveDate, NaiveTime};
 use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
 
-use super::{Ajustes, Cambio, Pendiente, reglas};
+use super::{Ajustes, Cambio, Pendiente, SITIO_FIJO, reglas};
 use crate::{Almacen, Error, Id, Momento, Resultado};
 
 /// Los ajustes que valen hoy según el reloj del equipo.
@@ -18,6 +18,10 @@ fn vigentes(conexion: &Connection, dia: NaiveDate) -> Resultado<Ajustes> {
         if pendiente.desde <= dia {
             pendiente.cambio.aplicar(&mut ajustes);
         }
+    }
+    // Por si se quitó con una versión que lo dejaba.
+    if !reglas::cubre(&ajustes.sitios_bloqueados, SITIO_FIJO) {
+        ajustes.sitios_bloqueados.insert(0, SITIO_FIJO.into());
     }
     Ok(ajustes)
 }
@@ -75,8 +79,12 @@ fn pendientes(conexion: &Connection) -> Resultado<Vec<Pendiente>> {
                 desde: fila.get(3)?,
             })
         })?
-        .collect::<Result<_, _>>()?;
-    Ok(pendientes)
+        .collect::<Result<Vec<Pendiente>, _>>()?;
+    let fijo = Cambio::QuitarBloqueado(SITIO_FIJO.into());
+    Ok(pendientes
+        .into_iter()
+        .filter(|p| p.cambio != fijo)
+        .collect())
 }
 
 fn cambio_de(fila: &Row) -> rusqlite::Result<Cambio> {

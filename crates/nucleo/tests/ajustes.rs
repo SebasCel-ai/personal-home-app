@@ -124,7 +124,7 @@ fn en_un_mismo_guardado_cada_cambio_sigue_su_regla() {
         x.letra = Letra::Geist;
         x.minutos_instagram = 10;
         x.cerrar_desde = "20:00:00".parse().unwrap();
-        x.sitios_bloqueados = sitios(&["youtube.com", "x.com"]);
+        x.sitios_bloqueados = sitios(&["tiktok.com", "x.com"]);
     });
     let hoy = vigentes(&a, &dia(10));
     assert_eq!(hoy.letra, Letra::Geist);
@@ -143,7 +143,7 @@ fn en_un_mismo_guardado_cada_cambio_sigue_su_regla() {
     assert_eq!(
         cambios,
         [
-            Cambio::QuitarBloqueado("tiktok.com".into()),
+            Cambio::QuitarBloqueado("youtube.com".into()),
             Cambio::CerrarDesde("20:00:00".parse().unwrap()),
         ]
     );
@@ -175,13 +175,13 @@ fn se_puede_cancelar_lo_pendiente() {
     let mut a = almacen();
     guardar(&mut a, &dia(10), |x| {
         x.minutos_instagram = 30;
-        x.sitios_bloqueados.clear();
+        x.sitios_bloqueados = sitios(&["tiktok.com"]);
     });
     let pendientes = a.ajustes_pendientes(dia(10).dia).unwrap();
     for pendiente in &pendientes {
         a.cancelar_pendiente(pendiente.id, &dia(10)).unwrap();
     }
-    assert_eq!(pendientes.len(), 3);
+    assert_eq!(pendientes.len(), 2);
     assert_eq!(vigentes(&a, &dia(11)), Ajustes::default());
     let otra_vez = a.cancelar_pendiente(pendientes[0].id, &dia(10));
     assert!(matches!(otra_vez, Err(Error::NoExiste)));
@@ -205,8 +205,10 @@ fn atrasar_el_reloj_no_adelanta_un_cambio() {
 #[test]
 fn atrasar_el_reloj_devuelve_el_bloqueo_que_valia() {
     let mut a = almacen();
-    guardar(&mut a, &dia(10), |x| x.sitios_bloqueados.clear());
-    assert!(vigentes(&a, &dia(11)).sitios_bloqueados.is_empty());
+    guardar(&mut a, &dia(10), |x| {
+        x.sitios_bloqueados = sitios(&["tiktok.com"]);
+    });
+    assert_eq!(vigentes(&a, &dia(11)).sitios_bloqueados, ["tiktok.com"]);
     assert_eq!(vigentes(&a, &dia(10)), Ajustes::default());
     // Endurecer sigue valiendo al instante aunque el reloj esté atrasado.
     guardar(&mut a, &dia(9), |x| x.minutos_instagram = 0);
@@ -286,4 +288,47 @@ fn la_copia_tiene_todo_y_no_pisa_otro_archivo() {
     assert_eq!(vigentes(&abierta, &dia(10)).letra, Letra::Outfit);
     drop((a, abierta));
     std::fs::remove_dir_all(&carpeta).unwrap();
+}
+
+#[test]
+fn tiktok_no_se_puede_quitar() {
+    let mut a = almacen();
+    for lista in [&["youtube.com"][..], &["m.tiktok.com"], &[]] {
+        let pedidos = Ajustes {
+            sitios_bloqueados: sitios(lista),
+            ..Ajustes::default()
+        };
+        let error = a.guardar_ajustes(&pedidos, &dia(10)).unwrap_err();
+        assert!(error.to_string().contains("TikTok"));
+    }
+    assert!(a.ajustes_pendientes(dia(10).dia).unwrap().is_empty());
+    assert_eq!(vigentes(&a, &dia(12)), Ajustes::default());
+}
+
+/// Una versión anterior sí dejaba quitarlo.
+#[test]
+fn tiktok_vuelve_si_una_version_anterior_lo_quito() {
+    let ruta = std::env::temp_dir().join(format!("quiet-home-tiktok-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&ruta);
+    let mut a = Almacen::abrir(&ruta).unwrap();
+    guardar(&mut a, &dia(10), |x| x.minutos_instagram = 5);
+    let cruda = rusqlite::Connection::open(&ruta).unwrap();
+    cruda
+        .execute_batch(
+            "INSERT INTO ajustes_pendientes (id, tipo, valor, desde, actualizado_en)
+             VALUES ('00000000-0000-0000-0000-000000000001', 'bloqueado', 'tiktok.com',
+                '2026-03-11', '2026-03-10 14:00:00+00:00');",
+        )
+        .unwrap();
+    assert!(a.ajustes_pendientes(dia(10).dia).unwrap().is_empty());
+    let todos = ["tiktok.com", "youtube.com"];
+    assert_eq!(vigentes(&a, &dia(12)).sitios_bloqueados, todos);
+    cruda
+        .execute("UPDATE ajustes SET sitios_bloqueados = 'youtube.com'", [])
+        .unwrap();
+    assert_eq!(vigentes(&a, &dia(12)).sitios_bloqueados, todos);
+    drop((a, cruda));
+    for resto in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{resto}", ruta.display()));
+    }
 }

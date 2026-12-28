@@ -1,6 +1,7 @@
 //! Preferencias. Mientras no se guarde nada valen las de [`Ajustes::default`].
 //!
 //! Aflojar un bloqueo vale desde el día siguiente; endurecerlo, al instante.
+//! TikTok no se puede quitar.
 //! Lo que vale hoy lo da [`Almacen::ajustes`](crate::Almacen::ajustes).
 
 mod datos;
@@ -27,6 +28,8 @@ pub(crate) const MIGRACIONES: &[Migracion] = &[
 ];
 
 pub const MAXIMO_INSTAGRAM: u32 = 30;
+/// Queda siempre bloqueado: no se puede quitar.
+pub const SITIO_FIJO: &str = "tiktok.com";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Letra {
@@ -94,7 +97,7 @@ impl Default for Ajustes {
             minutos_descanso: 5,
             cerrar_desde: NaiveTime::from_hms_opt(21, 0, 0).expect("hora válida"),
             minutos_instagram: 20,
-            sitios_bloqueados: vec!["tiktok.com".into(), "youtube.com".into()],
+            sitios_bloqueados: vec![SITIO_FIJO.into(), "youtube.com".into()],
             sitios_tras_cierre: vec!["instagram.com".into()],
         }
     }
@@ -110,6 +113,9 @@ impl Ajustes {
             return error(format!(
                 "Instagram admite {MAXIMO_INSTAGRAM} minutos como máximo."
             ));
+        }
+        if !reglas::cubre(&self.sitios_bloqueados, SITIO_FIJO) {
+            return error("TikTok queda siempre bloqueado.".into());
         }
         let sitios = self
             .sitios_bloqueados

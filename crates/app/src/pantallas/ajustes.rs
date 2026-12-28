@@ -11,7 +11,7 @@ use directories::UserDirs;
 use nucleo::{
     Ajustes, Almacen, Letra, Momento,
     ajustes::{
-        Cambio, MAXIMO_INSTAGRAM, Pendiente,
+        Cambio, MAXIMO_INSTAGRAM, Pendiente, SITIO_FIJO,
         reglas::{cubre, dominio_de, repartir},
     },
 };
@@ -348,6 +348,7 @@ fn pintar(
                 ("Se quita desde mañana".into(), "Conservar")
             }
             None if quitado => ("Se quita al guardar".into(), "Conservar"),
+            None if sitio == SITIO_FIJO => (String::new(), ""),
             None => (String::new(), "Quitar"),
         };
         SitioVista {
@@ -434,14 +435,14 @@ mod pruebas {
     #[test]
     fn el_borrador_solo_cambia_lo_que_se_toco() {
         let mut e = estado();
-        e.borrador.quitados.push("tiktok.com".into());
+        e.borrador.quitados.push("youtube.com".into());
         let otros = Ajustes {
             minutos_instagram: 5,
             ..Ajustes::default()
         };
         let pedidos = e.borrador.sobre(&otros);
         assert_eq!(pedidos.minutos_instagram, 5);
-        assert_eq!(pedidos.sitios_bloqueados, ["youtube.com"]);
+        assert_eq!(pedidos.sitios_bloqueados, ["tiktok.com"]);
     }
 
     #[test]

@@ -10,7 +10,7 @@ App nativa en Rust con interfaz en Slint. Cómo está hecha: [arquitectura.md](a
 - La app nunca muestra cuánto falta para abrir redes ni recuerda el ocio disponible. Solo se mencionan al intentar entrar a un sitio bloqueado, y en Ajustes.
 - Hoy admite 3 tareas contando la que está En curso, y En curso admite 1. Sin horas, salvo cosas que de verdad la tienen.
 - Cerrar el día se activa al cumplir lo elegido o desde la hora configurada en Ajustes (21:00 de entrada). Abre Instagram 20 minutos (máximo 30). Después se puede seguir trabajando; no se renueva el cupo.
-- TikTok y YouTube, siempre bloqueados. Los videos se ven solo desde "Para ver", uno a la vez y sin recomendaciones.
+- TikTok, siempre bloqueado: no se puede quitar. YouTube empieza bloqueado y se puede quitar en Ajustes, con efecto desde mañana. Los videos se ven solo desde "Para ver", uno a la vez y sin recomendaciones.
 - Aflojar un bloqueo vale desde mañana; endurecerlo, al instante.
 - Una línea `[ ]` en una nota crea una tarea enlazada en la Bandeja. Marcarla en un lado la marca en el otro.
 - Registro de sitios: solo dominio y tiempo, guardado en el equipo.
