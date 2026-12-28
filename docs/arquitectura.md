@@ -61,7 +61,8 @@ Cada área tiene su lista `MIGRACIONES` y sus archivos `.sql`. Para cambiar el e
 
 ## Bloqueo de sitios
 
-- Un hilo de `guardian` espera los avisos de Windows sobre la ventana al frente. Solo si es Chrome, Edge, Brave o Firefox lee su barra con UI Automation, al cambiar el título y una vez por segundo. No entra en el contenido de la página.
+- Un hilo de `guardian` espera los avisos de Windows sobre la ventana al frente. Solo si es Helium, Chrome, Edge, Brave o Firefox lee su barra con UI Automation, al cambiar el título y una vez por segundo. No entra en el contenido de la página.
+- Helium es el navegador principal. Su programa se llama `chrome.exe`, como el de Chrome, y conserva los mismos controles, también con barra mínima, modo zen o pestañas verticales.
 - De la dirección se usa solo el dominio. La dirección y el título nunca salen de la memoria.
 - La app tapa la página con `VentanaBloqueo`, colocada justo encima del navegador y sin quitarle el foco. Pestañas y barra quedan libres para salir de ahí. Con Alt+Tab se llega a su botón.
 - Las ventanas privadas se bloquean igual, pero no se miden. Por eso los sitios tras cierre no abren en ellas.
