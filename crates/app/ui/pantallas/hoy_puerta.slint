@@ -1,0 +1,64 @@
+import { Movimiento, Tema } from "../tema.slint";
+import { Texto, TextoSuave } from "../componentes.slint";
+import { Aparece, DatosHoy, FaseHoy } from "hoy_datos.slint";
+
+// Un punto por minuto, en forma de puerta: sube por la izquierda, cruza el
+// dintel y baja por la derecha. Con 25 quedan 10, 5 y 10. Un descanso corto cabe
+// en el dintel.
+export component Puerta inherits Aparece {
+    property <int> total: DatosHoy.minutos;
+    property <int> pasados: root.total - DatosHoy.quedan;
+    property <length> recorrido: 2 * 315px + 246px;
+    property <length> separacion: root.recorrido / max(1, root.total - 1);
+    property <length> punto: root.total <= 7 ? 18px : min(18px, root.separacion * 0.55);
+
+    pure function avance(i: int) -> length {
+        root.total <= 7 ? 438px + (i - (root.total - 1) / 2) * 41px
+            : root.total != 25 ? i * root.separacion
+            : i < 10 ? i * 35px
+            : i < 15 ? 315px + (i - 9) * 41px
+            : 561px + (i - 15) * 35px
+    }
+
+    accessible-role: progress-indicator;
+    accessible-label: DatosHoy.fase == FaseHoy.descanso ? "Minutos de descanso" : "Minutos de enfoque";
+    accessible-value: DatosHoy.quedan;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: root.total;
+
+    Rectangle {
+        width: 264px;
+        height: 333px;
+
+        for i in root.total: Rectangle {
+            property <length> s: root.avance(i);
+            property <bool> pasado: i < root.pasados;
+            property <bool> actual: i == root.pasados;
+            property <float> escala: self.pasado ? 0.55 : self.actual && !DatosHoy.en-pausa ? 1.25 : 1;
+
+            x: 9px + (self.s <= 315px ? 0px : self.s < 561px ? self.s - 315px : 246px) - self.width / 2;
+            y: 9px + (self.s <= 315px ? 315px - self.s : self.s < 561px ? 0px : self.s - 561px) - self.height / 2;
+            width: root.punto * self.escala;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: self.pasado ? Tema.linea : self.actual ? Tema.acento : Tema.texto;
+            animate background { duration: Movimiento.lento; }
+            animate escala { duration: Movimiento.lento; easing: Movimiento.curva; }
+        }
+
+        Texto {
+            y: 120px;
+            text: DatosHoy.tiempo;
+            font-size: 66px;
+            font-weight: 300;
+            letter-spacing: -2px;
+            accessible-role: none;
+        }
+        TextoSuave {
+            y: 202px;
+            text: DatosHoy.en-pausa ? "en pausa"
+                : DatosHoy.fase == FaseHoy.descanso ? "de descanso" : "de enfoque";
+            accessible-role: none;
+        }
+    }
+}

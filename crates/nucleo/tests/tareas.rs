@@ -1,7 +1,11 @@
 mod comun;
 
 use comun::*;
-use nucleo::{Columna::*, DetallesTarea, Error, tareas::reglas::siguiente};
+use nucleo::{
+    Columna::*,
+    DetallesTarea, Error,
+    tareas::reglas::{propuesta, siguiente, terminada_hoy},
+};
 
 #[test]
 fn hoy_y_en_curso_suman_tres_como_maximo() {
@@ -152,4 +156,73 @@ fn borrar_quita_la_tarea_y_libera_el_cupo() {
     assert_eq!(titulos(&a, Hoy), ["dos", "tres"]);
     crear(&mut a, "cuatro", Hoy, &ahora);
     assert!(matches!(a.borrar_tarea(id, &ahora), Err(Error::NoExiste)));
+}
+
+#[test]
+fn deshacer_un_borrado_la_devuelve_a_su_sitio_si_cabe() {
+    let mut a = almacen();
+    let ahora = manana();
+    let uno = crear(&mut a, "uno", Hoy, &ahora);
+    crear(&mut a, "dos", Hoy, &ahora);
+    a.borrar_tarea(uno, &ahora).unwrap();
+    a.restaurar_tarea(uno, &ahora).unwrap();
+    assert_eq!(titulos(&a, Hoy), ["uno", "dos"]);
+    assert!(matches!(
+        a.restaurar_tarea(uno, &ahora),
+        Err(Error::NoExiste)
+    ));
+
+    // Otra ocupó En curso: vuelve a Hoy.
+    a.mover_tarea(uno, Curso, None, &ahora).unwrap();
+    a.borrar_tarea(uno, &ahora).unwrap();
+    crear(&mut a, "tres", Curso, &ahora);
+    a.restaurar_tarea(uno, &ahora).unwrap();
+    assert_eq!(ver(&a, uno).columna, Hoy);
+
+    // Ya no cabe en el día: va a la Bandeja y no cuenta como pospuesta.
+    a.borrar_tarea(uno, &ahora).unwrap();
+    crear(&mut a, "cuatro", Hoy, &ahora);
+    a.restaurar_tarea(uno, &ahora).unwrap();
+    assert_eq!(ver(&a, uno).columna, Bandeja);
+    assert_eq!(ver(&a, uno).veces_pospuesta, 0);
+}
+
+#[test]
+fn propuesta_ofrece_la_bandeja_si_no_se_planeo_nada() {
+    let mut a = almacen();
+    let ahora = manana();
+    let titulo = |a: &nucleo::Almacen| propuesta(&a.tareas().unwrap()).map(|t| t.titulo.clone());
+    crear(&mut a, "hecha", Hecho, &ahora);
+    assert_eq!(titulo(&a), None);
+    crear(&mut a, "primera", Bandeja, &ahora);
+    crear(&mut a, "segunda", Bandeja, &ahora);
+    assert_eq!(titulo(&a).as_deref(), Some("primera"));
+    crear(&mut a, "hoy", Hoy, &ahora);
+    assert_eq!(titulo(&a).as_deref(), Some("hoy"));
+}
+
+#[test]
+fn hecho_de_hoy_usa_el_dia_local() {
+    let mut a = almacen();
+    // En UTC ya es el 11.
+    let id = crear(&mut a, "tarde", Hecho, &noche());
+    let tarea = ver(&a, id);
+    assert!(terminada_hoy(&tarea, &momento("2026-03-10T23:59:59-05:00")));
+    assert!(!terminada_hoy(
+        &tarea,
+        &momento("2026-03-11T00:00:00-05:00")
+    ));
+}
+
+#[test]
+fn el_primer_paso_se_guarda_y_se_quita() {
+    let mut a = almacen();
+    let ahora = manana();
+    let id = crear(&mut a, "informe", Hoy, &ahora);
+    a.guardar_primer_paso(id, " abrir el archivo ", &ahora)
+        .unwrap();
+    a.mover_tarea(id, Curso, None, &ahora).unwrap();
+    assert_eq!(ver(&a, id).primer_paso.as_deref(), Some("abrir el archivo"));
+    a.guardar_primer_paso(id, "  ", &ahora).unwrap();
+    assert_eq!(ver(&a, id).primer_paso, None);
 }

@@ -1,11 +1,10 @@
-import { ScrollView } from "std-widgets.slint";
-import { Tema } from "tema.slint";
+import { Movimiento, Tema } from "tema.slint";
 
 // Marca lo que toca ahora. Uno por pantalla como máximo.
 export component PuntoAhora inherits Rectangle {
-    width: 8px;
-    height: 8px;
-    border-radius: 4px;
+    width: 11px;
+    height: 11px;
+    border-radius: 5.5px;
     background: Tema.acento;
 }
 
@@ -21,10 +20,17 @@ export component TextoSuave inherits Texto {
 }
 
 export component Subtitulo inherits TextoSuave {
-    font-size: Tema.letra-chica;
     font-weight: 500;
 }
 
+// El borde que muestra dónde está el teclado.
+component Foco inherits Rectangle {
+    in property <bool> visto;
+    border-width: 2px;
+    border-color: self.visto ? Tema.texto : transparent;
+}
+
+// Una acción de solo texto. Tiene 8 px de aire a cada lado.
 export component Boton inherits Rectangle {
     in property <string> texto;
     // Para opciones que quedan marcadas, como las de un grupo.
@@ -32,17 +38,14 @@ export component Boton inherits Rectangle {
     in property <bool> elegido: false;
     in property <bool> activo: true;
     in property <TextHorizontalAlignment> alineacion: center;
+    in property <length> letra: Tema.letra-normal;
     callback pulsado();
 
-    height: 36px;
-    min-width: etiqueta.preferred-width + 32px;
+    height: 40px;
+    min-width: etiqueta.preferred-width + 16px;
     horizontal-stretch: 0;
-    border-radius: Tema.radio;
-    border-width: 1px;
-    border-color: foco.has-focus ? Tema.texto : transparent;
-    background: root.elegido || zona.has-hover ? Tema.linea : Tema.panel;
-    opacity: root.activo ? 1 : 0.5;
-    animate background { duration: Tema.rapido; }
+    opacity: root.activo ? 1 : 0.45;
+    animate opacity { duration: Movimiento.medio; easing: Movimiento.curva; }
 
     accessible-role: button;
     accessible-label: root.texto;
@@ -72,13 +75,73 @@ export component Boton inherits Rectangle {
         clicked => { root.pulsado(); }
     }
 
+    Foco {
+        border-radius: 10px;
+        visto: foco.has-focus;
+    }
+
     etiqueta := Texto {
-        x: 16px;
-        width: parent.width - 32px;
+        x: 8px;
+        width: parent.width - 16px;
         text: root.texto;
-        font-weight: 500;
+        color: zona.has-hover || root.elegido || (!root.marcable && foco.has-focus) ? Tema.texto : Tema.texto-suave;
+        font-size: root.letra;
+        font-weight: root.marcable ? (root.elegido ? 600 : 400) : 500;
         horizontal-alignment: root.alineacion;
         accessible-role: none;
+        animate color { duration: Movimiento.rapido; easing: Movimiento.curva; }
+    }
+}
+
+// La acción principal: una por pantalla.
+export component BotonPrincipal inherits Rectangle {
+    in property <string> texto;
+    callback pulsado();
+
+    height: 56px;
+    min-width: etiqueta.preferred-width + 56px;
+    horizontal-stretch: 0;
+
+    accessible-role: button;
+    accessible-label: root.texto;
+    accessible-action-default => { root.pulsado(); }
+
+    foco := FocusScope {
+        key-pressed(evento) => {
+            if (evento.text == " " || evento.text == Key.Return) {
+                root.pulsado();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    zona := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pulsado(); }
+    }
+
+    Foco {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        border-radius: 32px;
+        visto: foco.has-focus;
+    }
+
+    Rectangle {
+        border-radius: 28px;
+        background: zona.pressed ? Tema.texto-suave : Tema.texto;
+        animate background { duration: Movimiento.rapido; easing: Movimiento.curva; }
+
+        etiqueta := Texto {
+            text: root.texto;
+            color: Tema.fondo;
+            font-size: 18px;
+            font-weight: 600;
+            accessible-role: none;
+        }
     }
 }
 
@@ -87,23 +150,24 @@ export component Campo inherits Rectangle {
     in-out property <string> texto <=> entrada.text;
     callback aceptado(texto: string);
 
-    height: 40px;
+    height: 48px;
     border-radius: Tema.radio;
-    border-width: 1px;
-    border-color: entrada.has-focus ? Tema.texto-suave : Tema.linea;
+    border-width: 2px;
+    border-color: entrada.has-focus ? Tema.texto : transparent;
     background: Tema.panel;
-    animate border-color { duration: Tema.rapido; }
+    clip: true;
+    animate border-color { duration: Movimiento.rapido; easing: Movimiento.curva; }
 
     if entrada.text == "": TextoSuave {
-        x: 12px;
-        width: parent.width - 24px;
+        x: 14px;
+        width: parent.width - 28px;
         text: root.pista;
         accessible-role: none;
     }
 
     entrada := TextInput {
-        x: 12px;
-        width: parent.width - 24px;
+        x: 14px;
+        width: parent.width - 28px;
         color: Tema.texto;
         font-size: Tema.letra-normal;
         selection-background-color: Tema.linea;
@@ -116,20 +180,77 @@ export component Campo inherits Rectangle {
     }
 }
 
+// Contenido que se desplaza, con una barra delgada que solo aparece si hace
+// falta. `barra` la aleja del borde derecho.
+export component Desplazable inherits Rectangle {
+    in property <length> barra: 0px;
+    in-out property <length> contenido-y <=> vista.content-y;
+    out property <length> alto-contenido: vista.content-height;
+
+    property <length> sobra: max(0px, vista.content-height - root.height);
+    property <length> alto-barra: max(24px, root.height * (root.height / max(1px, vista.content-height)));
+
+    min-height: 40px;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+
+    vista := Flickable {
+        width: 100%;
+        height: 100%;
+        mouse-drag-pan-enabled: false;
+        content-width: self.width;
+        @children
+    }
+
+    if root.sobra > 0px: Rectangle {
+        x: root.width - self.width + root.barra;
+        width: 12px;
+
+        Rectangle {
+            x: parent.width - self.width;
+            y: -vista.content-y / root.sobra * (root.height - self.height);
+            width: arrastre.has-hover || arrastre.pressed ? 6px : 3px;
+            height: root.alto-barra;
+            border-radius: self.width / 2;
+            background: arrastre.has-hover || arrastre.pressed ? Tema.texto-suave : Tema.linea;
+            animate width, background { duration: Movimiento.rapido; easing: Movimiento.curva; }
+        }
+
+        arrastre := TouchArea {
+            property <length> inicio;
+            pointer-event(evento) => {
+                if (evento.kind == PointerEventKind.down) {
+                    self.inicio = vista.content-y;
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    vista.content-y = max(-root.sobra, min(0px, self.inicio
+                        - (self.mouse-y - self.pressed-y) * (root.sobra / max(1px, root.height - root.alto-barra))));
+                }
+            }
+        }
+    }
+}
+
 // Título y contenido con desplazamiento: la base de cada pantalla.
 export component Pantalla inherits Rectangle {
     in property <string> titulo;
 
-    ScrollView {
+    Desplazable {
+        barra: -4px;
+
         VerticalLayout {
             padding: Tema.margen;
-            spacing: Tema.espacio * 3;
+            padding-top: Tema.margen-alto;
+            padding-bottom: Tema.margen-alto;
+            spacing: Tema.bloque;
             alignment: start;
 
             Texto {
                 text: root.titulo;
                 font-size: Tema.letra-titulo;
-                font-weight: 600;
+                font-weight: 500;
                 accessible-role: text;
             }
 
@@ -144,12 +265,11 @@ export component AvisoError inherits Rectangle {
     callback cerrado();
 
     background: Tema.panel;
-    border-width: 1px;
-    border-color: Tema.linea;
-    border-radius: Tema.radio;
+    border-radius: Tema.radio-panel;
 
     HorizontalLayout {
-        padding: Tema.espacio * 2;
+        padding: 18px;
+        padding-left: 24px;
         spacing: Tema.espacio * 2;
 
         Texto {
@@ -157,6 +277,7 @@ export component AvisoError inherits Rectangle {
             wrap: word-wrap;
             horizontal-stretch: 1;
             accessible-role: text;
+            accessible-live-region: assertive;
         }
 
         VerticalLayout {

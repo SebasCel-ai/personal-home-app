@@ -1,0 +1,83 @@
+import { Tema } from "../tema.slint";
+import { Boton, Desplazable, Texto, TextoSuave } from "../componentes.slint";
+import { Aparece, DatosHoy, FilaAcciones, Opcion, PanelHoy } from "hoy_datos.slint";
+
+component Panel inherits Aparece {
+    in property <string> titulo;
+    in property <string> texto;
+
+    FocusScope {
+        focus-on-tab-navigation: false;
+        focus-on-click: false;
+        init => { self.focus(); }
+        key-pressed(evento) => {
+            if (evento.text == Key.Escape) {
+                DatosHoy.panel = PanelHoy.ninguno;
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            spacing: 14px;
+            Texto {
+                text: root.titulo;
+                font-size: Tema.letra-seccion;
+                font-weight: 500;
+                accessible-role: text;
+            }
+            if root.texto != "": TextoSuave {
+                text: root.texto;
+                wrap: word-wrap;
+                accessible-role: text;
+            }
+            @children
+        }
+    }
+}
+
+// Lista de tareas pendientes para quedarse con una.
+export component PanelElegir inherits Panel {
+    in property <bool> con-ninguna;
+    callback elegida(id: string);
+
+    Desplazable {
+        barra: 16px;
+        VerticalLayout {
+            alignment: start;
+            spacing: Tema.espacio;
+            if root.con-ninguna: Opcion {
+                texto: "Ninguna por hoy";
+                pulsado => { root.elegida(""); }
+            }
+            for tarea in DatosHoy.pendientes: Opcion {
+                texto: tarea.titulo;
+                detalle: tarea.detalle;
+                pulsado => { root.elegida(tarea.id); }
+            }
+        }
+    }
+    FilaAcciones {
+        Boton {
+            texto: "Dejar como está";
+            pulsado => { DatosHoy.panel = PanelHoy.ninguno; }
+        }
+    }
+}
+
+export component PanelCerrar inherits Panel {
+    titulo: "¿Cerrar el día?";
+    texto: "Se hace una sola vez y no se deshace. Después puedes seguir trabajando.";
+
+    FilaAcciones {
+        Boton {
+            texto: "Cerrar el día";
+            pulsado => { DatosHoy.cerrar-dia(); }
+        }
+        Boton {
+            texto: "Todavía no";
+            pulsado => { DatosHoy.panel = PanelHoy.ninguno; }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}

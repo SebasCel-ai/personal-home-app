@@ -113,3 +113,43 @@ fn hoy_es_el_dia_local_y_no_el_utc() {
     a.sumar_instagram(30, &tarde).unwrap();
     assert_eq!(a.registro_de_hoy(&tarde).unwrap().segundos_instagram, 90);
 }
+
+#[test]
+fn cambiar_el_dia_deja_una_o_ninguna_y_no_adelanta_el_cierre() {
+    let mut a = almacen();
+    let ahora = manana();
+    let curso = crear(&mut a, "curso", Curso, &ahora);
+    crear(&mut a, "dos", Hoy, &ahora);
+    let tres = crear(&mut a, "tres", Hoy, &ahora);
+
+    a.cambiar_dia(Some(tres), &ahora).unwrap();
+    assert_eq!(titulos(&a, Hoy), ["tres"]);
+    assert!(titulos(&a, Curso).is_empty());
+    assert_eq!(titulos(&a, Bandeja).len(), 2);
+    assert_eq!(ver(&a, curso).veces_pospuesta, 1);
+
+    a.mover_tarea(tres, Hecho, None, &ahora).unwrap();
+    assert!(!a.puede_cerrar(&ahora).unwrap());
+
+    // Con el día lleno se puede elegir una de la Bandeja: las demás salen.
+    let nueva = crear(&mut a, "nueva", Bandeja, &ahora);
+    for titulo in ["x", "y", "z"] {
+        crear(&mut a, titulo, Hoy, &ahora);
+    }
+    a.cambiar_dia(Some(nueva), &ahora).unwrap();
+    assert_eq!(titulos(&a, Hoy), ["nueva"]);
+
+    a.cambiar_dia(None, &ahora).unwrap();
+    assert!(titulos(&a, Hoy).is_empty());
+    assert!(!a.puede_cerrar(&ahora).unwrap());
+}
+
+#[test]
+fn cambiar_el_dia_conserva_en_curso_la_elegida() {
+    let mut a = almacen();
+    let curso = crear(&mut a, "curso", Curso, &manana());
+    crear(&mut a, "otra", Hoy, &manana());
+    a.cambiar_dia(Some(curso), &manana()).unwrap();
+    assert_eq!(titulos(&a, Curso), ["curso"]);
+    assert!(titulos(&a, Hoy).is_empty());
+}

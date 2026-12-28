@@ -1,0 +1,151 @@
+import { Movimiento, Tema } from "../tema.slint";
+import { Boton, BotonPrincipal, Campo, PuntoAhora, Texto, TextoSuave } from "../componentes.slint";
+import { DatosHoy, FaseHoy, FilaAcciones, Opcion, PanelHoy } from "hoy_datos.slint";
+
+component PrimerPaso inherits VerticalLayout {
+    property <bool> escribiendo: DatosHoy.sugiere-paso || DatosHoy.editando-paso;
+
+    spacing: Tema.espacio;
+
+    if DatosHoy.primer-paso != "" && !root.escribiendo: HorizontalLayout {
+        alignment: start;
+        Opcion {
+            texto: "Primer paso: " + DatosHoy.primer-paso;
+            pulsado => {
+                DatosHoy.borrador-paso = DatosHoy.primer-paso;
+                DatosHoy.editando-paso = true;
+            }
+        }
+    }
+    if root.escribiendo: TextoSuave {
+        text: DatosHoy.sugiere-paso
+            ? "Ya la pospusiste varias veces. ¿Y si empiezas por algo más corto?"
+            : "Un primer paso corto. Déjalo vacío para quitarlo.";
+        wrap: word-wrap;
+    }
+    if root.escribiendo: HorizontalLayout {
+        spacing: Tema.espacio;
+        Campo {
+            pista: "Primer paso";
+            texto <=> DatosHoy.borrador-paso;
+            horizontal-stretch: 1;
+            aceptado(texto) => { DatosHoy.guardar-paso(texto); }
+        }
+        VerticalLayout {
+            alignment: center;
+            Boton {
+                texto: "Ahora no";
+                pulsado => { DatosHoy.descartar-paso(); }
+            }
+        }
+    }
+}
+
+// La tarea que toca ahora y qué hacer con ella.
+export component Ahora inherits HorizontalLayout {
+    // La puerta ya tiene su punto rojo: no puede haber otro.
+    in property <bool> con-punto;
+
+    property <bool> activo: DatosHoy.fase != FaseHoy.ninguna;
+    property <string> que-queda: "Quedan " + DatosHoy.quedan + " min de "
+        + (DatosHoy.fase == FaseHoy.descanso ? "descanso" : "enfoque");
+    // Cambia con la tarea para fundir el título nuevo.
+    property <string> mostrada: DatosHoy.siguiente.id;
+    property <bool> asentada: true;
+
+    spacing: 20px;
+
+    changed mostrada => { root.asentada = false; }
+    Timer {
+        interval: 16ms;
+        running: !root.asentada;
+        triggered => { root.asentada = true; }
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: Tema.espacio;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: 12px;
+            if root.con-punto: VerticalLayout {
+                padding-top: 16px;
+                alignment: start;
+                PuntoAhora { }
+            }
+            Texto {
+                text: DatosHoy.hay-siguiente ? DatosHoy.siguiente.titulo
+                    : DatosHoy.hubo-hechas ? "Nada pendiente." : "¿Qué es lo primero?";
+                font-size: Tema.letra-titulo;
+                font-weight: 500;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                opacity: root.asentada ? 1 : 0;
+                accessible-role: text;
+                animate opacity {
+                    duration: root.asentada ? Movimiento.medio : 0ms;
+                    easing: Movimiento.curva;
+                }
+            }
+        }
+
+        if DatosHoy.aviso != "" || root.activo: TextoSuave {
+            text: DatosHoy.aviso != "" ? DatosHoy.aviso
+                : DatosHoy.en-pausa ? "En pausa. " + root.que-queda : root.que-queda;
+            wrap: word-wrap;
+            accessible-role: text;
+        }
+
+        if DatosHoy.hay-siguiente: PrimerPaso { }
+
+        if !DatosHoy.hay-siguiente: Campo {
+            pista: "Escribe una tarea";
+            texto <=> DatosHoy.nueva;
+            aceptado(texto) => { DatosHoy.crear(texto); }
+        }
+
+        FilaAcciones {
+            if DatosHoy.en-curso: Boton {
+                texto: "Completar";
+                pulsado => { DatosHoy.completar(); }
+            }
+            if root.activo: Boton {
+                texto: DatosHoy.fase == FaseHoy.descanso ? "Terminar descanso" : "Terminar enfoque";
+                pulsado => { DatosHoy.terminar-pomodoro(); }
+            }
+            if root.activo: Boton {
+                texto: DatosHoy.viendo-tablero ? "Ver tiempo" : "Ver tablero";
+                pulsado => { DatosHoy.viendo-tablero = !DatosHoy.viendo-tablero; }
+            }
+            if !root.activo && !DatosHoy.en-curso && DatosHoy.pendientes.length > 1: Boton {
+                texto: "Cambiar";
+                pulsado => {
+                    DatosHoy.panel = DatosHoy.panel == PanelHoy.cambiar ? PanelHoy.ninguno : PanelHoy.cambiar;
+                }
+            }
+            if !root.activo && DatosHoy.ofrece-descanso: Boton {
+                texto: "Descansar " + DatosHoy.minutos-descanso
+                    + (DatosHoy.minutos-descanso == 1 ? " minuto" : " minutos");
+                pulsado => { DatosHoy.empezar-descanso(); }
+            }
+        }
+    }
+
+    if root.activo || DatosHoy.hay-siguiente: VerticalLayout {
+        alignment: start;
+        BotonPrincipal {
+            texto: root.activo ? (DatosHoy.en-pausa ? "Seguir" : "Pausar")
+                : DatosHoy.en-curso ? "Enfocar " + DatosHoy.minutos-enfoque + " min" : "Empezar";
+            pulsado => {
+                if (root.activo) {
+                    DatosHoy.pausar-o-seguir();
+                } else if (DatosHoy.en-curso) {
+                    DatosHoy.empezar-enfoque();
+                } else {
+                    DatosHoy.empezar();
+                }
+            }
+        }
+    }
+}

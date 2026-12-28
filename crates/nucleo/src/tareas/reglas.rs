@@ -3,9 +3,12 @@
 use chrono::{DateTime, Utc};
 
 use super::{Columna, Tarea};
-use crate::{Error, Id, Resultado};
+use crate::{Error, Id, Momento, Resultado};
 
 pub const MAXIMO_DEL_DIA: usize = 3;
+
+/// Desde cuántas veces pospuesta se sugiere un primer paso más corto.
+pub const POSPUESTA_MUCHO: u32 = 3;
 
 /// Falla si no cabe una tarea más entre Hoy y En curso.
 pub fn comprobar_cupo(tareas: &[Tarea]) -> Resultado<()> {
@@ -76,6 +79,39 @@ pub fn siguiente(tareas: &[Tarea]) -> Option<&Tarea> {
                 .filter(|t| t.columna == Columna::Bandeja && t.pospuesta_en.is_some())
                 .max_by_key(|t| t.pospuesta_en)
         })
+}
+
+/// Lo que ofrece la pantalla: [`siguiente`] o, si no se planeó nada, la primera
+/// de la Bandeja.
+pub fn propuesta(tareas: &[Tarea]) -> Option<&Tarea> {
+    siguiente(tareas).or_else(|| {
+        tareas
+            .iter()
+            .filter(|t| t.columna == Columna::Bandeja)
+            .min_by_key(|t| t.orden)
+    })
+}
+
+/// Si se terminó hoy, en el día local de `ahora`.
+pub fn terminada_hoy(tarea: &Tarea, ahora: &Momento) -> bool {
+    let desfase = ahora.dia.and_time(ahora.hora) - ahora.utc.naive_utc();
+    tarea.columna == Columna::Hecho
+        && tarea
+            .terminada_en
+            .is_some_and(|fin| (fin.naive_utc() + desfase).date() == ahora.dia)
+}
+
+/// Dónde vuelve una tarea borrada que estaba en `antes`.
+pub fn donde_restaurar(vivas: &[Tarea], antes: Columna) -> Columna {
+    if !antes.es_del_dia() {
+        antes
+    } else if comprobar_cupo(vivas).is_err() {
+        Columna::Bandeja
+    } else if vivas.iter().any(|t| t.columna == Columna::Curso) {
+        Columna::Hoy
+    } else {
+        antes
+    }
 }
 
 /// Pone la tarea en su sitio y renumera la columna de destino.

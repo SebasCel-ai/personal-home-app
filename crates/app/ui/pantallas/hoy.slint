@@ -1,69 +1,128 @@
 import { Tema } from "../tema.slint";
-import { Boton, Campo, Pantalla, PuntoAhora, Subtitulo, Texto, TextoSuave } from "../componentes.slint";
+import { Boton, Campo, Desplazable, Texto } from "../componentes.slint";
+import { DatosHoy, FaseHoy, PanelHoy, TareaVista } from "hoy_datos.slint";
+import { Ahora } from "hoy_ahora.slint";
+import { PanelCerrar, PanelElegir } from "hoy_paneles.slint";
+import { Puerta } from "hoy_puerta.slint";
+import { Arrastre, PieTablero, Tablero } from "hoy_tablero.slint";
 
-export struct TareaVista {
-    id: string,
-    titulo: string,
-}
+export { DatosHoy, FaseHoy, PanelHoy, TareaVista }
 
-export global DatosHoy {
-    in property <bool> hay-siguiente;
-    in property <TareaVista> siguiente;
-    in property <[TareaVista]> en-hoy;
-    in property <[TareaVista]> bandeja;
-
-    callback crear(titulo: string) -> bool;
-    callback terminar(id: string);
-}
-
-component Lista inherits VerticalLayout {
-    in property <string> titulo;
-    in property <[TareaVista]> tareas;
-
+component Acciones inherits HorizontalLayout {
     spacing: Tema.espacio;
-    alignment: start;
 
-    Subtitulo { text: root.titulo; }
-    for tarea in root.tareas: Texto { text: tarea.titulo; }
-    if root.tareas.length == 0: TextoSuave { text: "Nada por ahora."; }
-}
-
-export component PantallaHoy inherits Pantalla {
-    titulo: "Hoy";
-
-    HorizontalLayout {
-        spacing: Tema.espacio * 2;
-
-        if DatosHoy.hay-siguiente: VerticalLayout {
-            alignment: center;
-            PuntoAhora { }
-        }
-        Texto {
-            text: DatosHoy.hay-siguiente ? DatosHoy.siguiente.titulo : "Nada pendiente.";
-            font-size: Tema.letra-grande;
-            horizontal-stretch: 1;
-        }
-        if DatosHoy.hay-siguiente: Boton {
-            texto: "Terminar";
-            pulsado => { DatosHoy.terminar(DatosHoy.siguiente.id); }
+    if DatosHoy.hay-siguiente: Campo {
+        pista: "Anotar en la Bandeja";
+        texto <=> DatosHoy.nueva;
+        horizontal-stretch: 1;
+        aceptado(texto) => { DatosHoy.crear(texto); }
+    }
+    if !DatosHoy.hay-siguiente: Rectangle { horizontal-stretch: 1; }
+    VerticalLayout {
+        alignment: center;
+        Boton {
+            texto: "Cambió el día";
+            activo: DatosHoy.hay-plan;
+            pulsado => {
+                DatosHoy.panel = DatosHoy.panel == PanelHoy.cambio-dia ? PanelHoy.ninguno : PanelHoy.cambio-dia;
+            }
         }
     }
+    VerticalLayout {
+        alignment: center;
+        Boton {
+            texto: DatosHoy.cerrado ? "Día cerrado" : "Cerrar el día";
+            activo: DatosHoy.puede-cerrar;
+            pulsado => {
+                DatosHoy.panel = DatosHoy.panel == PanelHoy.cerrar ? PanelHoy.ninguno : PanelHoy.cerrar;
+            }
+        }
+    }
+}
 
-    nueva := Campo {
-        pista: "Anotar en la Bandeja";
-        aceptado(texto) => {
-            if (DatosHoy.crear(texto)) {
-                nueva.texto = "";
+export component PantallaHoy inherits Rectangle {
+    property <bool> con-puerta: DatosHoy.fase != FaseHoy.ninguna && !DatosHoy.viendo-tablero;
+    // En una ventana baja los bloques se acercan para dejar sitio al tablero.
+    property <length> bloque: root.height < 720px ? 20px : Tema.bloque;
+
+    // Un arrastre a medias no sobrevive a un cambio de sección.
+    init => { Arrastre.terminar(); }
+
+    FocusScope {
+        focus-on-tab-navigation: false;
+        focus-on-click: false;
+        key-pressed(evento) => {
+            if (evento.modifiers.control && evento.text == "z" && DatosHoy.borrada != "") {
+                DatosHoy.deshacer();
+                return accept;
+            }
+            reject
+        }
+
+        // Solo se desplaza si la ventana es muy baja: normalmente se
+        // desplaza cada columna.
+        marco := Desplazable {
+            barra: -4px;
+
+            VerticalLayout {
+                min-height: marco.height;
+                padding: Tema.margen;
+                padding-top: Tema.margen-alto;
+                padding-bottom: 12px;
+                spacing: root.bloque;
+
+                Ahora {
+                    vertical-stretch: 0;
+                    con-punto: DatosHoy.hay-siguiente && !root.con-puerta;
+                }
+                if !root.con-puerta: Acciones { vertical-stretch: 0; }
+                Rectangle {
+                    vertical-stretch: 1;
+                    min-height: root.con-puerta ? 333px : 220px;
+
+                    if root.con-puerta: Puerta {
+                        width: 100%;
+                        height: 100%;
+                    }
+                    if !root.con-puerta && DatosHoy.panel == PanelHoy.ninguno: Tablero {
+                        width: 100%;
+                        height: 100%;
+                    }
+                    if !root.con-puerta && DatosHoy.panel == PanelHoy.cambiar: PanelElegir {
+                        width: 100%;
+                        height: 100%;
+                        titulo: "¿Con cuál sigues?";
+                        elegida(id) => { DatosHoy.elegir-siguiente(id); }
+                    }
+                    if !root.con-puerta && DatosHoy.panel == PanelHoy.cambio-dia: PanelElegir {
+                        width: 100%;
+                        height: 100%;
+                        titulo: "¿Qué queda para hoy?";
+                        texto: "Elige una. El resto vuelve a la Bandeja.";
+                        con-ninguna: true;
+                        elegida(id) => { DatosHoy.cambiar-dia(id); }
+                    }
+                    if !root.con-puerta && DatosHoy.panel == PanelHoy.cerrar: PanelCerrar {
+                        width: 100%;
+                        height: 100%;
+                    }
+                }
+                if !root.con-puerta: PieTablero { vertical-stretch: 0; }
             }
         }
     }
 
-    Lista {
-        titulo: "Hoy";
-        tareas: DatosHoy.en-hoy;
-    }
-    Lista {
-        titulo: "Bandeja";
-        tareas: DatosHoy.bandeja;
+    if Arrastre.activo: Rectangle {
+        x: Arrastre.x - root.absolute-position.x + 8px;
+        y: Arrastre.y - root.absolute-position.y + 8px;
+        width: 180px;
+        height: 48px;
+        border-radius: Tema.radio;
+        background: Tema.linea;
+        Texto {
+            x: 14px;
+            width: parent.width - 28px;
+            text: Arrastre.titulo;
+        }
     }
 }
