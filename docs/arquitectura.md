@@ -74,10 +74,22 @@ Cada área tiene su lista `MIGRACIONES` y sus archivos `.sql`. Para cambiar el e
 - La app anota el día más avanzado que ha visto. Con el reloj atrasado, un cambio que afloja cuenta desde ese día. Adelantar el reloj no se puede detectar sin internet.
 - Los días de un hábito guardan desde qué fecha valen, así que cambiarlos no convierte el pasado en fallos.
 
+## Notas y sus tareas
+
+El texto de la nota no lleva marcas ocultas. `notas_casillas` guarda cómo era cada línea `[ ]` la última vez y con qué tarea va. El detalle está en `notas/casillas.rs` y `notas/enlazadas.rs`:
+
+- **Misma línea:** primero las que siguen iguales, aunque se movieran; luego las parecidas en el mismo sitio. Reescribirla del todo cuenta como borrarla y crear otra.
+- **Borrar la línea** borra la tarea solo si nadie la tocó: sigue en la Bandeja, sin enfoque, sin posponer y sin hora. Si no, se queda, y volver a pegar la línea la recupera. Borrar la nota no toca sus tareas.
+- **Marca:** si cambió en la nota, manda la nota; si no, manda el tablero (`traer_marcas`, en cada refresco). Al desmarcar vuelve a la Bandeja.
+- **Fecha:** se calcula cuando se escribe la palabra y no se mueve después. Un día de la semana es siempre el próximo; para el mismo día está "hoy". "Por la mañana" o "cada lunes" no son fechas.
+- **Sin tarea:** las importadas y las que nacen `[x]`. Reciben una al corregir esa línea o volver a abrirla.
+- **Cuándo:** el texto se guarda medio segundo después de escribir. Las tareas se crean tras 1,5 s de pausa, al salir de la línea, al cambiar de nota o de pantalla y al cerrar.
+
+Importar copia los `.md` sin seguir enlaces ni entrar en carpetas ocultas. `notas.origen` identifica el archivo, así que repetir no duplica, pero tampoco trae los cambios hechos después en Obsidian.
+
 ## Pendiente
 
 - Hoy: poner fecha u hora a una tarea desde la pantalla. El núcleo ya las guarda.
-- Notas: editor y tareas enlazadas con `[ ]`, usando `crear_tarea` con `nota_id`.
 - Bloqueo: un `Bloqueador` y un `Medidor` reales, y guardar lo medido con `sumar_sitio` y `sumar_instagram`.
 - "Para ver" no tiene datos ni pantalla.
 

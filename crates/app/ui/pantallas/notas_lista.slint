@@ -1,0 +1,239 @@
+import { ListView } from "std-widgets.slint";
+import { Tema } from "../tema.slint";
+import { Texto, TextoSuave } from "../componentes.slint";
+import { Accion, Barra, CampoNotas, MedidasNotas, Pastilla } from "notas_controles.slint";
+import { ClaseFila, DatosNotas, FilaNota } from "notas_datos.slint";
+
+component Fila inherits Rectangle {
+    in property <FilaNota> fila;
+    in property <bool> elegida;
+    in property <bool> con-foco;
+    callback pulsada();
+
+    property <bool> destacada: root.elegida || root.con-foco || (zona.has-hover && zona.enabled);
+
+    border-radius: Tema.radio;
+    border-width: 1px;
+    border-color: root.con-foco ? Tema.texto-suave : transparent;
+
+    accessible-role: list-item;
+    accessible-label: fila.detalle == "" ? fila.texto : fila.texto + ", " + fila.detalle;
+    accessible-item-selected: root.elegida;
+    accessible-action-default => { root.pulsada(); }
+
+    zona := TouchArea {
+        enabled: root.fila.clase != ClaseFila.seccion;
+        mouse-cursor: self.enabled ? pointer : default;
+        clicked => { root.pulsada(); }
+    }
+
+    if root.fila.clase == ClaseFila.seccion: TextoSuave {
+        x: 8px;
+        width: parent.width - 16px;
+        text: root.fila.texto;
+        font-size: MedidasNotas.menor;
+        font-weight: 500;
+        accessible-role: none;
+    }
+
+    if root.fila.clase == ClaseFila.carpeta: HorizontalLayout {
+        padding-left: 8px + root.fila.nivel * 12px;
+        padding-right: 8px;
+        spacing: Tema.espacio;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                Path {
+                    width: 5px;
+                    height: 8px;
+                    viewbox-width: 5;
+                    viewbox-height: 8;
+                    commands: "M 0.5 0.5 L 4.5 4 L 0.5 7.5";
+                    stroke: Tema.texto-suave;
+                    stroke-width: 1.5px;
+                    transform-rotation: root.fila.abierta ? 90deg : 0deg;
+                    animate transform-rotation { duration: 200ms; easing: MedidasNotas.curva; }
+                }
+            }
+        }
+        Texto {
+            text: root.fila.texto;
+            font-size: 18px;
+            font-weight: root.elegida ? 600 : 400;
+            color: root.destacada ? Tema.texto : Tema.texto-suave;
+            animate color { duration: Tema.rapido; easing: MedidasNotas.curva; }
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        TextoSuave {
+            text: root.fila.detalle;
+            font-size: 15px;
+            accessible-role: none;
+        }
+    }
+
+    if root.fila.clase == ClaseFila.nota: VerticalLayout {
+        padding-left: 8px + root.fila.nivel * 12px;
+        padding-right: 8px;
+        alignment: center;
+        spacing: 2px;
+
+        Texto {
+            text: root.fila.texto;
+            font-size: 18px;
+            font-weight: root.elegida ? 600 : 400;
+            color: root.destacada ? Tema.texto : Tema.texto-suave;
+            animate color { duration: Tema.rapido; easing: MedidasNotas.curva; }
+            accessible-role: none;
+        }
+        if root.fila.detalle != "": TextoSuave {
+            text: root.fila.detalle;
+            font-size: 15px;
+            accessible-role: none;
+        }
+    }
+}
+
+export component ListaNotas inherits Rectangle {
+    public function enfocar-busqueda() {
+        busqueda.enfocar();
+    }
+    public function enfocar() {
+        foco.focus();
+    }
+
+    property <int> actual: 0;
+    property <bool> buscando: DatosNotas.busqueda != "";
+
+    // Salta los rótulos, que no se pueden abrir.
+    function ir(destino: int, paso: int) {
+        if (destino >= 0 && destino < DatosNotas.filas.length) {
+            if (DatosNotas.filas[destino].clase == ClaseFila.seccion) {
+                if (destino + paso >= 0 && destino + paso < DatosNotas.filas.length) {
+                    root.actual = destino + paso;
+                }
+            } else {
+                root.actual = destino;
+            }
+            lista.ensure-row-visible(root.actual, ScrollBehavior.instant);
+        }
+    }
+
+    function activar(indice: int) {
+        if (indice >= 0 && indice < DatosNotas.filas.length) {
+            root.actual = indice;
+            if (DatosNotas.filas[indice].clase == ClaseFila.nota) {
+                DatosNotas.abrir(DatosNotas.filas[indice].id);
+            } else if (DatosNotas.filas[indice].clase == ClaseFila.carpeta) {
+                DatosNotas.alternar-carpeta(DatosNotas.filas[indice].id);
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: 16px;
+
+        Texto {
+            text: "Notas";
+            font-size: 34px;
+            font-weight: 500;
+            accessible-role: text;
+        }
+
+        busqueda := CampoNotas {
+            pista: "Buscar";
+            texto <=> DatosNotas.busqueda;
+            cambiado => {
+                root.actual = 0;
+                DatosNotas.buscar();
+            }
+            aceptado => { root.activar(0); }
+            bajar => {
+                root.ir(0, 1);
+                foco.focus();
+            }
+            salir => {
+                if (DatosNotas.busqueda != "") {
+                    DatosNotas.busqueda = "";
+                    DatosNotas.buscar();
+                }
+            }
+        }
+
+        foco := FocusScope {
+            vertical-stretch: 1;
+            focus-gained => { root.ir(root.actual, 1); }
+            key-pressed(evento) => {
+                if (evento.text == Key.DownArrow) {
+                    root.ir(root.actual + 1, 1);
+                    return accept;
+                }
+                if (evento.text == Key.UpArrow) {
+                    root.ir(root.actual - 1, -1);
+                    return accept;
+                }
+                if (evento.text == Key.Return || evento.text == " ") {
+                    root.activar(root.actual);
+                    return accept;
+                }
+                if (root.actual < DatosNotas.filas.length) {
+                    if (DatosNotas.filas[root.actual].clase == ClaseFila.carpeta
+                        && ((evento.text == Key.RightArrow && !DatosNotas.filas[root.actual].abierta)
+                            || (evento.text == Key.LeftArrow && DatosNotas.filas[root.actual].abierta))) {
+                        root.activar(root.actual);
+                        return accept;
+                    }
+                    if (evento.text == Key.Delete && DatosNotas.filas[root.actual].clase == ClaseFila.nota) {
+                        DatosNotas.borrar(DatosNotas.filas[root.actual].id);
+                        return accept;
+                    }
+                }
+                reject
+            }
+
+            lista := ListView {
+                width: 100%;
+                height: 100%;
+                vertical-scrollbar-policy: always-off;
+                horizontal-scrollbar-policy: always-off;
+                for fila[i] in DatosNotas.filas: Fila {
+                    height: root.buscando ? 56px : 40px;
+                    fila: fila;
+                    elegida: fila.clase == ClaseFila.nota && fila.id == DatosNotas.abierta;
+                    con-foco: foco.has-focus && i == root.actual;
+                    pulsada => { root.activar(i); }
+                }
+            }
+
+            Barra {
+                x: parent.width - self.width;
+                height: 100%;
+                visible-alto: lista.visible-height;
+                total: lista.content-height;
+                desplazado <=> lista.content-y;
+            }
+
+            if DatosNotas.filas.length == 0: TextoSuave {
+                x: 8px;
+                y: 8px;
+                width: parent.width - 16px;
+                wrap: word-wrap;
+                font-size: 17px;
+                text: root.buscando ? "Nada con esas palabras." : "Todavía no hay notas.";
+            }
+        }
+
+        Accion {
+            texto: DatosNotas.importando ? "Importando…" : "Importar de Obsidian";
+            activo: !DatosNotas.importando;
+            pulsado => { DatosNotas.importar(); }
+        }
+        Pastilla {
+            texto: "Nueva nota";
+            pulsado => { DatosNotas.nueva(); }
+        }
+    }
+}

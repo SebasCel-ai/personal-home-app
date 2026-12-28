@@ -1,0 +1,209 @@
+import { ScrollView } from "std-widgets.slint";
+import { Tema } from "../tema.slint";
+import { Texto, TextoSuave } from "../componentes.slint";
+import { Barra, MedidasNotas } from "notas_controles.slint";
+import { BloqueVista, ClaseBloque, DatosNotas } from "notas_datos.slint";
+
+component Formato inherits StyledText {
+    default-color: Tema.texto;
+    default-font-size: MedidasNotas.cuerpo;
+    link-color: Tema.texto-suave;
+    link-clicked(enlace) => { DatosNotas.seguir(enlace); }
+}
+
+component Marca inherits Rectangle {
+    in property <string> texto;
+    in property <bool> hecha;
+    callback pulsada();
+
+    width: 24px;
+    height: 24px;
+    border-radius: Tema.radio;
+    border-width: 1px;
+    border-color: foco.has-focus ? Tema.texto : transparent;
+
+    accessible-role: checkbox;
+    accessible-label: root.texto;
+    accessible-checkable: true;
+    accessible-checked: root.hecha;
+    accessible-action-default => { root.pulsada(); }
+
+    foco := FocusScope {
+        key-pressed(evento) => {
+            if (evento.text == " " || evento.text == Key.Return) {
+                root.pulsada();
+                return accept;
+            }
+            reject
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pulsada(); }
+    }
+    Rectangle {
+        x: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        border-width: 1.5px;
+        border-color: root.hecha ? Tema.texto : Tema.texto-suave;
+        background: root.hecha ? Tema.texto : transparent;
+        animate background { duration: Tema.rapido; easing: MedidasNotas.curva; }
+
+        Path {
+            width: 8px;
+            height: 6px;
+            viewbox-width: 8;
+            viewbox-height: 6;
+            commands: "M 0.5 3 L 3 5.5 L 7.5 0.5";
+            stroke: Tema.fondo;
+            stroke-width: 1.5px;
+            opacity: root.hecha ? 1 : 0;
+            animate opacity { duration: Tema.rapido; easing: MedidasNotas.curva; }
+        }
+    }
+}
+
+component Bloque inherits VerticalLayout {
+    in property <BloqueVista> bloque;
+
+    if bloque.clase == ClaseBloque.titulo: VerticalLayout {
+        padding-top: Tema.espacio;
+        Formato {
+            text: bloque.texto;
+            default-font-size: bloque.nivel == 1 ? 24px : bloque.nivel == 2 ? 21px : MedidasNotas.cuerpo;
+        }
+    }
+    if bloque.clase == ClaseBloque.parrafo: VerticalLayout {
+        Formato { text: bloque.texto; }
+    }
+    if bloque.clase == ClaseBloque.punto || bloque.clase == ClaseBloque.casilla: HorizontalLayout {
+        padding-left: bloque.nivel * 20px;
+        spacing: Tema.espacio;
+
+        VerticalLayout {
+            alignment: start;
+            if bloque.clase == ClaseBloque.punto: TextoSuave {
+                min-width: 24px;
+                text: bloque.marca;
+                font-size: MedidasNotas.cuerpo;
+                horizontal-alignment: right;
+            }
+            if bloque.clase == ClaseBloque.casilla: Marca {
+                texto: bloque.plano;
+                hecha: bloque.hecha;
+                pulsada => { DatosNotas.marcar(bloque.linea); }
+            }
+        }
+        VerticalLayout {
+            padding-top: bloque.clase == ClaseBloque.casilla ? 2px : 0px;
+            horizontal-stretch: 1;
+            Formato {
+                text: bloque.texto;
+                opacity: bloque.hecha ? 0.6 : 1;
+                animate opacity { duration: Tema.rapido; easing: MedidasNotas.curva; }
+            }
+        }
+    }
+    if bloque.clase == ClaseBloque.cita: HorizontalLayout {
+        spacing: Tema.espacio * 2;
+        Rectangle {
+            width: 2px;
+            background: Tema.linea;
+        }
+        Formato {
+            text: bloque.texto;
+            default-color: Tema.texto-suave;
+            horizontal-stretch: 1;
+        }
+    }
+    if bloque.clase == ClaseBloque.codigo: Rectangle {
+        background: Tema.fondo;
+        border-radius: 14px;
+        VerticalLayout {
+            padding: Tema.espacio * 1.5;
+            Texto {
+                text: bloque.plano;
+                font-family: "Consolas";
+                font-size: 16px;
+                wrap: word-wrap;
+                overflow: clip;
+            }
+        }
+    }
+    if bloque.clase == ClaseBloque.separador: VerticalLayout {
+        padding-top: Tema.espacio;
+        padding-bottom: Tema.espacio;
+        Rectangle {
+            height: 1px;
+            background: Tema.linea;
+        }
+    }
+}
+
+export component LecturaNota inherits FocusScope {
+    function desplazar(cuanto: length) {
+        zona.content-y = min(0px, max(zona.height - zona.content-height, zona.content-y + cuanto));
+    }
+
+    key-pressed(evento) => {
+        if (evento.text == Key.DownArrow) {
+            root.desplazar(-48px);
+            return accept;
+        }
+        if (evento.text == Key.UpArrow) {
+            root.desplazar(48px);
+            return accept;
+        }
+        if (evento.text == Key.PageDown || evento.text == " ") {
+            root.desplazar(-zona.height * 0.9);
+            return accept;
+        }
+        if (evento.text == Key.PageUp) {
+            root.desplazar(zona.height * 0.9);
+            return accept;
+        }
+        reject
+    }
+
+    Rectangle {
+        // Con el teclado aquí, una línea fina a la izquierda.
+        Rectangle {
+            x: -16px;
+            width: 2px;
+            border-radius: 1px;
+            background: root.has-focus ? Tema.linea : transparent;
+            animate background { duration: Tema.rapido; easing: MedidasNotas.curva; }
+        }
+        zona := ScrollView {
+            width: parent.width;
+            height: parent.height;
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: always-off;
+            content-width: self.width;
+            content-height: max(self.height, columna.preferred-height);
+
+            columna := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: min(MedidasNotas.ancho-lectura, zona.width - 16px);
+                height: self.preferred-height;
+                spacing: 12px;
+                alignment: start;
+                for bloque in DatosNotas.bloques: Bloque { bloque: bloque; }
+                if DatosNotas.bloques.length == 0: TextoSuave {
+                    text: "Esta nota está vacía.";
+                    font-size: MedidasNotas.cuerpo;
+                }
+            }
+        }
+        Barra {
+            x: parent.width - self.width;
+            height: 100%;
+            visible-alto: zona.height;
+            total: zona.content-height;
+            desplazado <=> zona.content-y;
+        }
+    }
+}
