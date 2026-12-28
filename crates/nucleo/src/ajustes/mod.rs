@@ -1,18 +1,30 @@
 //! Preferencias. Mientras no se guarde nada valen las de [`Ajustes::default`].
+//!
+//! Aflojar un bloqueo vale desde el día siguiente; endurecerlo, al instante.
+//! Lo que vale hoy lo da [`Almacen::ajustes`](crate::Almacen::ajustes).
 
 mod datos;
+pub mod reglas;
 
-use chrono::NaiveTime;
+use chrono::{NaiveDate, NaiveTime};
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 
-use crate::{Error, Resultado, almacen::Migracion};
+use crate::{Error, Id, Resultado, almacen::Migracion};
 
 pub(crate) use datos::leer;
+pub use reglas::Cambio;
+use reglas::es_dominio;
 
-pub(crate) const MIGRACIONES: &[Migracion] = &[Migracion {
-    nombre: "ajustes/0001_inicial",
-    sql: include_str!("0001_inicial.sql"),
-}];
+pub(crate) const MIGRACIONES: &[Migracion] = &[
+    Migracion {
+        nombre: "ajustes/0001_inicial",
+        sql: include_str!("0001_inicial.sql"),
+    },
+    Migracion {
+        nombre: "ajustes/0030_pendientes",
+        sql: include_str!("0030_pendientes.sql"),
+    },
+];
 
 pub const MAXIMO_INSTAGRAM: u32 = 30;
 
@@ -65,6 +77,15 @@ pub struct Ajustes {
     pub sitios_tras_cierre: Vec<String>,
 }
 
+/// Un cambio guardado que todavía no vale.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pendiente {
+    pub id: Id,
+    pub cambio: Cambio,
+    /// Primer día en que vale.
+    pub desde: NaiveDate,
+}
+
 impl Default for Ajustes {
     fn default() -> Self {
         Self {
@@ -101,17 +122,4 @@ impl Ajustes {
         }
         Ok(())
     }
-}
-
-/// Dominio en minúsculas, sin protocolo, ruta ni puerto.
-fn es_dominio(texto: &str) -> bool {
-    let parte_valida = |parte: &str| {
-        !parte.is_empty()
-            && !parte.starts_with('-')
-            && !parte.ends_with('-')
-            && parte
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    };
-    texto.contains('.') && texto.split('.').all(parte_valida)
 }
