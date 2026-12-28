@@ -1,0 +1,97 @@
+export enum ClaseFila { seccion, carpeta, nota }
+
+export struct FilaNota {
+    clase: ClaseFila,
+    // El id de la nota o la ruta de la carpeta.
+    id: string,
+    texto: string,
+    // Cuántas notas tiene la carpeta, o dónde aparece lo buscado.
+    detalle: string,
+    nivel: int,
+    abierta: bool,
+}
+
+export enum ClaseBloque { titulo, parrafo, punto, casilla, cita, codigo, separador }
+
+export struct BloqueVista {
+    clase: ClaseBloque,
+    texto: styled-text,
+    // Sin formato: el código y lo que leen los lectores de pantalla.
+    plano: string,
+    // Nivel del título o de la sangría.
+    nivel: int,
+    marca: string,
+    linea: int,
+    hecha: bool,
+}
+
+// Cambiar el texto entre dos bytes y dejar el cursor en otro.
+export struct CambioTexto {
+    hay: bool,
+    desde: int,
+    hasta: int,
+    texto: string,
+    ancla: int,
+    cursor: int,
+}
+
+export enum FocoNotas { lista, busqueda, titulo, cuerpo }
+
+export global DatosNotas {
+    in property <[FilaNota]> filas;
+    in-out property <string> busqueda;
+    in property <bool> hay-notas;
+
+    // La nota abierta; vacío si no hay.
+    in property <string> abierta;
+    in-out property <string> titulo;
+    in-out property <string> cuerpo;
+    in property <string> carpeta;
+    in property <bool> leyendo;
+    in property <[BloqueVista]> bloques;
+    // Dónde estaba el cursor, para volver ahí tras leer o cambiar de pantalla.
+    in-out property <int> cursor;
+
+    in-out property <bool> eligiendo-carpeta;
+    in-out property <string> carpeta-escrita;
+    in property <[string]> carpetas;
+
+    in property <string> aviso;
+    in property <bool> se-puede-deshacer;
+    in property <[string]> fallos;
+    in property <bool> importando;
+
+    // Rust pide el foco cambiando el turno.
+    in property <FocoNotas> foco;
+    in property <int> turno-foco;
+
+    callback buscar();
+    callback abrir(id: string);
+    callback alternar-carpeta(ruta: string);
+    callback nueva();
+    callback borrar(id: string);
+    callback deshacer();
+    callback cerrar-aviso();
+    callback importar();
+    callback lectura-lista();
+
+    callback titulo-listo();
+    callback elegir-carpeta();
+    callback filtrar-carpetas();
+    callback mover(carpeta: string);
+    callback alternar-lectura();
+    callback editado();
+    callback cursor-movido(cursor: int);
+    callback marcar(linea: int);
+    callback seguir(enlace: string);
+
+    // Qué hacer con Entrar, Ctrl+Entrar, Ctrl+B y Ctrl+I según el cursor.
+    callback al-entrar(cursor: int, ancla: int) -> CambioTexto;
+    callback accion(cursor: int) -> CambioTexto;
+    callback envolver(cursor: int, ancla: int, signo: string) -> CambioTexto;
+    // Escribe como el teclado, para que se pueda deshacer.
+    callback teclear(texto: string);
+    // Reemplazar cuenta como borrar y escribir. Si deshacer se queda entre los
+    // dos, por ejemplo en "[]", hay que dar otro paso.
+    callback a-medias() -> bool;
+}

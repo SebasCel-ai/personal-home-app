@@ -13,7 +13,9 @@ export { DatosHoy, TareaVista } from "pantallas/hoy.slint";
 // Hábitos
 export { DatosHabitos, HabitoVista } from "pantallas/habitos.slint";
 // Notas
-export { DatosNotas, NotaVista } from "pantallas/notas.slint";
+export {
+    BloqueVista, CambioTexto, ClaseBloque, ClaseFila, DatosNotas, FilaNota, FocoNotas
+} from "pantallas/notas.slint";
 // Ajustes
 export { DatosAjustes, FilaAjuste } from "pantallas/ajustes.slint";
 
@@ -30,6 +32,8 @@ export component VentanaPrincipal inherits Window {
     in-out property <string> error;
     // Avisa a Rust para que vuelva a leer los datos.
     callback seccion-cambiada();
+    // La ventana ya se cerró: última ocasión para guardar.
+    callback cerrando();
 
     function ir(destino: Seccion) {
         root.seccion = destino;

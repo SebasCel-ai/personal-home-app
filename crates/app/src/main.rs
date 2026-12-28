@@ -35,7 +35,9 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let pulso = Timer::default();
     pulso.start(TimerMode::Repeated, PULSO, move || ctx.refrescar());
-    ventana.run()
+    ventana.run()?;
+    ventana.invoke_cerrando();
+    Ok(())
 }
 
 fn abrir_datos() -> Result<Almacen, Box<dyn Error>> {

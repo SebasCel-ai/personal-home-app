@@ -1,0 +1,221 @@
+import { Tema } from "../tema.slint";
+import { Texto, TextoSuave } from "../componentes.slint";
+
+export global MedidasNotas {
+    out property <easing> curva: cubic-bezier(0.2, 0.8, 0.2, 1);
+    out property <length> cuerpo: 18px;
+    out property <length> menor: 16px;
+    // Cerca de 62 caracteres por línea.
+    out property <length> ancho-lectura: 560px;
+}
+
+// La acción principal: una por pantalla.
+export component Pastilla inherits Rectangle {
+    in property <string> texto;
+    callback pulsado();
+
+    height: 56px;
+    border-radius: 28px;
+    background: zona.pressed ? Tema.texto-suave : Tema.texto;
+    animate background { duration: Tema.rapido; easing: MedidasNotas.curva; }
+
+    accessible-role: button;
+    accessible-label: root.texto;
+    accessible-action-default => { root.pulsado(); }
+
+    foco := FocusScope {
+        key-pressed(evento) => {
+            if (evento.text == " " || evento.text == Key.Return) {
+                root.pulsado();
+                return accept;
+            }
+            reject
+        }
+    }
+    zona := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pulsado(); }
+    }
+    // El foco se ve como un aro negro dentro de la pastilla.
+    Rectangle {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        height: parent.height - 8px;
+        border-radius: 24px;
+        border-width: 2px;
+        border-color: foco.has-focus ? Tema.fondo : transparent;
+    }
+    Text {
+        text: root.texto;
+        color: Tema.fondo;
+        font-size: 18px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        width: parent.width - 32px;
+        accessible-role: none;
+    }
+}
+
+// Las demás acciones: solo texto.
+export component Accion inherits Rectangle {
+    in property <string> texto;
+    in property <string> descripcion: root.texto;
+    in property <bool> activo: true;
+    in property <length> letra: MedidasNotas.menor;
+    in property <length> margen: 8px;
+    out property <bool> con-foco: foco.has-focus;
+    out property <bool> encima: zona.has-hover;
+    callback pulsado();
+
+    height: 32px;
+    min-width: 0px;
+    preferred-width: etiqueta.preferred-width + 2 * root.margen;
+    max-width: self.preferred-width;
+    border-radius: Tema.radio;
+    border-width: 1px;
+    border-color: foco.has-focus ? Tema.texto-suave : transparent;
+
+    accessible-role: button;
+    accessible-label: root.descripcion;
+    accessible-enabled: root.activo;
+    accessible-action-default => {
+        if (root.activo) {
+            root.pulsado();
+        }
+    }
+
+    foco := FocusScope {
+        enabled: root.activo;
+        key-pressed(evento) => {
+            if (evento.text == " " || evento.text == Key.Return) {
+                root.pulsado();
+                return accept;
+            }
+            reject
+        }
+    }
+    zona := TouchArea {
+        enabled: root.activo;
+        mouse-cursor: pointer;
+        clicked => { root.pulsado(); }
+    }
+    etiqueta := Texto {
+        x: root.margen;
+        width: parent.width - 2 * root.margen;
+        text: root.texto;
+        font-size: root.letra;
+        color: foco.has-focus || zona.has-hover ? Tema.texto : Tema.texto-suave;
+        accessible-role: none;
+        animate color { duration: Tema.rapido; easing: MedidasNotas.curva; }
+    }
+}
+
+// Barra de desplazamiento fina; aparece cuando hay más que ver.
+export component Barra inherits Rectangle {
+    in property <length> visible-alto;
+    in property <length> total;
+    in-out property <length> desplazado;
+    property <length> pulgar: max(32px, root.height * (root.visible-alto / max(1px, root.total)));
+    property <length> recorrido: max(1px, root.height - root.pulgar);
+    property <length> sobra: max(1px, root.total - root.visible-alto);
+
+    width: 8px;
+    visible: root.total > root.visible-alto + 1px;
+
+    Rectangle {
+        x: 2px;
+        y: root.recorrido * clamp(-root.desplazado / root.sobra, 0, 1);
+        width: 4px;
+        height: root.pulgar;
+        border-radius: 2px;
+        background: zona.has-hover || zona.pressed ? Tema.texto-suave : Tema.linea;
+        animate background { duration: Tema.rapido; easing: MedidasNotas.curva; }
+    }
+    zona := TouchArea {
+        property <length> al-pulsar;
+        pointer-event(evento) => {
+            if (evento.kind == PointerEventKind.down) {
+                self.al-pulsar = root.desplazado;
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.desplazado = clamp(
+                    self.al-pulsar - (self.mouse-y - self.pressed-y) * (root.sobra / root.recorrido),
+                    -root.sobra, 0px);
+            }
+        }
+    }
+}
+
+// Un campo que avisa mientras se escribe y deja salir con el teclado.
+export component CampoNotas inherits Rectangle {
+    in property <string> pista;
+    in-out property <string> texto <=> entrada.text;
+    callback cambiado();
+    callback aceptado();
+    callback bajar();
+    callback salir();
+
+    public function enfocar() {
+        entrada.focus();
+        entrada.select-all();
+    }
+
+    height: 50px;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: entrada.has-focus ? Tema.texto : Tema.linea;
+    animate border-color { duration: Tema.rapido; easing: MedidasNotas.curva; }
+
+    if entrada.text == "": TextoSuave {
+        x: 16px;
+        width: parent.width - 32px;
+        text: root.pista;
+        font-size: 17px;
+        accessible-role: none;
+    }
+
+    Rectangle {
+        x: 16px;
+        width: parent.width - 32px;
+        clip: true;
+
+        entrada := TextInput {
+            x: 0px;
+            width: max(parent.width, self.preferred-width + 2px);
+            height: 100%;
+            color: Tema.texto;
+            font-size: 17px;
+            selection-background-color: Tema.texto-suave;
+            selection-foreground-color: Tema.fondo;
+            vertical-alignment: center;
+            single-line: true;
+            accessible-role: text-input;
+            accessible-label: root.pista;
+            cursor-position-changed(punto) => {
+                if (punto.x + self.x < 0px) {
+                    self.x = -punto.x;
+                } else if (punto.x + self.x > parent.width - 2px) {
+                    self.x = parent.width - punto.x - 2px;
+                }
+            }
+            edited => { root.cambiado(); }
+            accepted => { root.aceptado(); }
+            key-pressed(evento) => {
+                if (evento.text == Key.DownArrow) {
+                    root.bajar();
+                    return accept;
+                }
+                if (evento.text == Key.Escape) {
+                    root.salir();
+                    return accept;
+                }
+                reject
+            }
+        }
+    }
+}
