@@ -59,10 +59,22 @@ Cada área tiene su lista `MIGRACIONES` y sus archivos `.sql`. Para cambiar el e
 - El compromiso son las tareas que pasaron por Hoy o En curso durante el día, incluidas las que quedaron de ayer. Solo crece. Una tarea movida o borrada sin terminar sigue contando como pendiente, así que quitarla nunca adelanta el cierre.
 - `Politica::para` en `guardian` decide qué sitios están cerrados según los ajustes y el día.
 
+## Notas y sus tareas
+
+El texto de la nota no lleva marcas ocultas. `notas_casillas` guarda cómo era cada línea `[ ]` la última vez y con qué tarea va. El detalle está en `notas/casillas.rs` y `notas/enlazadas.rs`:
+
+- **Misma línea:** primero las que siguen iguales, aunque se movieran; luego las parecidas en el mismo sitio. Reescribirla del todo cuenta como borrarla y crear otra.
+- **Borrar la línea** borra la tarea solo si nadie la tocó: sigue en la Bandeja, sin enfoque, sin posponer y sin hora. Si no, se queda, y volver a pegar la línea la recupera. Borrar la nota no toca sus tareas.
+- **Marca:** si cambió en la nota, manda la nota; si no, manda el tablero (`traer_marcas`, en cada refresco). Al desmarcar vuelve a la Bandeja.
+- **Fecha:** se calcula cuando se escribe la palabra y no se mueve después. Un día de la semana es siempre el próximo; para el mismo día está "hoy". "Por la mañana" o "cada lunes" no son fechas.
+- **Sin tarea:** las importadas y las que nacen `[x]`. Reciben una al corregir esa línea o volver a abrirla.
+- **Cuándo:** el texto se guarda medio segundo después de escribir. Las tareas se crean tras 1,5 s de pausa, al salir de la línea, al cambiar de nota o de pantalla y al cerrar.
+
+Importar copia los `.md` sin seguir enlaces ni entrar en carpetas ocultas. `notas.origen` identifica el archivo, así que repetir no duplica, pero tampoco trae los cambios hechos después en Obsidian.
+
 ## Pendiente
 
 - Hoy: tablero, orden, enfoque y cierre del día. El núcleo ya tiene las operaciones.
-- Notas: editor y tareas enlazadas con `[ ]`, usando `crear_tarea` con `nota_id`.
 - Ajustes: editar todo. "Aflojar un bloqueo vale desde mañana" **aún no se cumple**: `guardar_ajustes` aplica todo al instante. Incluye los sitios, los minutos de Instagram y la hora de cierre.
 - Bloqueo: un `Bloqueador` y un `Medidor` reales, y guardar lo medido con `sumar_sitio` y `sumar_instagram`.
 - "Para ver" no tiene datos ni pantalla.
