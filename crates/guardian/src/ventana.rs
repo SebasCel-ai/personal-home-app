@@ -1,0 +1,298 @@
+//! Lo que se necesita de las ventanas de Windows. Las medidas son píxeles
+//! reales del escritorio completo, así que valen con varios monitores y escalas.
+
+use windows::{
+    Win32::{
+        Foundation::{CloseHandle, HWND, POINT, RECT},
+        Graphics::Gdi::{
+            ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+            MonitorFromWindow,
+        },
+        System::Threading::{
+            OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+            QueryFullProcessImageNameW,
+        },
+        UI::WindowsAndMessaging::*,
+    },
+    core::{BOOL, PWSTR},
+};
+
+/// Una ventana de Windows, por su número.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Ventana(pub isize);
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Area {
+    pub izquierda: i32,
+    pub arriba: i32,
+    pub derecha: i32,
+    pub abajo: i32,
+}
+
+impl Area {
+    pub fn ancho(self) -> i32 {
+        self.derecha - self.izquierda
+    }
+
+    pub fn alto(self) -> i32 {
+        self.abajo - self.arriba
+    }
+
+    pub(crate) fn vacia(self) -> bool {
+        self.ancho() <= 0 || self.alto() <= 0
+    }
+
+    pub(crate) fn interseccion(self, otra: Self) -> Self {
+        Self {
+            izquierda: self.izquierda.max(otra.izquierda),
+            arriba: self.arriba.max(otra.arriba),
+            derecha: self.derecha.min(otra.derecha),
+            abajo: self.abajo.min(otra.abajo),
+        }
+    }
+}
+
+impl From<RECT> for Area {
+    fn from(r: RECT) -> Self {
+        Self {
+            izquierda: r.left,
+            arriba: r.top,
+            derecha: r.right,
+            abajo: r.bottom,
+        }
+    }
+}
+
+/// Lo que hay que tapar: la página si se conoce, y si no todo lo que queda
+/// debajo de la barra. Sin barra, la ventana completa.
+pub(crate) fn area_a_tapar(cliente: Area, barra: Option<Area>, pagina: Option<Area>) -> Area {
+    let bajo_la_barra = barra
+        .filter(|b| !b.vacia())
+        .map_or(cliente, |b| Area {
+            // El margen de la barra crece con la escala, igual que su alto.
+            arriba: b.abajo + b.alto() / 4,
+            ..cliente
+        })
+        .interseccion(cliente);
+    pagina
+        .map(|p| p.interseccion(cliente))
+        // Una medida a medias, como al abrir la ventana, no destapa la página.
+        .filter(|p| !p.vacia() && p.alto() * 2 >= bajo_la_barra.alto())
+        .unwrap_or(bajo_la_barra)
+}
+
+impl Ventana {
+    pub(crate) fn hwnd(self) -> HWND {
+        HWND(self.0 as *mut _)
+    }
+
+    fn de(hwnd: HWND) -> Option<Self> {
+        (!hwnd.is_invalid()).then_some(Self(hwnd.0 as isize))
+    }
+
+    pub(crate) fn al_frente() -> Option<Self> {
+        Self::de(unsafe { GetForegroundWindow() })
+    }
+
+    /// La ventana principal, si esta es un menú o un diálogo suyo.
+    pub(crate) fn principal(self) -> Self {
+        Self::de(unsafe { GetAncestor(self.hwnd(), GA_ROOTOWNER) }).unwrap_or(self)
+    }
+
+    pub(crate) fn proceso(self) -> u32 {
+        let mut proceso = 0;
+        unsafe { GetWindowThreadProcessId(self.hwnd(), Some(&mut proceso)) };
+        proceso
+    }
+
+    /// Nombre del ejecutable en minúsculas, sin carpeta.
+    pub(crate) fn programa(self) -> Option<String> {
+        let mut ruta = [0u16; 1024];
+        let mut largo = ruta.len() as u32;
+        unsafe {
+            let proceso =
+                OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, self.proceso()).ok()?;
+            let leido = QueryFullProcessImageNameW(
+                proceso,
+                PROCESS_NAME_WIN32,
+                PWSTR(ruta.as_mut_ptr()),
+                &mut largo,
+            );
+            let _ = CloseHandle(proceso);
+            leido.ok()?;
+        }
+        let ruta = String::from_utf16_lossy(&ruta[..largo as usize]);
+        ruta.rsplit('\\').next().map(str::to_lowercase)
+    }
+
+    pub(crate) fn clase(self) -> String {
+        let mut texto = [0u16; 256];
+        let largo = unsafe { GetClassNameW(self.hwnd(), &mut texto) };
+        String::from_utf16_lossy(&texto[..largo.max(0) as usize])
+    }
+
+    pub(crate) fn titulo(self) -> String {
+        let mut texto = [0u16; 512];
+        let largo = unsafe { GetWindowTextW(self.hwnd(), &mut texto) };
+        String::from_utf16_lossy(&texto[..largo.max(0) as usize])
+    }
+
+    pub(crate) fn existe(self) -> bool {
+        unsafe { IsWindow(Some(self.hwnd())) }.as_bool()
+    }
+
+    pub(crate) fn a_la_vista(self) -> bool {
+        unsafe { IsWindowVisible(self.hwnd()).as_bool() && !IsIconic(self.hwnd()).as_bool() }
+    }
+
+    /// El interior de la ventana, sin bordes.
+    pub(crate) fn cliente(self) -> Area {
+        let mut r = RECT::default();
+        let mut origen = POINT::default();
+        unsafe {
+            let _ = GetClientRect(self.hwnd(), &mut r);
+            let _ = ClientToScreen(self.hwnd(), &mut origen);
+        }
+        Area {
+            izquierda: origen.x,
+            arriba: origen.y,
+            derecha: origen.x + r.right,
+            abajo: origen.y + r.bottom,
+        }
+    }
+
+    fn marco(self) -> Area {
+        let mut r = RECT::default();
+        let _ = unsafe { GetWindowRect(self.hwnd(), &mut r) };
+        r.into()
+    }
+
+    pub(crate) fn pantalla_completa(self) -> bool {
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let leido = unsafe {
+            GetMonitorInfoW(
+                MonitorFromWindow(self.hwnd(), MONITOR_DEFAULTTONEAREST),
+                &mut info,
+            )
+        };
+        leido.as_bool()
+            && self.cliente().interseccion(info.rcMonitor.into()) == info.rcMonitor.into()
+    }
+
+    /// Está visible y más arriba que `otra`.
+    pub(crate) fn encima_de(self, otra: Self) -> bool {
+        let mut actual = self.hwnd();
+        self.a_la_vista()
+            && std::iter::from_fn(|| {
+                actual = unsafe { GetWindow(actual, GW_HWNDNEXT) }.ok()?;
+                Some(actual)
+            })
+            .any(|h| h == otra.hwnd())
+    }
+
+    /// Muestra la ventana en `area`, justo encima de `navegador` y sin quitarle
+    /// el foco. Los menús del navegador siguen quedando por encima.
+    pub fn cubrir(self, navegador: Self, area: Area) {
+        let colocar = |detras_de: HWND, opciones| unsafe {
+            let _ = SetWindowPos(
+                self.hwnd(),
+                Some(detras_de),
+                area.izquierda,
+                area.arriba,
+                area.ancho(),
+                area.alto(),
+                SWP_NOACTIVATE | SWP_NOOWNERZORDER | opciones,
+            );
+        };
+        if self.encima_de(navegador) {
+            colocar(HWND_TOP, SWP_NOZORDER);
+        } else {
+            // Detrás de la ventana que precede al navegador es encima de él.
+            let previa = unsafe { GetWindow(navegador.hwnd(), GW_HWNDPREV) }.unwrap_or(HWND_TOP);
+            colocar(previa, SWP_SHOWWINDOW);
+            if !self.encima_de(navegador) {
+                colocar(HWND_TOPMOST, SWP_SHOWWINDOW);
+                colocar(HWND_NOTOPMOST, SWP_SHOWWINDOW);
+            }
+        }
+        // Al pasar a un monitor con otra escala, Windows cambia el tamaño.
+        if self.marco() != area {
+            colocar(HWND_TOP, SWP_NOZORDER);
+        }
+    }
+
+    pub fn ocultar(self) {
+        let _ = unsafe { ShowWindow(self.hwnd(), SW_HIDE) };
+    }
+
+    /// Trae al frente una ventana de esta app.
+    pub fn traer_al_frente(self) {
+        unsafe {
+            if IsIconic(self.hwnd()).as_bool() {
+                let _ = ShowWindow(self.hwnd(), SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(self.hwnd());
+        }
+    }
+}
+
+/// Windows tiene encendidos los efectos de animación.
+pub fn animaciones_activas() -> bool {
+    let mut activas = BOOL(1);
+    let _ = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some((&raw mut activas).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    };
+    activas.as_bool()
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn area(izquierda: i32, arriba: i32, derecha: i32, abajo: i32) -> Area {
+        Area {
+            izquierda,
+            arriba,
+            derecha,
+            abajo,
+        }
+    }
+
+    #[test]
+    fn tapa_la_pagina_y_deja_libres_las_pestanas() {
+        // Un monitor a la izquierda del principal tiene coordenadas negativas.
+        let cliente = area(-1900, 10, -100, 1000);
+        let barra = Some(area(-1700, 60, -400, 100));
+        let pagina = area(-1700, 120, -100, 1000);
+        assert_eq!(area_a_tapar(cliente, barra, Some(pagina)), pagina);
+        assert_eq!(
+            area_a_tapar(cliente, barra, None),
+            area(-1900, 110, -100, 1000)
+        );
+        // Lo que sobresale de la ventana no se tapa.
+        let ancha = area(-1700, 120, 50, 1200);
+        assert_eq!(area_a_tapar(cliente, barra, Some(ancha)), pagina);
+    }
+
+    #[test]
+    fn una_medida_incompleta_no_destapa_la_pagina() {
+        let cliente = area(0, 0, 1000, 800);
+        let barra = Some(area(100, 40, 900, 80));
+        let toda = area(0, 90, 1000, 800);
+        assert_eq!(
+            area_a_tapar(cliente, barra, Some(area(0, 90, 1000, 120))),
+            toda
+        );
+        assert_eq!(area_a_tapar(cliente, barra, Some(Area::default())), toda);
+        assert_eq!(area_a_tapar(cliente, None, None), cliente);
+        assert_eq!(area_a_tapar(cliente, Some(Area::default()), None), cliente);
+    }
+}

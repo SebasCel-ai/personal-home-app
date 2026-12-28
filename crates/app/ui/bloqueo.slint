@@ -1,0 +1,190 @@
+import { Tema } from "tema.slint";
+import { Subtitulo, Texto, TextoSuave } from "componentes.slint";
+
+export global DatosBloqueo {
+    // Cómo va la vigilancia. Vacío mientras arranca.
+    in property <string> estado;
+}
+
+// Al pie del menú, para que siempre se sepa si el bloqueo funciona.
+export component EstadoBloqueo inherits Subtitulo {
+    text: DatosBloqueo.estado;
+    wrap: word-wrap;
+    accessible-role: text;
+}
+
+// Puerta de 11x11 puntos: sus dos mitades se juntan al cerrarse. El punto rojo
+// es el único de la ventana.
+component Puerta inherits Rectangle {
+    in property <bool> junta;
+    in property <bool> animar;
+    // 0 apagado, 1 puerta, 2 cerradura.
+    property <[int]> puntos: [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0,
+        0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0,
+        0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0,
+        0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0,
+        0, 0, 1, 0, 0, 0, 2, 0, 1, 0, 0,
+        0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0,
+        0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0,
+        0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0,
+        0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    ];
+    property <length> paso: root.width / 11;
+
+    height: self.width;
+    accessible-role: none;
+
+    for punto[i] in root.puntos: Rectangle {
+        property <int> columna: Math.mod(i, 11);
+        property <int> fila: Math.floor(i / 11);
+        property <bool> quieto: punto == 0 || root.junta;
+        property <duration> retraso: root.junta && root.animar ? self.fila * 8ms : 0ms;
+
+        width: root.paso * 0.78;
+        height: self.width;
+        border-radius: self.width / 2;
+        x: self.columna * root.paso + (self.quieto ? 0px : self.columna < 5 ? -60px : 60px);
+        y: self.fila * root.paso;
+        background: punto == 0 ? Tema.linea : punto == 1 ? Tema.texto : Tema.acento;
+        opacity: punto == 0 ? 0.55 : root.junta ? 1 : 0;
+
+        animate x {
+            duration: root.junta && root.animar ? 320ms : 0ms;
+            delay: self.retraso;
+            easing: cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        animate opacity {
+            duration: root.junta && root.animar ? 260ms : 0ms;
+            delay: self.retraso;
+        }
+    }
+}
+
+component BotonPrincipal inherits Rectangle {
+    in property <string> texto;
+    callback pulsado();
+
+    forward-focus: foco;
+    width: etiqueta.preferred-width + 64px;
+    height: 56px;
+    border-radius: 28px;
+    background: zona.has-hover ? Tema.texto-suave : Tema.texto;
+    animate background { duration: Tema.rapido; }
+
+    accessible-role: button;
+    accessible-label: root.texto;
+    accessible-action-default => { root.pulsado(); }
+
+    if foco.has-focus: Rectangle {
+        x: -5px;
+        y: -5px;
+        width: root.width + 10px;
+        height: root.height + 10px;
+        border-radius: self.height / 2;
+        border-width: 2px;
+        border-color: Tema.texto;
+    }
+
+    foco := FocusScope {
+        key-pressed(evento) => {
+            if (evento.text == " " || evento.text == Key.Return) {
+                root.pulsado();
+                return accept;
+            }
+            reject
+        }
+    }
+    zona := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pulsado(); }
+    }
+    etiqueta := Text {
+        text: root.texto;
+        color: Tema.fondo;
+        font-size: 18px;
+        font-weight: 600;
+        accessible-role: none;
+    }
+}
+
+// Tapa la página del navegador mientras un sitio cerrado está al frente. Rust
+// decide dónde va y cuándo se ve.
+export component VentanaBloqueo inherits Window {
+    in property <string> sitio;
+    in property <string> motivo;
+    in property <string> tarea;
+    // Cambia al mostrarla, para que la puerta se cierre a la vista.
+    in property <bool> presente;
+    in property <bool> animar;
+    callback volver();
+
+    // Cabe la puerta al lado del texto, encima de él, o no cabe.
+    property <bool> al-lado: root.width >= 760px && root.height >= 360px;
+    property <bool> encima: !root.al-lado && root.width >= 340px && root.height >= 640px;
+    property <bool> baja: root.height < 360px;
+    property <length> borde: root.baja ? Tema.espacio * 2 : 32px;
+    property <length> ancho-puerta: root.al-lado ? 286px : 220px;
+    property <length> ancho-texto: min(
+        420px,
+        root.width - 2 * root.borde - (root.al-lado ? root.ancho-puerta + 64px : 0px)
+    );
+
+    title: root.sitio + " está cerrado";
+    no-frame: true;
+    background: Tema.fondo;
+    default-font-family: Tema.letra;
+    default-font-size: Tema.letra-normal;
+    forward-focus: boton;
+
+    if root.al-lado || root.encima: Puerta {
+        x: root.al-lado
+            ? (root.width - root.ancho-puerta - 64px - root.ancho-texto) / 2
+            : textos.x;
+        y: root.al-lado ? (root.height - self.height) / 2 : textos.y - self.height - 36px;
+        width: root.ancho-puerta;
+        junta: root.presente;
+        animar: root.animar;
+    }
+
+    textos := VerticalLayout {
+        x: root.al-lado
+            ? (root.width + root.ancho-puerta + 64px - root.ancho-texto) / 2
+            : (root.width - root.ancho-texto) / 2;
+        y: (root.height - self.height + (root.encima ? root.ancho-puerta + 36px : 0px)) / 2;
+        width: root.ancho-texto;
+        height: self.preferred-height;
+        spacing: root.baja ? Tema.espacio : 16px;
+
+        Texto {
+            text: root.sitio + " está cerrado";
+            font-size: root.baja ? 24px : 38px;
+            font-weight: 500;
+            wrap: word-wrap;
+            accessible-role: text;
+        }
+        TextoSuave {
+            text: root.motivo;
+            font-size: root.baja ? 15px : 19px;
+            wrap: word-wrap;
+            accessible-role: text;
+        }
+        Texto {
+            text: root.tarea != "" ? "Ahora toca: " + root.tarea : "No hay nada pendiente.";
+            font-size: root.baja ? 15px : 19px;
+            wrap: word-wrap;
+            max-height: self.font-size * 4;
+            accessible-role: text;
+        }
+        if !root.baja: Rectangle { height: 8px; }
+        HorizontalLayout {
+            alignment: start;
+            boton := BotonPrincipal {
+                texto: root.tarea != "" ? "Volver a la tarea" : "Ir a Quiet Home";
+                pulsado => { root.volver(); }
+            }
+        }
+    }
+}

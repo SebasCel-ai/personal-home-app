@@ -7,7 +7,7 @@ App de escritorio para Windows, toda en Rust, con interfaz nativa en Slint. Qué
 | Crate | Qué contiene | Depende de |
 | --- | --- | --- |
 | `crates/nucleo` | Tipos, reglas puras y SQLite. No conoce la interfaz. | nada del proyecto |
-| `crates/guardian` | Contratos para bloquear sitios y medir tiempo, y la política de qué está cerrado. No escribe en la base. Todavía no bloquea. | `nucleo` |
+| `crates/guardian` | Lee la barra del navegador al frente, decide qué está cerrado y mide el tiempo por dominio. No escribe en la base ni dibuja. | `nucleo` |
 | `crates/app` | El ejecutable `quiet-home`: ventana, pantallas y conexión con los datos. | los dos |
 
 ## Dónde trabaja cada uno
@@ -17,7 +17,7 @@ App de escritorio para Windows, toda en Rust, con interfaz nativa en Slint. Qué
 | Hoy | `tareas/`, `dia/`, `tareas.rs`, `dia.rs` | `hoy.slint` | `pantallas/hoy.rs` |
 | Notas | `notas/`, `notas.rs` | `notas.slint` | `pantallas/notas.rs` |
 | Hábitos y ajustes | `habitos/`, `ajustes/`, `habitos.rs`, `ajustes.rs` | `habitos.slint`, `ajustes.slint` | `pantallas/habitos.rs`, `pantallas/ajustes.rs` |
-| Bloqueo | `sitios/`, `sitios.rs` | ninguna | `bloqueo.rs`, y todo `crates/guardian` |
+| Bloqueo | `sitios/`, `sitios.rs` | ninguna; usa `ui/bloqueo.slint` | `bloqueo.rs`, y todo `crates/guardian` |
 
 Si una pantalla crece, usa archivos nuevos junto al suyo con su nombre como prefijo (`notas_editor.slint`).
 
@@ -59,7 +59,23 @@ Cada área tiene su lista `MIGRACIONES` y sus archivos `.sql`. Para cambiar el e
 
 - Están en `tareas/reglas.rs` y `dia/reglas.rs`, sin base de datos.
 - El compromiso son las tareas que pasaron por Hoy o En curso durante el día, incluidas las que quedaron de ayer. Solo crece. Una tarea movida o borrada sin terminar sigue contando como pendiente, así que quitarla nunca adelanta el cierre.
-- `Politica::para` en `guardian` decide qué sitios están cerrados según los ajustes y el día.
+- `Politica` en `guardian` decide qué sitios están cerrados según los ajustes y el día.
+
+## Bloqueo de sitios
+
+- Un hilo de `guardian` espera los avisos de Windows sobre la ventana al frente. Solo si es Chrome, Edge, Brave o Firefox lee su barra con UI Automation, al cambiar el título y una vez por segundo. No entra en el contenido de la página.
+- De la dirección se usa solo el dominio. La dirección y el título nunca salen de la memoria.
+- La app tapa la página con `VentanaBloqueo`, colocada justo encima del navegador y sin quitarle el foco. Pestañas y barra quedan libres para salir de ahí. Con Alt+Tab se llega a su botón.
+- Las ventanas privadas se bloquean igual, pero no se miden. Por eso los sitios tras cierre no abren en ellas.
+- El tiempo cuenta con la pestaña al frente. Tras 2 minutos sin teclado ni ratón solo cuenta si algo mantiene la pantalla encendida, como un video. Un hueco de más de 5 segundos entre revisiones es una suspensión y no cuenta.
+- Si no se encuentra la barra, no se tapa nada y el pie del menú lo dice.
+- Límites: las páginas instaladas como app no tienen barra. En pantalla completa algunos navegadores la ocultan y se conserva el último sitio leído.
+
+Para probar sin mirar otros navegadores, abre uno con un perfil vacío y pasa su proceso:
+
+```powershell
+$env:QUIET_HOME_NAVEGADOR_PID = (Start-Process msedge "--user-data-dir=$env:TEMP\\perfil-prueba" -PassThru).Id
+```
 
 ## Enfoque
 
@@ -90,7 +106,6 @@ Importar copia los `.md` sin seguir enlaces ni entrar en carpetas ocultas. `nota
 ## Pendiente
 
 - Hoy: poner fecha u hora a una tarea desde la pantalla. El núcleo ya las guarda.
-- Bloqueo: un `Bloqueador` y un `Medidor` reales, y guardar lo medido con `sumar_sitio` y `sumar_instagram`.
 - "Para ver" no tiene datos ni pantalla.
 
 ## Trabajar en local

@@ -18,6 +18,7 @@ slint::include_modules!();
 const PULSO: Duration = Duration::from_secs(30);
 
 fn main() -> Result<(), slint::PlatformError> {
+    bloqueo::preparar()?;
     let almacen = match abrir_datos() {
         Ok(almacen) => almacen,
         Err(error) => {
@@ -30,7 +31,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let ventana = VentanaPrincipal::new()?;
     let ctx = Contexto::nuevo(almacen, &ventana);
     pantallas::conectar(&ctx, &ventana);
-    bloqueo::conectar(&ctx);
+    bloqueo::conectar(&ctx, &ventana)?;
     ctx.refrescar();
 
     let pulso = Timer::default();
