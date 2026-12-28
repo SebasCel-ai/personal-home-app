@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+members = ["crates/nucleo", "crates/app", "crates/guardian"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+nucleo = { path = "crates/nucleo" }
+guardian = { path = "crates/guardian" }
+chrono = "0.4.46"
+directories = "6.0.0"
+rusqlite = { version = "0.44.0", features = ["bundled", "chrono"] }
+slint = "1.19.1"
+slint-build = "1.19.1"
+thiserror = "2.0.27"
+uuid = { version = "1.30.0", features = ["v4", "v5"] }
+
+# Sin símbolos de las dependencias se compila y enlaza más rápido.
+[profile.dev.package."*"]
+debug = false

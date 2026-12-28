@@ -1,0 +1,16 @@
+[package]
+name = "quiet-home"
+description = "Ventana de Quiet Home"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+directories.workspace = true
+guardian.workspace = true
+nucleo.workspace = true
+slint.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true

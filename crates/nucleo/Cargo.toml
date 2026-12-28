@@ -1,0 +1,12 @@
+[package]
+name = "nucleo"
+description = "Datos, reglas y almacenamiento de Quiet Home, sin interfaz"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+rusqlite.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
