@@ -23,6 +23,6 @@ pub use error::{Error, Resultado};
 pub use habitos::{DiasSemana, Habito};
 pub use id::Id;
 pub use momento::Momento;
-pub use notas::Nota;
+pub use notas::{Nota, ResumenNota};
 pub use sitios::RegistroSitio;
 pub use tareas::{Columna, DetallesTarea, Tarea};
