@@ -209,3 +209,41 @@ fn un_dia_completo_sobrevive_a_cerrar_la_app() {
     drop(app);
     let _ = std::fs::remove_dir_all(carpeta);
 }
+
+#[test]
+fn el_bloqueo_deja_volver_con_un_clic_o_con_enter() {
+    let pantalla = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let reloj = Rc::new(Cell::new(Duration::ZERO));
+    slint::platform::set_platform(Box::new(EnMemoria {
+        ventana: pantalla.clone(),
+        reloj: reloj.clone(),
+    }))
+    .unwrap();
+    let ventana = crate::VentanaBloqueo::new().unwrap();
+    let vueltas = Rc::new(Cell::new(0));
+    let v = vueltas.clone();
+    ventana.on_volver(move || v.set(v.get() + 1));
+    ventana.set_sitio("TikTok".into());
+    ventana.set_motivo("Lo elegiste como siempre bloqueado.".into());
+    ventana.set_tarea("Escribir el informe de lectura".into());
+    ventana.set_presente(true);
+    ventana.show().unwrap();
+    pantalla.set_size(PhysicalSize::new(1086, 713));
+
+    let position = LogicalPosition::new(606.0, 439.0);
+    let button = PointerEventButton::Left;
+    let text = slint::SharedString::from(slint::platform::Key::Return);
+    for evento in [
+        WindowEvent::WindowActiveChanged(true),
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed { position, button },
+        WindowEvent::PointerReleased { position, button },
+        WindowEvent::KeyPressed { text: text.clone() },
+        WindowEvent::KeyReleased { text },
+    ] {
+        reloj.set(reloj.get() + Duration::from_millis(500));
+        update_timers_and_animations();
+        pantalla.window().dispatch_event(evento);
+    }
+    assert_eq!(vueltas.get(), 2);
+}
