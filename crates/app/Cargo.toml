@@ -17,3 +17,4 @@ webbrowser = "1.2.9"
 
 [build-dependencies]
 slint-build.workspace = true
+winresource = "0.1.34"
