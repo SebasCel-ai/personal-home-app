@@ -242,6 +242,20 @@ fn el_teclado_mueve_edita_borra_y_deshace() {
 }
 
 #[test]
+fn la_primera_tarea_se_escribe_arriba_y_queda_lista_para_empezar() {
+    let app = App::abrir(&[]);
+    assert!(!app.datos().get_hay_siguiente());
+    let campo = (400.0, 109.0);
+    app.apretar(campo);
+    app.soltar(campo);
+    app.tecla("a");
+    app.tecla(Key::Return);
+    assert_eq!(app.tablero(), "a|||");
+    assert_eq!(app.datos().get_siguiente().titulo, "a");
+    assert_eq!(app.datos().get_nueva(), "");
+}
+
+#[test]
 fn si_no_cabe_se_explica_y_no_se_mueve() {
     use Columna::{Bandeja, Hoy};
     let app = App::abrir(&[("a", Hoy), ("b", Hoy), ("c", Hoy), ("d", Bandeja)]);
@@ -271,6 +285,31 @@ fn completar_ofrece_la_siguiente_y_un_descanso() {
     d.invoke_terminar_pomodoro();
     assert_eq!(d.get_fase(), FaseHoy::Ninguna);
     assert!(!d.get_ofrece_descanso());
+}
+
+#[test]
+fn al_cumplirse_el_tiempo_avisa_y_no_arranca_otra_fase() {
+    let app = App::abrir(&[("a", Columna::Curso)]);
+    let d = app.datos();
+    // Como si el equipo hubiera estado suspendido dos horas.
+    let mut antes = Momento::ahora();
+    antes.utc -= Duration::from_secs(2 * 60 * 60);
+
+    app.ctx
+        .cambiar(|almacen, _| almacen.empezar_enfoque(&antes));
+    assert_eq!((d.get_quedan(), d.get_tiempo().as_str()), (0, "0:00"));
+    app.asentar();
+    assert_eq!(d.get_fase(), FaseHoy::Ninguna);
+    assert_eq!(d.get_aviso(), "Terminó el enfoque.");
+    assert!(d.get_ofrece_descanso());
+    assert_eq!(d.get_siguiente().detalle, "25 min");
+
+    app.ctx
+        .cambiar(|almacen, _| almacen.empezar_descanso(&antes));
+    app.asentar();
+    assert_eq!(d.get_fase(), FaseHoy::Ninguna);
+    assert_eq!(d.get_aviso(), "Terminó el descanso. Tu tarea sigue aquí.");
+    assert!(d.get_en_curso());
 }
 
 #[test]
