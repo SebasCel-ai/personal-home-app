@@ -1,6 +1,7 @@
 //! Tareas y las reglas del tablero.
 
 mod datos;
+pub mod enfoque;
 pub mod reglas;
 
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
@@ -10,10 +11,16 @@ use crate::{Id, almacen::Migracion};
 
 pub(crate) use datos::tareas_vivas;
 
-pub(crate) const MIGRACIONES: &[Migracion] = &[Migracion {
-    nombre: "tareas/0001_inicial",
-    sql: include_str!("0001_inicial.sql"),
-}];
+pub(crate) const MIGRACIONES: &[Migracion] = &[
+    Migracion {
+        nombre: "tareas/0001_inicial",
+        sql: include_str!("0001_inicial.sql"),
+    },
+    Migracion {
+        nombre: "tareas/0010_enfoque",
+        sql: include_str!("0010_enfoque.sql"),
+    },
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Columna {
@@ -72,6 +79,8 @@ pub struct Tarea {
     pub pospuesta_en: Option<DateTime<Utc>>,
     pub creada_en: DateTime<Utc>,
     pub terminada_en: Option<DateTime<Utc>>,
+    /// Un comienzo más corto, para lo que se ha pospuesto varias veces.
+    pub primer_paso: Option<String>,
 }
 
 /// Lo que se puede escribir de una tarea sin moverla de columna.

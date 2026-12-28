@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use super::{Columna, DetallesTarea, Tarea, reglas};
+use super::{Columna, DetallesTarea, Tarea, enfoque, reglas};
 use crate::{Almacen, Error, Id, Momento, Resultado, dia};
 
 fn leer(fila: &Row<'_>) -> rusqlite::Result<Tarea> {
@@ -18,6 +18,7 @@ fn leer(fila: &Row<'_>) -> rusqlite::Result<Tarea> {
         pospuesta_en: fila.get("pospuesta_en")?,
         creada_en: fila.get("creada_en")?,
         terminada_en: fila.get("terminada_en")?,
+        primer_paso: fila.get("primer_paso")?,
     })
 }
 
@@ -58,6 +59,29 @@ fn guardar(conexion: &Connection, tarea: &Tarea, ahora: DateTime<Utc>) -> Result
     Ok(())
 }
 
+/// Mueve, guarda lo que cambió y anota el compromiso. Antes hay que llamar a
+/// [`dia::asegurar`].
+fn mover(
+    conexion: &Connection,
+    id: Id,
+    destino: Columna,
+    posicion: Option<usize>,
+    ahora: &Momento,
+) -> Resultado<()> {
+    let antes = tareas_vivas(conexion)?;
+    let mut despues = antes.clone();
+    reglas::mover(&mut despues, id, destino, posicion, ahora.utc)?;
+    for (vieja, nueva) in antes.iter().zip(&despues) {
+        if vieja != nueva {
+            guardar(conexion, nueva, ahora.utc)?;
+        }
+    }
+    if destino.es_del_dia() {
+        dia::comprometer(conexion, id, ahora)?;
+    }
+    Ok(())
+}
+
 fn titulo_limpio(titulo: &str) -> Resultado<String> {
     let titulo = titulo.trim();
     if titulo.is_empty() {
@@ -95,6 +119,7 @@ impl Almacen {
             pospuesta_en: None,
             creada_en: ahora.utc,
             terminada_en: None,
+            primer_paso: None,
         };
         guardar(&tx, &tarea, ahora.utc)?;
         tx.commit()?;
@@ -136,19 +161,43 @@ impl Almacen {
         let tx = self.conexion.transaction()?;
         // Antes de mover: lo que ya estaba en el plan queda en el compromiso.
         dia::asegurar(&tx, ahora)?;
-        let antes = tareas_vivas(&tx)?;
-        let mut despues = antes.clone();
-        reglas::mover(&mut despues, id, destino, posicion, ahora.utc)?;
-        for (vieja, nueva) in antes.iter().zip(&despues) {
-            if vieja != nueva {
-                guardar(&tx, nueva, ahora.utc)?;
-            }
-        }
-        if destino.es_del_dia() {
-            dia::comprometer(&tx, id, ahora)?;
-        }
+        mover(&tx, id, destino, posicion, ahora)?;
+        enfoque::soltar_si_cambio(&tx, ahora)?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Cambió el día: queda solo `elegida`, o nada, y el resto vuelve a la
+    /// Bandeja. Lo que ya era compromiso lo sigue siendo.
+    pub fn cambiar_dia(&mut self, elegida: Option<Id>, ahora: &Momento) -> Resultado<()> {
+        let tx = self.conexion.transaction()?;
+        dia::asegurar(&tx, ahora)?;
+        let tareas = tareas_vivas(&tx)?;
+        for tarea in &tareas {
+            if tarea.columna.es_del_dia() && Some(tarea.id) != elegida {
+                mover(&tx, tarea.id, Columna::Bandeja, None, ahora)?;
+            }
+        }
+        if let Some(id) = elegida {
+            let tarea = tareas.iter().find(|t| t.id == id).ok_or(Error::NoExiste)?;
+            if !tarea.columna.es_del_dia() {
+                mover(&tx, id, Columna::Hoy, None, ahora)?;
+            }
+        }
+        enfoque::soltar_si_cambio(&tx, ahora)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Guarda un primer paso más corto; vacío lo quita.
+    pub fn guardar_primer_paso(&mut self, id: Id, paso: &str, ahora: &Momento) -> Resultado<()> {
+        let paso = Some(paso.trim()).filter(|paso| !paso.is_empty());
+        let cambiadas = self.conexion.execute(
+            "UPDATE tareas SET primer_paso = ?2, actualizado_en = ?3
+             WHERE id = ?1 AND borrado = 0",
+            params![id, paso, ahora.utc],
+        )?;
+        existe(cambiadas)
     }
 
     pub fn sumar_enfoque(&mut self, id: Id, minutos: u32, ahora: &Momento) -> Resultado<()> {
@@ -169,6 +218,33 @@ impl Almacen {
             params![id, ahora.utc],
         )?;
         existe(cambiadas)?;
+        enfoque::soltar_si_cambio(&tx, ahora)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Deshace un borrado. Vuelve a su sitio, o al más cercano si ya no cabe:
+    /// eso no cuenta como posponerla.
+    pub fn restaurar_tarea(&mut self, id: Id, ahora: &Momento) -> Resultado<()> {
+        let tx = self.conexion.transaction()?;
+        dia::asegurar(&tx, ahora)?;
+        let vivas = tareas_vivas(&tx)?;
+        let antes: Columna = tx
+            .query_row(
+                "SELECT columna FROM tareas WHERE id = ?1 AND borrado = 1",
+                [id],
+                |fila| fila.get(0),
+            )
+            .optional()?
+            .ok_or(Error::NoExiste)?;
+        let columna = reglas::donde_restaurar(&vivas, antes);
+        tx.execute(
+            "UPDATE tareas SET borrado = 0, columna = ?2, actualizado_en = ?3 WHERE id = ?1",
+            params![id, columna, ahora.utc],
+        )?;
+        if columna.es_del_dia() {
+            dia::comprometer(&tx, id, ahora)?;
+        }
         tx.commit()?;
         Ok(())
     }
