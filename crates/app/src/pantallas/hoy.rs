@@ -409,6 +409,10 @@ impl Hoy {
     fn empezar_fase(&self, empezar: fn(&mut Almacen, &Momento) -> nucleo::Resultado<()>) {
         if self.ctx.cambiar(empezar).is_some() {
             self.olvidar_avisos();
+            self.con_datos(|d| {
+                d.set_panel(PanelHoy::Ninguno);
+                d.set_viendo_tablero(false);
+            });
         }
     }
 
@@ -425,11 +429,11 @@ impl Hoy {
 
     /// Compara el pomodoro con el reloj. Aquí no se cuenta nada.
     fn latir(&self) {
-        let ahora = Momento::ahora().utc;
+        let ahora = Momento::ahora();
         let cumplido = match &*self.estado.pomodoro.borrow() {
             Some(pomodoro) => {
-                self.con_datos(|d| d.set_quedan(puntos(pomodoro.minutos_restantes(ahora))));
-                pomodoro.cumplido(ahora)
+                self.con_datos(|d| mostrar_tiempo(d, pomodoro, &ahora));
+                pomodoro.cumplido(ahora.utc)
             }
             None => false,
         };
@@ -545,8 +549,7 @@ impl Hoy {
             Some(Fase::Descanso) => FaseHoy::Descanso,
         });
         if let Some(pomodoro) = &pomodoro {
-            datos.set_minutos(puntos(pomodoro.minutos));
-            datos.set_quedan(puntos(pomodoro.minutos_restantes(ahora.utc)));
+            mostrar_tiempo(datos, pomodoro, ahora);
         }
         let en_marcha = pomodoro.as_ref().is_some_and(|p| !p.en_pausa());
         datos.set_en_pausa(pomodoro.is_some() && !en_marcha);
@@ -560,6 +563,13 @@ impl Hoy {
             latido.start(TimerMode::Repeated, LATIDO, move || hoy.latir());
         }
     }
+}
+
+fn mostrar_tiempo(datos: &DatosHoy, pomodoro: &Pomodoro, ahora: &Momento) {
+    let segundos = pomodoro.minutos * 60 - pomodoro.segundos(ahora.utc);
+    datos.set_minutos(puntos(pomodoro.minutos));
+    datos.set_quedan(puntos(pomodoro.minutos_restantes(ahora.utc)));
+    datos.set_tiempo(format!("{}:{:02}", segundos / 60, segundos % 60).into());
 }
 
 fn puntos(minutos: u32) -> i32 {

@@ -1,75 +1,6 @@
-import { Tema } from "../tema.slint";
-import { Boton, Campo, PuntoAhora, Subtitulo, Texto, TextoSuave } from "../componentes.slint";
-import { DatosHoy, FaseHoy, Movimiento, Opcion, PanelHoy } from "hoy_datos.slint";
-
-// Un punto por minuto. Se apagan del último al primero.
-component Minutos inherits Rectangle {
-    in property <int> total;
-    in property <int> quedan;
-    in property <bool> en-pausa;
-
-    property <int> por-fila: max(5, ceil(sqrt(root.total)));
-    property <int> filas: ceil(root.total / root.por-fila);
-    property <length> paso: 120px / root.por-fila;
-    property <length> punto: root.paso * 0.6;
-
-    width: 120px;
-    height: root.paso * (root.filas - 1) + root.punto;
-    opacity: root.en-pausa ? 0.5 : 1;
-    animate opacity { duration: Movimiento.medio; }
-
-    accessible-role: progress-indicator;
-    accessible-label: "Minutos";
-    accessible-value: root.quedan;
-    accessible-value-minimum: 0;
-    accessible-value-maximum: root.total;
-
-    for i in root.total: Rectangle {
-        x: mod(i, root.por-fila) * root.paso;
-        y: floor(i / root.por-fila) * root.paso;
-        width: root.punto;
-        height: root.punto;
-        border-radius: root.punto / 2;
-        background: i < root.quedan ? Tema.texto : Tema.linea;
-        animate background { duration: Movimiento.lento; }
-    }
-}
-
-component Pomodoro inherits VerticalLayout {
-    property <bool> activo: DatosHoy.fase != FaseHoy.ninguna;
-
-    spacing: 12px;
-    alignment: start;
-
-    Subtitulo {
-        text: (DatosHoy.fase == FaseHoy.descanso ? "Descanso" : "Enfoque")
-            + (DatosHoy.en-pausa ? ", en pausa" : "");
-    }
-    HorizontalLayout {
-        alignment: start;
-        Minutos {
-            total: root.activo ? DatosHoy.minutos : DatosHoy.minutos-enfoque;
-            quedan: root.activo ? DatosHoy.quedan : DatosHoy.minutos-enfoque;
-            en-pausa: DatosHoy.en-pausa;
-        }
-    }
-    HorizontalLayout {
-        alignment: start;
-        spacing: Tema.espacio;
-        if !root.activo: Boton {
-            texto: "Empezar " + DatosHoy.minutos-enfoque + " min";
-            pulsado => { DatosHoy.empezar-enfoque(); }
-        }
-        if root.activo: Boton {
-            texto: DatosHoy.en-pausa ? "Seguir" : "Pausar";
-            pulsado => { DatosHoy.pausar-o-seguir(); }
-        }
-        if root.activo: Boton {
-            texto: "Terminar";
-            pulsado => { DatosHoy.terminar-pomodoro(); }
-        }
-    }
-}
+import { Movimiento, Tema } from "../tema.slint";
+import { Boton, BotonPrincipal, Campo, PuntoAhora, Texto, TextoSuave } from "../componentes.slint";
+import { DatosHoy, FaseHoy, FilaAcciones, Opcion, PanelHoy } from "hoy_datos.slint";
 
 component PrimerPaso inherits VerticalLayout {
     property <bool> escribiendo: DatosHoy.sugiere-paso || DatosHoy.editando-paso;
@@ -110,13 +41,19 @@ component PrimerPaso inherits VerticalLayout {
     }
 }
 
-// La tarea que toca ahora, con el único punto rojo de la pantalla.
+// La tarea que toca ahora y qué hacer con ella.
 export component Ahora inherits HorizontalLayout {
+    // La puerta ya tiene su punto rojo: no puede haber otro.
+    in property <bool> con-punto;
+
+    property <bool> activo: DatosHoy.fase != FaseHoy.ninguna;
+    property <string> que-queda: "Quedan " + DatosHoy.quedan + " min de "
+        + (DatosHoy.fase == FaseHoy.descanso ? "descanso" : "enfoque");
     // Cambia con la tarea para fundir el título nuevo.
     property <string> mostrada: DatosHoy.siguiente.id;
     property <bool> asentada: true;
 
-    spacing: Tema.espacio * 2;
+    spacing: 20px;
 
     changed mostrada => { root.asentada = false; }
     Timer {
@@ -125,36 +62,39 @@ export component Ahora inherits HorizontalLayout {
         triggered => { root.asentada = true; }
     }
 
-    if DatosHoy.hay-siguiente: VerticalLayout {
-        padding-top: 14px;
-        alignment: start;
-        PuntoAhora { }
-    }
-
     VerticalLayout {
         horizontal-stretch: 1;
-        spacing: 12px;
+        spacing: Tema.espacio;
         alignment: start;
 
-        Texto {
-            text: DatosHoy.hay-siguiente ? DatosHoy.siguiente.titulo
-                : DatosHoy.hubo-hechas ? "Nada pendiente." : "¿Qué es lo primero?";
-            font-size: Tema.letra-titulo;
-            font-weight: 600;
-            wrap: word-wrap;
-            opacity: root.asentada ? 1 : 0;
-            accessible-role: text;
-            animate opacity {
-                duration: root.asentada ? Movimiento.medio : 0ms;
-                easing: ease-out;
+        HorizontalLayout {
+            spacing: 12px;
+            if root.con-punto: VerticalLayout {
+                padding-top: 16px;
+                alignment: start;
+                PuntoAhora { }
+            }
+            Texto {
+                text: DatosHoy.hay-siguiente ? DatosHoy.siguiente.titulo
+                    : DatosHoy.hubo-hechas ? "Nada pendiente." : "¿Qué es lo primero?";
+                font-size: Tema.letra-titulo;
+                font-weight: 500;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                opacity: root.asentada ? 1 : 0;
+                accessible-role: text;
+                animate opacity {
+                    duration: root.asentada ? Movimiento.medio : 0ms;
+                    easing: Movimiento.curva;
+                }
             }
         }
 
-        if DatosHoy.aviso != "": TextoSuave {
-            text: DatosHoy.aviso;
+        if DatosHoy.aviso != "" || root.activo: TextoSuave {
+            text: DatosHoy.aviso != "" ? DatosHoy.aviso
+                : DatosHoy.en-pausa ? "En pausa. " + root.que-queda : root.que-queda;
             wrap: word-wrap;
             accessible-role: text;
-            accessible-live-region: polite;
         }
 
         if DatosHoy.hay-siguiente: PrimerPaso { }
@@ -165,25 +105,26 @@ export component Ahora inherits HorizontalLayout {
             aceptado(texto) => { DatosHoy.crear(texto); }
         }
 
-        HorizontalLayout {
-            alignment: start;
-            spacing: Tema.espacio;
-
-            if DatosHoy.hay-siguiente && !DatosHoy.en-curso: Boton {
-                texto: "Empezar";
-                pulsado => { DatosHoy.empezar(); }
+        FilaAcciones {
+            if DatosHoy.en-curso: Boton {
+                texto: "Completar";
+                pulsado => { DatosHoy.completar(); }
             }
-            if DatosHoy.hay-siguiente && !DatosHoy.en-curso && DatosHoy.pendientes.length > 1: Boton {
+            if root.activo: Boton {
+                texto: DatosHoy.fase == FaseHoy.descanso ? "Terminar descanso" : "Terminar enfoque";
+                pulsado => { DatosHoy.terminar-pomodoro(); }
+            }
+            if root.activo: Boton {
+                texto: DatosHoy.viendo-tablero ? "Ver tiempo" : "Ver tablero";
+                pulsado => { DatosHoy.viendo-tablero = !DatosHoy.viendo-tablero; }
+            }
+            if !root.activo && !DatosHoy.en-curso && DatosHoy.pendientes.length > 1: Boton {
                 texto: "Cambiar";
                 pulsado => {
                     DatosHoy.panel = DatosHoy.panel == PanelHoy.cambiar ? PanelHoy.ninguno : PanelHoy.cambiar;
                 }
             }
-            if DatosHoy.en-curso: Boton {
-                texto: "Completar";
-                pulsado => { DatosHoy.completar(); }
-            }
-            if DatosHoy.ofrece-descanso && DatosHoy.fase == FaseHoy.ninguna: Boton {
+            if !root.activo && DatosHoy.ofrece-descanso: Boton {
                 texto: "Descansar " + DatosHoy.minutos-descanso
                     + (DatosHoy.minutos-descanso == 1 ? " minuto" : " minutos");
                 pulsado => { DatosHoy.empezar-descanso(); }
@@ -191,7 +132,20 @@ export component Ahora inherits HorizontalLayout {
         }
     }
 
-    if DatosHoy.en-curso || DatosHoy.fase != FaseHoy.ninguna: Pomodoro {
-        width: 200px;
+    if root.activo || DatosHoy.hay-siguiente: VerticalLayout {
+        alignment: start;
+        BotonPrincipal {
+            texto: root.activo ? (DatosHoy.en-pausa ? "Seguir" : "Pausar")
+                : DatosHoy.en-curso ? "Enfocar " + DatosHoy.minutos-enfoque + " min" : "Empezar";
+            pulsado => {
+                if (root.activo) {
+                    DatosHoy.pausar-o-seguir();
+                } else if (DatosHoy.en-curso) {
+                    DatosHoy.empezar-enfoque();
+                } else {
+                    DatosHoy.empezar();
+                }
+            }
+        }
     }
 }

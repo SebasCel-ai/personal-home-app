@@ -1,6 +1,5 @@
-import { ScrollView } from "std-widgets.slint";
-import { Tema } from "../tema.slint";
-import { Boton, Subtitulo, Texto, TextoSuave } from "../componentes.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Boton, Desplazable, Subtitulo, Texto, TextoSuave } from "../componentes.slint";
 import { Aparece, DatosHoy, TareaVista } from "hoy_datos.slint";
 
 // La tarjeta que se lleva con el ratón. Posiciones respecto a la ventana.
@@ -28,6 +27,24 @@ component Marca inherits Rectangle {
     background: Tema.texto;
 }
 
+// Acción de una tarjeta. Es para el ratón: con el teclado hay teclas.
+component AccionTarjeta inherits Texto {
+    out property <bool> encima: zona.has-hover;
+    callback pulsada();
+
+    font-size: Tema.letra-chica;
+    font-weight: 500;
+    color: zona.has-hover ? Tema.texto : Tema.texto-suave;
+    accessible-role: button;
+    accessible-label: self.text;
+    accessible-action-default => { root.pulsada(); }
+
+    zona := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pulsada(); }
+    }
+}
+
 component Tarjeta inherits Aparece {
     in property <TareaVista> tarea;
     in property <int> columna;
@@ -41,6 +58,8 @@ component Tarjeta inherits Aparece {
     property <bool> pedida: DatosHoy.foco == root.tarea.id;
     property <bool> editando: DatosHoy.editando == root.tarea.id;
     property <bool> bajo-puntero: Arrastre.activo && Arrastre.destino == root.columna;
+    property <bool> con-acciones: !Arrastre.activo && !root.editando && (root.encima || teclas.has-focus);
+    property <bool> encima: zona.has-hover || editar.encima || borrar.encima;
     property <length> puntero-y: Arrastre.y - root.absolute-position.y;
     // El hueco donde caería: antes de esta, después, o -1 si no es aquí.
     property <int> hueco: !root.bajo-puntero ? -1
@@ -53,10 +72,10 @@ component Tarjeta inherits Aparece {
     }
 
     border-radius: Tema.radio;
-    border-width: 1px;
+    border-width: 2px;
     border-color: teclas.has-focus ? Tema.texto : transparent;
-    background: zona.has-hover && !Arrastre.activo ? Tema.linea : Tema.panel;
-    animate background { duration: Tema.rapido; }
+    background: Tema.panel;
+    clip: true;
 
     accessible-role: list-item;
     accessible-label: root.tarea.titulo;
@@ -83,7 +102,8 @@ component Tarjeta inherits Aparece {
         changed has-focus => {
             if (self.has-focus) {
                 DatosHoy.seleccion = root.tarea.id;
-                root.a-la-vista(root.absolute-position.y, root.height);
+                // Cuenta las acciones, que apenas empiezan a abrirse.
+                root.a-la-vista(root.absolute-position.y, root.height + (root.encima ? 0px : 28px));
             }
         }
         key-pressed(evento) => {
@@ -148,7 +168,9 @@ component Tarjeta inherits Aparece {
     }
 
     VerticalLayout {
-        padding: 10px;
+        padding: 14px;
+        // Las acciones cerradas siguen contando su separación.
+        padding-bottom: 10px;
         spacing: 4px;
 
         if !root.editando: Texto {
@@ -194,17 +216,38 @@ component Tarjeta inherits Aparece {
                 reject
             }
         }
-        if root.tarea.detalle != "": Subtitulo {
+        if root.tarea.detalle != "": TextoSuave {
             text: root.tarea.detalle;
+            font-size: Tema.letra-chica;
             accessible-role: none;
+        }
+        Rectangle {
+            height: root.con-acciones ? 24px : 0px;
+            opacity: root.con-acciones ? 1 : 0;
+            clip: true;
+            animate height, opacity { duration: Movimiento.rapido; easing: Movimiento.curva; }
+
+            HorizontalLayout {
+                visible: root.con-acciones;
+                spacing: 14px;
+                alignment: start;
+                editar := AccionTarjeta {
+                    text: "Editar";
+                    pulsada => { DatosHoy.empezar-edicion(root.tarea.id); }
+                }
+                borrar := AccionTarjeta {
+                    text: "Borrar";
+                    pulsada => { DatosHoy.borrar(root.tarea.id); }
+                }
+            }
         }
     }
 
     if root.bajo-puntero && root.ordenable && Arrastre.marca == root.indice: Marca {
-        y: root.indice == 0 ? 0px : -5px;
+        y: root.indice == 0 ? 0px : -6px;
     }
     if root.bajo-puntero && root.ordenable && root.ultima && Arrastre.marca > root.indice: Marca {
-        y: root.height;
+        y: root.height - 2px;
     }
 }
 
@@ -215,24 +258,23 @@ component Columna inherits Rectangle {
     in property <bool> ordenable;
     callback llevada(x: length, y: length);
 
-    background: Arrastre.activo && Arrastre.destino == root.numero ? Tema.lateral : Tema.fondo;
-    border-radius: Tema.radio;
-    animate background { duration: Tema.rapido; }
-
     accessible-role: list;
     accessible-label: root.titulo;
 
     VerticalLayout {
-        padding-top: 4px;
-        spacing: Tema.espacio;
+        spacing: 14px;
 
-        Subtitulo { text: root.titulo; }
-        vista := ScrollView {
-            vertical-stretch: 1;
+        Subtitulo {
+            text: root.titulo;
+            color: Arrastre.activo && Arrastre.destino == root.numero ? Tema.texto : Tema.texto-suave;
+            wrap: word-wrap;
+            animate color { duration: Movimiento.rapido; easing: Movimiento.curva; }
+        }
+        vista := Desplazable {
+            barra: 11px;
 
             VerticalLayout {
-                spacing: Tema.espacio;
-                padding-bottom: 4px;
+                spacing: 10px;
                 alignment: start;
 
                 for tarea[i] in root.tareas: Tarjeta {
@@ -245,9 +287,9 @@ component Columna inherits Rectangle {
                     a-la-vista(y, alto) => {
                         let arriba = y - vista.absolute-position.y;
                         if (arriba < 0px) {
-                            vista.content-y = min(0px, vista.content-y - arriba);
-                        } else if (arriba + alto > vista.visible-height) {
-                            vista.content-y -= arriba + alto - vista.visible-height;
+                            vista.contenido-y = min(0px, vista.contenido-y - arriba);
+                        } else if (arriba + alto > vista.height) {
+                            vista.contenido-y -= arriba + alto - vista.height;
                         }
                     }
                 }
@@ -261,7 +303,7 @@ component Columna inherits Rectangle {
 }
 
 export component Tablero inherits Aparece {
-    property <length> separacion: 12px;
+    property <length> separacion: 18px;
     property <length> paso: (root.width + root.separacion) / 4;
 
     function llevar(x: length, y: length) {
@@ -285,7 +327,7 @@ export component Tablero inherits Aparece {
         }
         Columna {
             width: root.paso - root.separacion;
-            titulo: "Hoy";
+            titulo: "Hoy, máximo 3";
             numero: 1;
             tareas: DatosHoy.hoy;
             ordenable: true;
@@ -293,7 +335,7 @@ export component Tablero inherits Aparece {
         }
         Columna {
             width: root.paso - root.separacion;
-            titulo: "En curso";
+            titulo: "En curso, solo 1";
             numero: 2;
             tareas: DatosHoy.curso;
             llevada(x, y) => { root.llevar(x, y); }
@@ -308,31 +350,25 @@ export component Tablero inherits Aparece {
     }
 }
 
-// Lo que se puede hacer con la tarjeta elegida, y deshacer un borrado.
-export component PieTablero inherits HorizontalLayout {
-    in property <bool> elegida: DatosHoy.seleccion != "";
+// Cómo mover la tarjeta elegida, y deshacer un borrado.
+export component PieTablero inherits Rectangle {
+    height: 40px;
 
-    height: 36px;
-    spacing: Tema.espacio;
+    HorizontalLayout {
+        alignment: start;
+        spacing: Tema.espacio;
 
-    TextoSuave {
-        text: DatosHoy.borrada != "" ? "Borraste «" + DatosHoy.borrada + "»."
-            : root.elegida ? "Ctrl + flechas la mueve." : "";
-        font-size: Tema.letra-chica;
-        horizontal-stretch: 1;
-        accessible-role: text;
-        accessible-live-region: polite;
-    }
-    if DatosHoy.borrada != "": Boton {
-        texto: "Deshacer";
-        pulsado => { DatosHoy.deshacer(); }
-    }
-    if root.elegida: Boton {
-        texto: "Editar";
-        pulsado => { DatosHoy.empezar-edicion(DatosHoy.seleccion); }
-    }
-    if root.elegida: Boton {
-        texto: "Borrar";
-        pulsado => { DatosHoy.borrar(DatosHoy.seleccion); }
+        TextoSuave {
+            text: DatosHoy.borrada != "" ? "Borraste «" + DatosHoy.borrada + "»."
+                : DatosHoy.seleccion != "" ? "Ctrl y flechas la mueven. Enter la edita, Supr la borra." : "";
+            font-size: Tema.letra-chica;
+            max-width: root.width - 100px;
+            accessible-role: text;
+            accessible-live-region: polite;
+        }
+        if DatosHoy.borrada != "": Boton {
+            texto: "Deshacer";
+            pulsado => { DatosHoy.deshacer(); }
+        }
     }
 }

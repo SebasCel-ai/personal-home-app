@@ -136,10 +136,14 @@ impl App {
     }
 
     fn arrastrar(&self, desde: (f32, f32), hasta: (f32, f32)) {
+        self.evento(WindowEvent::WindowActiveChanged(true));
         self.apretar(desde);
         self.puntero((desde.0 + 10.0, desde.1));
         self.puntero(hasta);
         self.soltar(hasta);
+        // Sin foco ni ratón encima, todas las tarjetas miden lo mismo.
+        self.puntero((5.0, 5.0));
+        self.evento(WindowEvent::WindowActiveChanged(false));
     }
 
     fn enfocar(&self, titulo: &str) {
@@ -169,7 +173,7 @@ impl App {
 /// Centro de una tarjeta de un renglón, sin pomodoro ni sugerencias a la vista.
 /// Si cambian las medidas de la pantalla, cambian aquí.
 fn tarjeta(columna: usize, puesto: usize) -> (f32, f32) {
-    (324.0 + 156.0 * columna as f32, 251.0 + 46.0 * puesto as f32)
+    (320.0 + 157.0 * columna as f32, 272.0 + 58.0 * puesto as f32)
 }
 
 #[test]
@@ -189,6 +193,7 @@ fn arrastrar_mueve_y_ordena() {
 
     // Soltar fuera del tablero no hace nada, y Escape cancela.
     app.arrastrar(tarjeta(0, 0), (100.0, 300.0));
+    app.evento(WindowEvent::WindowActiveChanged(true));
     app.apretar(tarjeta(0, 0));
     app.puntero(tarjeta(1, 0));
     app.tecla(Key::Escape);

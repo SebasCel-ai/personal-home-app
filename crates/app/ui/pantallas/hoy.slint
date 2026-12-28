@@ -1,9 +1,9 @@
-import { ScrollView } from "std-widgets.slint";
 import { Tema } from "../tema.slint";
-import { Boton, Campo, Texto } from "../componentes.slint";
+import { Boton, Campo, Desplazable, Texto } from "../componentes.slint";
 import { DatosHoy, FaseHoy, PanelHoy, TareaVista } from "hoy_datos.slint";
 import { Ahora } from "hoy_ahora.slint";
 import { PanelCerrar, PanelElegir } from "hoy_paneles.slint";
+import { Puerta } from "hoy_puerta.slint";
 import { Arrastre, PieTablero, Tablero } from "hoy_tablero.slint";
 
 export { DatosHoy, FaseHoy, PanelHoy, TareaVista }
@@ -41,6 +41,10 @@ component Acciones inherits HorizontalLayout {
 }
 
 export component PantallaHoy inherits Rectangle {
+    property <bool> con-puerta: DatosHoy.fase != FaseHoy.ninguna && !DatosHoy.viendo-tablero;
+    // En una ventana baja los bloques se acercan para dejar sitio al tablero.
+    property <length> bloque: root.height < 720px ? 20px : Tema.bloque;
+
     // Un arrastre a medias no sobrevive a un cambio de sección.
     init => { Arrastre.terminar(); }
 
@@ -57,31 +61,40 @@ export component PantallaHoy inherits Rectangle {
 
         // Solo se desplaza si la ventana es muy baja: normalmente se
         // desplaza cada columna.
-        marco := ScrollView {
-            VerticalLayout {
-                min-height: marco.visible-height;
-                padding: Tema.margen;
-                padding-top: Tema.espacio * 4;
-                padding-bottom: Tema.espacio * 2;
-                spacing: Tema.espacio * 2;
+        marco := Desplazable {
+            barra: -4px;
 
-                Ahora { vertical-stretch: 0; }
-                Acciones { vertical-stretch: 0; }
+            VerticalLayout {
+                min-height: marco.height;
+                padding: Tema.margen;
+                padding-top: Tema.margen-alto;
+                padding-bottom: 12px;
+                spacing: root.bloque;
+
+                Ahora {
+                    vertical-stretch: 0;
+                    con-punto: DatosHoy.hay-siguiente && !root.con-puerta;
+                }
+                if !root.con-puerta: Acciones { vertical-stretch: 0; }
                 Rectangle {
                     vertical-stretch: 1;
-                    min-height: 180px;
+                    min-height: root.con-puerta ? 333px : 220px;
 
-                    if DatosHoy.panel == PanelHoy.ninguno: Tablero {
+                    if root.con-puerta: Puerta {
                         width: 100%;
                         height: 100%;
                     }
-                    if DatosHoy.panel == PanelHoy.cambiar: PanelElegir {
+                    if !root.con-puerta && DatosHoy.panel == PanelHoy.ninguno: Tablero {
+                        width: 100%;
+                        height: 100%;
+                    }
+                    if !root.con-puerta && DatosHoy.panel == PanelHoy.cambiar: PanelElegir {
                         width: 100%;
                         height: 100%;
                         titulo: "¿Con cuál sigues?";
                         elegida(id) => { DatosHoy.elegir-siguiente(id); }
                     }
-                    if DatosHoy.panel == PanelHoy.cambio-dia: PanelElegir {
+                    if !root.con-puerta && DatosHoy.panel == PanelHoy.cambio-dia: PanelElegir {
                         width: 100%;
                         height: 100%;
                         titulo: "¿Qué queda para hoy?";
@@ -89,12 +102,12 @@ export component PantallaHoy inherits Rectangle {
                         con-ninguna: true;
                         elegida(id) => { DatosHoy.cambiar-dia(id); }
                     }
-                    if DatosHoy.panel == PanelHoy.cerrar: PanelCerrar {
+                    if !root.con-puerta && DatosHoy.panel == PanelHoy.cerrar: PanelCerrar {
                         width: 100%;
                         height: 100%;
                     }
                 }
-                PieTablero { vertical-stretch: 0; }
+                if !root.con-puerta: PieTablero { vertical-stretch: 0; }
             }
         }
     }
@@ -102,15 +115,13 @@ export component PantallaHoy inherits Rectangle {
     if Arrastre.activo: Rectangle {
         x: Arrastre.x - root.absolute-position.x + 8px;
         y: Arrastre.y - root.absolute-position.y + 8px;
-        width: 160px;
-        height: 36px;
+        width: 180px;
+        height: 48px;
         border-radius: Tema.radio;
-        border-width: 1px;
-        border-color: Tema.texto-suave;
-        background: Tema.panel;
+        background: Tema.linea;
         Texto {
-            x: 10px;
-            width: parent.width - 20px;
+            x: 14px;
+            width: parent.width - 28px;
             text: Arrastre.titulo;
         }
     }

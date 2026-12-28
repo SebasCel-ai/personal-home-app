@@ -1,4 +1,4 @@
-import { Tema } from "../tema.slint";
+import { Movimiento, Tema } from "../tema.slint";
 import { Texto } from "../componentes.slint";
 
 export struct TareaVista {
@@ -36,6 +36,8 @@ export global DatosHoy {
     in property <bool> en-pausa;
     in property <int> minutos;
     in property <int> quedan;
+    // Lo que queda, como 17:32.
+    in property <string> tiempo;
     in property <int> minutos-enfoque;
     in property <int> minutos-descanso;
     in property <bool> ofrece-descanso;
@@ -47,6 +49,8 @@ export global DatosHoy {
     // Lo que se está haciendo en la pantalla. Vive aquí para no perderlo al
     // cambiar de sección.
     in-out property <PanelHoy> panel;
+    // Con un pomodoro activo se ve la puerta, salvo que se pida el tablero.
+    in-out property <bool> viendo-tablero;
     in-out property <string> nueva;
     in-out property <string> seleccion;
     in-out property <string> editando;
@@ -83,16 +87,11 @@ export global DatosHoy {
     callback cerrar-dia();
 }
 
-export global Movimiento {
-    out property <duration> medio: 240ms;
-    out property <duration> lento: 400ms;
-}
-
 // Aparece con un fundido, para que se note qué es nuevo.
 export component Aparece inherits Rectangle {
     property <bool> visto: false;
     opacity: self.visto ? 1 : 0;
-    animate opacity { duration: Movimiento.medio; easing: ease-out; }
+    animate opacity { duration: Movimiento.medio; easing: Movimiento.curva; }
     init => { self.visto = true; }
 }
 
@@ -100,24 +99,17 @@ export component Aparece inherits Rectangle {
 export component Opcion inherits Rectangle {
     in property <string> texto;
     in property <string> detalle;
-    in property <bool> tomar-foco: false;
     callback pulsado();
 
     border-radius: Tema.radio;
-    border-width: 1px;
+    border-width: 2px;
     border-color: foco.has-focus ? Tema.texto : transparent;
     background: zona.has-hover ? Tema.linea : Tema.panel;
-    animate background { duration: Tema.rapido; }
+    animate background { duration: Movimiento.rapido; easing: Movimiento.curva; }
 
     accessible-role: button;
     accessible-label: root.texto;
     accessible-action-default => { root.pulsado(); }
-
-    init => {
-        if (root.tomar-foco) {
-            foco.focus();
-        }
-    }
 
     foco := FocusScope {
         key-pressed(evento) => {
@@ -133,9 +125,7 @@ export component Opcion inherits Rectangle {
         clicked => { root.pulsado(); }
     }
     HorizontalLayout {
-        padding: Tema.espacio;
-        padding-left: 12px;
-        padding-right: 12px;
+        padding: 14px;
         spacing: Tema.espacio * 2;
         Texto {
             text: root.texto;
@@ -148,5 +138,18 @@ export component Opcion inherits Rectangle {
             color: Tema.texto-suave;
             accessible-role: none;
         }
+    }
+}
+
+// Acciones de texto en fila, alineadas con lo que tienen encima: descuenta el
+// aire de la primera.
+export component FilaAcciones inherits Rectangle {
+    height: 40px;
+
+    HorizontalLayout {
+        x: -8px;
+        width: self.preferred-width;
+        spacing: Tema.espacio;
+        @children
     }
 }

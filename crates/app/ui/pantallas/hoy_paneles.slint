@@ -1,7 +1,6 @@
-import { ScrollView } from "std-widgets.slint";
 import { Tema } from "../tema.slint";
-import { Boton, Texto, TextoSuave } from "../componentes.slint";
-import { Aparece, DatosHoy, Opcion, PanelHoy } from "hoy_datos.slint";
+import { Boton, Desplazable, Texto, TextoSuave } from "../componentes.slint";
+import { Aparece, DatosHoy, FilaAcciones, Opcion, PanelHoy } from "hoy_datos.slint";
 
 component Panel inherits Aparece {
     in property <string> titulo;
@@ -20,11 +19,11 @@ component Panel inherits Aparece {
         }
 
         VerticalLayout {
-            spacing: 12px;
+            spacing: 14px;
             Texto {
                 text: root.titulo;
-                font-size: Tema.letra-grande;
-                font-weight: 600;
+                font-size: Tema.letra-seccion;
+                font-weight: 500;
                 accessible-role: text;
             }
             if root.texto != "": TextoSuave {
@@ -42,8 +41,8 @@ export component PanelElegir inherits Panel {
     in property <bool> con-ninguna;
     callback elegida(id: string);
 
-    ScrollView {
-        vertical-stretch: 1;
+    Desplazable {
+        barra: 16px;
         VerticalLayout {
             alignment: start;
             spacing: Tema.espacio;
@@ -58,8 +57,7 @@ export component PanelElegir inherits Panel {
             }
         }
     }
-    HorizontalLayout {
-        alignment: start;
+    FilaAcciones {
         Boton {
             texto: "Dejar como está";
             pulsado => { DatosHoy.panel = PanelHoy.ninguno; }
@@ -71,9 +69,7 @@ export component PanelCerrar inherits Panel {
     titulo: "¿Cerrar el día?";
     texto: "Se hace una sola vez y no se deshace. Después puedes seguir trabajando.";
 
-    HorizontalLayout {
-        alignment: start;
-        spacing: Tema.espacio;
+    FilaAcciones {
         Boton {
             texto: "Cerrar el día";
             pulsado => { DatosHoy.cerrar-dia(); }
