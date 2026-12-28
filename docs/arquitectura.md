@@ -26,8 +26,8 @@ Si una pantalla crece, usa archivos nuevos junto al suyo con su nombre como pref
 Cámbialos solo si hace falta, con el cambio más pequeño posible:
 
 - `Cargo.toml` y `Cargo.lock`. Si `Cargo.lock` choca al unir ramas, quédate con una versión y ejecuta `cargo build`.
-- `crates/app/Cargo.toml`
-- `crates/app/ui/app.slint`: navegación y exportaciones. Cada pantalla amplía solo su línea de `export`.
+- `crates/app/Cargo.toml`, `crates/app/build.rs` y `crates/app/iconos`
+- `crates/app/ui/app.slint`: navegación y exportaciones. Cada pantalla amplía solo su línea de `export`. Los hábitos del lateral están en `habitos_lateral.slint`.
 - `crates/app/ui/tema.slint` y `crates/app/ui/componentes.slint`. Lo que use una sola pantalla se queda en el archivo de esa pantalla.
 - `crates/app/src/main.rs`, `contexto.rs`, `rutas.rs`, `pantallas/mod.rs`
 - `crates/nucleo/src/lib.rs`, `error.rs`, `almacen.rs`, `id.rs`, `momento.rs` y `crates/nucleo/tests/comun/mod.rs`
@@ -40,9 +40,18 @@ Cámbialos solo si hace falta, con el cambio más pequeño posible:
 
 El refresco también ocurre al abrir, al cambiar de sección y cada 30 segundos, para notar el cambio de día. Por eso **no debe pisar lo que la persona está escribiendo**: un editor abierto carga su texto al abrir la nota, no en cada refresco. Un refresco no puede llamar a `ctx.cambiar`, porque los datos ya están en uso.
 
-La interfaz usa los componentes de `componentes.slint`, no los de Slint: `BotonPrincipal` (uno por pantalla), `Boton` para las demás acciones, `Campo` y `Desplazable`. Las duraciones y la curva de las animaciones están en `Movimiento`, en `tema.slint`.
+La interfaz usa los componentes de `componentes.slint`, no los de Slint: `BotonPrincipal` (uno por pantalla), `Boton` para las demás acciones, `Campo` y `Desplazable`. Lo que se pulsa y no es un botón, como una tarjeta, parte de `Pulsable`. Las duraciones y la curva de las animaciones están en `Movimiento`, en `tema.slint`.
 
 La sección que no se ve no existe: al cambiar de pantalla se pierde el estado que no esté en su `global`.
+
+El orden en `pantallas::conectar` importa: Notas va primero, porque al refrescar guarda lo escrito y puede cambiar tareas.
+
+`pantallas/recorrido.rs` prueba un día completo con todas las pantallas en una ventana en memoria.
+
+## Lo que depende del tamaño
+
+- El lateral muestra los hábitos que caben enteros, en su orden. Con una ventana baja no aparece ninguno; en Hábitos están todos.
+- La nota de la tarea en curso va bajo el tablero si la ventana mide 760 px o más de alto. Si no, es la acción "Ver nota" o "Crear nota" junto a Completar.
 
 ## Datos
 
@@ -105,6 +114,8 @@ El texto de la nota no lleva marcas ocultas. `notas_casillas` guarda cómo era c
 
 Importar copia los `.md` sin seguir enlaces ni entrar en carpetas ocultas. `notas.origen` identifica el archivo, así que repetir no duplica, pero tampoco trae los cambios hechos después en Obsidian.
 
+En la lectura, `StyledText` de Slint 1.19 no deja cambiar el interlineado. Los párrafos sin formato usan `Text` con 1.6; los que llevan negrita, código o enlaces quedan un poco más juntos.
+
 ## Pendiente
 
 - Hoy: poner fecha u hora a una tarea desde la pantalla. El núcleo ya las guarda.
@@ -128,6 +139,10 @@ cargo run -p quiet-home
 ```
 
 En release no se abre consola.
+
+## Ícono
+
+`iconos/quiet-home.svg` es el de la ventana y `iconos/quiet-home.ico` el del ejecutable, con 16 a 256 px. Los de 16, 20 y 24 px están dibujados píxel a píxel; si cambia el dibujo, cambian los dos archivos.
 
 ## Letras y licencias
 
