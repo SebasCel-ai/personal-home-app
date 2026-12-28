@@ -1,10 +1,10 @@
 //! Notas en Markdown, agrupadas por carpeta, y sus tareas enlazadas.
 //!
-//! - [`casillas`]: qué líneas son `[ ]` y cuál es cada una tras editar.
-//! - [`fechas`]: la fecha escrita al final de una línea.
-//! - [`enlaces`]: `[[Título]]`.
-//! - [`bloques`]: el texto partido para leerlo.
-//! - [`importar`]: copiar una carpeta de Obsidian.
+//! - [`casillas`][]: qué líneas son `[ ]` y cuál es cada una tras editar.
+//! - [`fechas`][]: la fecha escrita al final de una línea.
+//! - [`enlaces`][]: `[[Título]]`.
+//! - [`bloques`][]: el texto partido para leerlo.
+//! - [`importar`][]: copiar una carpeta de Obsidian.
 
 pub mod bloques;
 pub mod casillas;

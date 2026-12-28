@@ -8,10 +8,7 @@
 //! uniones de Windows, que podrían llevar fuera de la carpeta elegida, y se
 //! saltan las carpetas ocultas (`.obsidian`, `.trash`).
 
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::{fs, io, path::Path};
 
 use rusqlite::{OptionalExtension, params};
 
@@ -151,7 +148,7 @@ fn leer_archivo(raiz: &Path, ruta: &Path) -> Result<Archivo, String> {
 
 /// El mismo archivo da el mismo id aunque se elija una carpeta más arriba o más
 /// abajo. Windows no distingue mayúsculas en las rutas.
-fn origen(ruta: &PathBuf) -> Id {
+fn origen(ruta: &Path) -> Id {
     Id::de_clave(&format!("nota:{}", ruta.to_string_lossy().to_lowercase()))
 }
 
