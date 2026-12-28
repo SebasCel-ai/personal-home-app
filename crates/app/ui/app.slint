@@ -4,6 +4,7 @@ import { PantallaHoy } from "pantallas/hoy.slint";
 import { PantallaHabitos } from "pantallas/habitos.slint";
 import { PantallaNotas } from "pantallas/notas.slint";
 import { PantallaAjustes } from "pantallas/ajustes.slint";
+import { EstadoBloqueo } from "bloqueo.slint";
 
 // Lo que Rust necesita ver de cada pantalla. Cada pantalla amplía solo su
 // línea; los comentarios intermedios evitan conflictos al unir ramas.
@@ -16,6 +17,8 @@ export { DatosHabitos, HabitoVista } from "pantallas/habitos.slint";
 export { DatosNotas, NotaVista } from "pantallas/notas.slint";
 // Ajustes
 export { DatosAjustes, FilaAjuste } from "pantallas/ajustes.slint";
+// Bloqueo
+export { DatosBloqueo, VentanaBloqueo } from "bloqueo.slint";
 
 export enum Seccion { hoy, habitos, notas, ajustes }
 
@@ -76,6 +79,13 @@ export component VentanaPrincipal inherits Window {
                     elegido: root.seccion == Seccion.ajustes;
                     pulsado => { root.ir(Seccion.ajustes); }
                 }
+            }
+
+            EstadoBloqueo {
+                x: Tema.espacio * 4;
+                y: parent.height - self.height - Tema.espacio * 3;
+                width: parent.width - 2 * self.x;
+                height: self.preferred-height;
             }
         }
 

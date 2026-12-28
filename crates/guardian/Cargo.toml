@@ -1,10 +1,21 @@
 [package]
 name = "guardian"
-description = "Interfaz para bloquear sitios y registrar el tiempo por dominio"
+description = "Bloquea sitios y mide el tiempo por dominio leyendo la barra del navegador"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+chrono.workspace = true
 nucleo.workspace = true
-thiserror.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_Power",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
