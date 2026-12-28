@@ -176,6 +176,8 @@ component Tarjeta inherits Aparece {
         if !root.editando: Texto {
             text: root.tarea.titulo;
             wrap: word-wrap;
+            // 1.35 del tamaño: la altura natural de la letra ya es 1.2.
+            line-height-factor: 1.125;
             opacity: Arrastre.activo && Arrastre.id == root.tarea.id ? 0.4 : 1;
             accessible-role: none;
         }

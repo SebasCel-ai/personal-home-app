@@ -173,7 +173,7 @@ impl App {
 /// Centro de una tarjeta de un renglón, sin pomodoro ni sugerencias a la vista.
 /// Si cambian las medidas de la pantalla, cambian aquí.
 fn tarjeta(columna: usize, puesto: usize) -> (f32, f32) {
-    (320.0 + 157.0 * columna as f32, 272.0 + 58.0 * puesto as f32)
+    (320.0 + 157.0 * columna as f32, 281.0 + 61.0 * puesto as f32)
 }
 
 #[test]
