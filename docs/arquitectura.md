@@ -67,11 +67,17 @@ Cada área tiene su lista `MIGRACIONES` y sus archivos `.sql`. Para cambiar el e
 - Los minutos completos se suman a la tarea al terminar la fase, y también si la tarea deja de estar En curso, se borra o cambia el día.
 - Ninguna fase arranca sola.
 
+## Cambios de ajustes
+
+- `almacen.ajustes()` devuelve lo que vale hoy. Es lo que debe usar el resto de la app; `ajustes_vigentes(dia)` hace lo mismo para un día dado.
+- `guardar_ajustes` recibe todo lo pedido y lo reparte: lo que endurece vale al instante y lo que afloja queda en `ajustes_pendientes` con su fecha. Las reglas están en `ajustes/reglas.rs`.
+- La app anota el día más avanzado que ha visto. Con el reloj atrasado, un cambio que afloja cuenta desde ese día. Adelantar el reloj no se puede detectar sin internet.
+- Los días de un hábito guardan desde qué fecha valen, así que cambiarlos no convierte el pasado en fallos.
+
 ## Pendiente
 
 - Hoy: poner fecha u hora a una tarea desde la pantalla. El núcleo ya las guarda.
 - Notas: editor y tareas enlazadas con `[ ]`, usando `crear_tarea` con `nota_id`.
-- Ajustes: editar todo. "Aflojar un bloqueo vale desde mañana" **aún no se cumple**: `guardar_ajustes` aplica todo al instante. Incluye los sitios, los minutos de Instagram y la hora de cierre.
 - Bloqueo: un `Bloqueador` y un `Medidor` reales, y guardar lo medido con `sumar_sitio` y `sumar_instagram`.
 - "Para ver" no tiene datos ni pantalla.
 

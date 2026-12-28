@@ -1,35 +1,521 @@
 import { Tema } from "../tema.slint";
-import { Pantalla, PuntoAhora, Texto, TextoSuave } from "../componentes.slint";
+import { Accion, BotonPrincipal, Entrada, Linea, LineaSuave, Marco, Medidas } from "habitos_piezas.slint";
+
+export enum EstadoPunto { cumplido, no-cumplido, no-tocaba, pendiente }
+
+export struct DiaVista {
+    estado: EstadoPunto,
+    // Como "Martes 3 de marzo: cumplido".
+    detalle: string,
+}
 
 export struct HabitoVista {
     id: string,
     nombre: string,
+    // Sus días de la semana, en palabras.
+    cuando: string,
+    toca-hoy: bool,
     cumplido: bool,
     // El primero de hoy sin cumplir.
     ahora: bool,
+    // 84 días; el último es hoy.
+    dias: [DiaVista],
+}
+
+export struct ArchivadoVista {
+    id: string,
+    nombre: string,
 }
 
 export global DatosHabitos {
-    in property <[HabitoVista]> de-hoy;
+    in property <[HabitoVista]> habitos;
+    in property <[ArchivadoVista]> archivados;
+    // El primero de hoy sin cumplir.
+    in property <string> siguiente;
+    in property <string> nombre-siguiente;
+
+    // El id del hábito que se edita, "nuevo", o nada.
+    in-out property <string> editando;
+    in-out property <string> nombre;
+    in-out property <[bool]> dias-elegidos: [true, true, true, true, true, true, true];
+    // El id del hábito que espera confirmación para borrarse.
+    in-out property <string> borrando;
+    // Dónde dejar el foco cuando el botón usado deja de existir.
+    in-out property <string> foco;
+
+    callback marcar(id: string, posicion: int);
+    callback editar(id: string);
+    callback guardar();
+    callback mover(id: string, pasos: int);
+    callback archivar(id: string, archivado: bool);
+    callback borrar(id: string);
+
+    public function cerrar() {
+        root.foco = root.editando;
+        root.editando = "";
+        root.borrando = "";
+    }
 }
 
-export component PantallaHabitos inherits Pantalla {
-    titulo: "Hábitos";
+component Punto inherits Rectangle {
+    in property <EstadoPunto> estado;
+    in property <bool> hoy;
+    in property <length> lado;
 
-    if DatosHabitos.de-hoy.length == 0: TextoSuave { text: "Hoy no toca ningún hábito."; }
+    width: root.lado;
+    height: root.lado;
 
-    for habito in DatosHabitos.de-hoy: HorizontalLayout {
-        spacing: Tema.espacio * 2;
+    // Hoy lleva un aro; adentro, su estado.
+    if root.hoy: Rectangle {
+        border-radius: root.lado / 2;
+        border-width: 1.5px;
+        border-color: Tema.texto;
+    }
+    Rectangle {
+        property <length> tamano: root.estado == EstadoPunto.no-tocaba ? 4px
+            : root.estado == EstadoPunto.pendiente ? 0px
+            : root.hoy ? root.lado - 8px : root.lado;
+        width: self.tamano;
+        height: self.tamano;
+        border-radius: self.width / 2;
+        background: root.estado == EstadoPunto.cumplido ? Tema.texto : Tema.linea;
+        animate width, height, background { duration: 240ms; easing: Medidas.curva; }
+    }
+}
 
-        VerticalLayout {
-            width: 8px;
-            alignment: center;
-            if habito.ahora: PuntoAhora { }
+// Un punto por día, 21 por fila. Con teclado: flechas y espacio.
+component Cuadricula inherits Rectangle {
+    in property <string> nombre;
+    in property <[DiaVista]> dias;
+    callback alternar(posicion: int);
+    forward-focus: foco;
+
+    property <int> hoy: 83;
+    property <length> separacion: 5px;
+    property <length> paso: min(33px, (root.width + root.separacion) / 21);
+    property <int> cursor: root.hoy;
+    property <int> columna: floor(zona.mouse-x / root.paso);
+    property <int> fila: floor(zona.mouse-y / root.paso);
+    property <int> sobre: zona.has-hover && root.columna >= 0 && root.columna < 21 && root.fila >= 0 && root.fila < 4
+        ? root.fila * 21 + root.columna : -1;
+    property <int> marcado: root.sobre >= 0 ? root.sobre : foco.has-focus ? root.cursor : -1;
+    out property <string> detalle: root.marcado >= 0 ? root.dias[root.marcado].detalle : "";
+    out property <bool> enfocada: foco.has-focus;
+
+    height: 4 * root.paso - root.separacion;
+
+    function ir(destino: int) {
+        if (destino >= 0 && destino <= root.hoy) {
+            root.cursor = destino;
         }
-        Texto {
-            text: habito.nombre;
+    }
+
+    foco := FocusScope {
+        accessible-role: groupbox;
+        accessible-label: root.nombre + ", últimas 12 semanas";
+        accessible-description: root.detalle;
+
+        changed has-focus => {
+            if (self.has-focus && !zona.has-hover) {
+                root.cursor = root.hoy;
+            }
+        }
+        key-pressed(evento) => {
+            if (evento.text == Key.LeftArrow) {
+                root.ir(root.cursor - 1);
+            } else if (evento.text == Key.RightArrow) {
+                root.ir(root.cursor + 1);
+            } else if (evento.text == Key.UpArrow) {
+                root.ir(root.cursor - 21);
+            } else if (evento.text == Key.DownArrow) {
+                root.ir(root.cursor + 21);
+            } else if (evento.text == " " || evento.text == Key.Return) {
+                root.alternar(root.cursor);
+            } else {
+                return reject;
+            }
+            accept
+        }
+    }
+
+    for dia[i] in root.dias: Rectangle {
+        x: mod(i, 21) * root.paso;
+        y: floor(i / 21) * root.paso;
+        width: root.paso - root.separacion;
+        height: self.width;
+
+        accessible-role: checkbox;
+        accessible-label: dia.detalle;
+        accessible-checkable: true;
+        accessible-checked: dia.estado == EstadoPunto.cumplido;
+        accessible-action-default => { root.alternar(i); }
+
+        // El día marcado con el cursor o las flechas.
+        if root.marcado == i: Rectangle {
+            width: parent.width + 5px;
+            height: self.width;
+            border-radius: 7px;
+            border-width: foco.has-focus && root.cursor == i ? 1.5px : 0px;
+            border-color: Tema.texto-suave;
+            background: Tema.panel;
+        }
+        Punto {
+            lado: parent.width;
+            estado: dia.estado;
+            hoy: i == root.hoy;
+        }
+    }
+
+    zona := TouchArea {
+        mouse-cursor: root.sobre >= 0 ? pointer : default;
+        clicked => {
+            if (root.sobre >= 0) {
+                root.cursor = root.sobre;
+                foco.focus();
+                root.alternar(root.sobre);
+            }
+        }
+    }
+}
+
+component Leyenda inherits HorizontalLayout {
+    in property <string> texto;
+    in property <EstadoPunto> estado;
+    in property <bool> hoy;
+
+    spacing: 8px;
+    VerticalLayout {
+        alignment: center;
+        Punto {
+            lado: 14px;
+            estado: root.estado;
+            hoy: root.hoy;
+        }
+    }
+    LineaSuave { text: root.texto; }
+}
+
+component BotonDia inherits Rectangle {
+    in property <string> letra;
+    in property <string> nombre;
+    in property <bool> elegido;
+    callback pulsado();
+
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    border-width: foco.has-focus ? 2px : 0px;
+    border-color: root.elegido ? Tema.fondo : Tema.texto;
+    background: root.elegido ? Tema.texto : zona.has-hover ? Tema.linea : transparent;
+    animate background { duration: Tema.rapido; easing: Medidas.curva; }
+
+    accessible-role: checkbox;
+    accessible-label: root.nombre;
+    accessible-checkable: true;
+    accessible-checked: root.elegido;
+    accessible-action-default => { root.pulsado(); }
+
+    foco := FocusScope {
+        key-pressed(evento) => {
+            if (evento.text == " " || evento.text == Key.Return) {
+                root.pulsado();
+                return accept;
+            }
+            reject
+        }
+    }
+    zona := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pulsado(); }
+    }
+    Linea {
+        text: root.letra;
+        color: root.elegido ? Tema.fondo : Tema.texto-suave;
+        font-weight: 600;
+        accessible-role: none;
+    }
+}
+
+// Pide confirmar antes de borrar.
+component ConfirmarBorrado inherits HorizontalLayout {
+    in property <string> id;
+
+    spacing: 4px;
+    LineaSuave {
+        text: "Se borra con su historial.";
+        horizontal-stretch: 1;
+    }
+    no := Accion {
+        texto: "Conservar";
+        pulsado => { DatosHabitos.borrando = ""; }
+    }
+    Accion {
+        texto: "Borrar";
+        pulsado => { DatosHabitos.borrar(root.id); }
+    }
+    init => { no.focus(); }
+}
+
+component Editor inherits Rectangle {
+    in property <string> id;
+    in property <bool> primero;
+    in property <bool> ultimo;
+    property <bool> es-nuevo: root.id == "nuevo";
+
+    background: Tema.panel;
+    border-radius: Medidas.radio-tarjeta;
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 20px;
+
+        nombre := Entrada {
+            pista: "Nombre del hábito";
+            fondo: Tema.fondo;
+            texto <=> DatosHabitos.nombre;
+            aceptado => { DatosHabitos.guardar(); }
+            cancelado => { DatosHabitos.cerrar(); }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for dia[i] in [
+                { letra: "L", nombre: "Lunes" },
+                { letra: "M", nombre: "Martes" },
+                { letra: "X", nombre: "Miércoles" },
+                { letra: "J", nombre: "Jueves" },
+                { letra: "V", nombre: "Viernes" },
+                { letra: "S", nombre: "Sábado" },
+                { letra: "D", nombre: "Domingo" },
+            ]: BotonDia {
+                letra: dia.letra;
+                nombre: dia.nombre;
+                elegido: DatosHabitos.dias-elegidos[i];
+                pulsado => { DatosHabitos.dias-elegidos[i] = !DatosHabitos.dias-elegidos[i]; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            BotonPrincipal {
+                texto: root.es-nuevo ? "Crear" : "Guardar";
+                pulsado => { DatosHabitos.guardar(); }
+            }
+            VerticalLayout {
+                alignment: center;
+                Accion {
+                    texto: "Cancelar";
+                    pulsado => { DatosHabitos.cerrar(); }
+                }
+            }
+        }
+
+        if !root.es-nuevo && DatosHabitos.borrando != root.id: HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            subir := Accion {
+                texto: "Subir";
+                activo: !root.primero;
+                pulsado => {
+                    DatosHabitos.foco = "subir";
+                    DatosHabitos.mover(root.id, -1);
+                }
+            }
+            bajar := Accion {
+                texto: "Bajar";
+                activo: !root.ultimo;
+                pulsado => {
+                    DatosHabitos.foco = "bajar";
+                    DatosHabitos.mover(root.id, 1);
+                }
+            }
+            Accion {
+                texto: "Archivar";
+                pulsado => { DatosHabitos.archivar(root.id, true); }
+            }
+            Accion {
+                texto: "Borrar";
+                pulsado => { DatosHabitos.borrando = root.id; }
+            }
+            init => {
+                if (DatosHabitos.foco == "subir") {
+                    if (root.primero) { bajar.focus(); } else { subir.focus(); }
+                } else if (DatosHabitos.foco == "bajar") {
+                    if (root.ultimo) { subir.focus(); } else { bajar.focus(); }
+                }
+                DatosHabitos.foco = "";
+            }
+        }
+        if DatosHabitos.borrando == root.id: ConfirmarBorrado { id: root.id; }
+    }
+
+    init => {
+        if (DatosHabitos.foco != "subir" && DatosHabitos.foco != "bajar") {
+            nombre.focus();
+        }
+    }
+}
+
+component Fila inherits TouchArea {
+    in property <HabitoVista> habito;
+    // Las acciones se ven al pasar el cursor o llegar con el teclado.
+    property <bool> a-la-vista: self.has-hover || hoy.enfocado || editar.enfocado || puntos.enfocada;
+
+    preferred-height: contenido.preferred-height;
+
+    contenido := VerticalLayout {
+        x: 0;
+        // Las 21 columnas a su tamaño máximo.
+        width: min(root.width, 688px);
+        spacing: 14px;
+
+        HorizontalLayout {
+            spacing: 12px;
+            if root.habito.ahora: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 11px;
+                    height: 11px;
+                    border-radius: 5.5px;
+                    background: Tema.acento;
+                }
+            }
+            Linea {
+                text: root.habito.nombre;
+                font-size: Medidas.letra-nombre;
+                font-weight: 500;
+                horizontal-stretch: 1;
+            }
+            LineaSuave {
+                text: root.habito.cumplido ? "hecho" : root.habito.toca-hoy ? "falta" : "hoy no toca";
+            }
+        }
+
+        puntos := Cuadricula {
+            nombre: root.habito.nombre;
+            dias: root.habito.dias;
+            alternar(posicion) => { DatosHabitos.marcar(root.habito.id, posicion); }
+        }
+
+        HorizontalLayout {
+            spacing: 4px;
+            // El margen interior de las acciones no cuenta al alinear.
+            padding-right: -10px;
+            LineaSuave {
+                text: puntos.detalle != "" ? puntos.detalle : root.habito.cuando;
+                horizontal-stretch: 1;
+            }
+            hoy := Accion {
+                texto: root.habito.cumplido ? "Desmarcar hoy" : "Marcar hoy";
+                nombre: self.texto + ": " + root.habito.nombre;
+                opacity: root.a-la-vista ? 1 : 0;
+                animate opacity { duration: Tema.rapido; easing: Medidas.curva; }
+                pulsado => { DatosHabitos.marcar(root.habito.id, 83); }
+            }
+            editar := Accion {
+                texto: "Editar";
+                nombre: "Editar " + root.habito.nombre;
+                opacity: root.a-la-vista ? 1 : 0;
+                animate opacity { duration: Tema.rapido; easing: Medidas.curva; }
+                pulsado => { DatosHabitos.editar(root.habito.id); }
+            }
+        }
+    }
+
+    init => {
+        if (DatosHabitos.foco == root.habito.id) {
+            DatosHabitos.foco = "";
+            editar.focus();
+        }
+    }
+}
+
+export component PantallaHabitos inherits Marco {
+    HorizontalLayout {
+        spacing: 20px;
+        min-height: 56px;
+        Linea {
+            text: "Hábitos";
+            font-size: Medidas.letra-titulo;
+            font-weight: 500;
             horizontal-stretch: 1;
         }
-        TextoSuave { text: habito.cumplido ? "Cumplido" : "Pendiente"; }
+        if DatosHabitos.siguiente != "" && DatosHabitos.editando == "": BotonPrincipal {
+            texto: "Marcar " + DatosHabitos.nombre-siguiente;
+            max-width: 320px;
+            pulsado => { DatosHabitos.marcar(DatosHabitos.siguiente, 83); }
+        }
+    }
+
+    if DatosHabitos.habitos.length == 0 && DatosHabitos.editando != "nuevo": Linea {
+        text: "Todavía no hay hábitos.";
+        color: Tema.texto-suave;
+    }
+
+    for habito[i] in DatosHabitos.habitos: VerticalLayout {
+        if DatosHabitos.editando != habito.id: Fila { habito: habito; }
+        if DatosHabitos.editando == habito.id: Editor {
+            id: habito.id;
+            primero: i == 0;
+            ultimo: i == DatosHabitos.habitos.length - 1;
+        }
+    }
+
+    if DatosHabitos.editando == "nuevo": Editor { id: "nuevo"; }
+    if DatosHabitos.editando != "nuevo": HorizontalLayout {
+        alignment: start;
+        // Compensa el margen interior para alinear el texto.
+        padding-left: -10px;
+        nuevo := Accion {
+            texto: "Nuevo hábito";
+            pulsado => { DatosHabitos.editar("nuevo"); }
+        }
+        init => {
+            if (DatosHabitos.foco == "nuevo") {
+                DatosHabitos.foco = "";
+                nuevo.focus();
+            }
+        }
+    }
+
+    if DatosHabitos.archivados.length > 0: VerticalLayout {
+        spacing: 4px;
+        LineaSuave {
+            text: "Archivados";
+            font-weight: 500;
+        }
+        for habito in DatosHabitos.archivados: VerticalLayout {
+            min-height: 44px;
+            alignment: center;
+            if DatosHabitos.borrando != habito.id: HorizontalLayout {
+                spacing: 4px;
+                Linea {
+                    text: habito.nombre;
+                    horizontal-stretch: 1;
+                }
+                Accion {
+                    texto: "Recuperar";
+                    nombre: "Recuperar " + habito.nombre;
+                    pulsado => { DatosHabitos.archivar(habito.id, false); }
+                }
+                Accion {
+                    texto: "Borrar";
+                    nombre: "Borrar " + habito.nombre;
+                    pulsado => { DatosHabitos.borrando = habito.id; }
+                }
+            }
+            if DatosHabitos.borrando == habito.id: ConfirmarBorrado { id: habito.id; }
+        }
+    }
+
+    if DatosHabitos.habitos.length > 0: HorizontalLayout {
+        spacing: 20px;
+        alignment: start;
+        Leyenda { texto: "Cumplido"; estado: EstadoPunto.cumplido; }
+        Leyenda { texto: "No cumplido"; estado: EstadoPunto.no-cumplido; }
+        Leyenda { texto: "No tocaba"; estado: EstadoPunto.no-tocaba; }
+        Leyenda { texto: "Hoy"; estado: EstadoPunto.pendiente; hoy: true; }
     }
 }

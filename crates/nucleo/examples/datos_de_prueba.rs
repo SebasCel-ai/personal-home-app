@@ -3,6 +3,7 @@
 
 use std::{error::Error, path::PathBuf};
 
+use chrono::{Datelike, Days, Local, Weekday};
 use nucleo::{Almacen, Columna, DetallesTarea, DiasSemana, Momento};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -23,8 +24,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         let tarea = almacen.crear_tarea(DetallesTarea::con_titulo(titulo), &ahora)?;
         almacen.mover_tarea(tarea.id, columna, None, &ahora)?;
     }
-    let agua = almacen.crear_habito("Tomar agua al despertar", DiasSemana::TODOS, &ahora)?;
-    almacen.crear_habito("Caminar 20 minutos", DiasSemana::TODOS, &ahora)?;
+    // Los hábitos empiezan 10 semanas atrás, con algunos días sin cumplir.
+    let inicio = Momento::desde(Local::now() - Days::new(70));
+    let agua = almacen.crear_habito("Tomar agua al despertar", DiasSemana::TODOS, &inicio)?;
+    let entre_semana = DiasSemana::de(&[Weekday::Mon, Weekday::Wed, Weekday::Fri]);
+    let caminar = almacen.crear_habito("Caminar 20 minutos", entre_semana, &inicio)?;
+    almacen.crear_habito("Leer antes de dormir", DiasSemana::TODOS, &ahora)?;
+    for (i, dia) in inicio.dia.iter_days().take(70).enumerate() {
+        if i % 6 != 2 {
+            almacen.marcar_habito(agua, dia, true, &ahora)?;
+        }
+        if entre_semana.incluye(dia.weekday()) && i % 5 != 0 {
+            almacen.marcar_habito(caminar, dia, true, &ahora)?;
+        }
+    }
     almacen.marcar_habito(agua, ahora.dia, true, &ahora)?;
     almacen.crear_nota(
         "Ideas para la sala",
