@@ -23,7 +23,7 @@ const MAXIMO_CONTROLES: usize = 600;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Familia {
-    /// Chrome, Edge, Brave y otros hechos sobre Chromium.
+    /// Helium, Chrome, Edge, Brave y otros hechos sobre Chromium.
     Chromium,
     Firefox,
 }
@@ -224,6 +224,7 @@ mod pruebas {
         for nombre in [
             "Example Domain - Microsoft Edge (InPrivate)",
             "Example Domain - Brave (Privado)",
+            "Example Domain - Helium (incógnito)",
             "Example Domain - Google Chrome (Incógnito)",
         ] {
             assert!(nombre_privado(nombre), "{nombre}");
