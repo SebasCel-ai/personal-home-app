@@ -40,6 +40,8 @@ Cámbialos solo si hace falta, con el cambio más pequeño posible:
 
 El refresco también ocurre al abrir, al cambiar de sección y cada 30 segundos, para notar el cambio de día. Por eso **no debe pisar lo que la persona está escribiendo**: un editor abierto carga su texto al abrir la nota, no en cada refresco. Un refresco no puede llamar a `ctx.cambiar`, porque los datos ya están en uso.
 
+La interfaz usa los componentes de `componentes.slint`, no los de Slint: `BotonPrincipal` (uno por pantalla), `Boton` para las demás acciones, `Campo` y `Desplazable`. Las duraciones y la curva de las animaciones están en `Movimiento`, en `tema.slint`.
+
 La sección que no se ve no existe: al cambiar de pantalla se pierde el estado que no esté en su `global`.
 
 ## Datos

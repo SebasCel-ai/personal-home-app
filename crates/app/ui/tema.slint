@@ -1,9 +1,12 @@
+import "../fuentes/figtree/Figtree-Light.ttf";
 import "../fuentes/figtree/Figtree-Regular.ttf";
 import "../fuentes/figtree/Figtree-Medium.ttf";
 import "../fuentes/figtree/Figtree-SemiBold.ttf";
+import "../fuentes/geist/Geist-Light.ttf";
 import "../fuentes/geist/Geist-Regular.ttf";
 import "../fuentes/geist/Geist-Medium.ttf";
 import "../fuentes/geist/Geist-SemiBold.ttf";
+import "../fuentes/outfit/Outfit-Light.ttf";
 import "../fuentes/outfit/Outfit-Regular.ttf";
 import "../fuentes/outfit/Outfit-Medium.ttf";
 import "../fuentes/outfit/Outfit-SemiBold.ttf";
@@ -21,14 +24,28 @@ export global Tema {
     // Solo para el punto de lo que toca ahora.
     out property <color> acento: #FF4438;
 
-    out property <length> letra-chica: 13px;
-    out property <length> letra-normal: 15px;
+    out property <length> letra-chica: 16px;
+    out property <length> letra-normal: 17px;
     out property <length> letra-grande: 20px;
-    out property <length> letra-titulo: 28px;
+    out property <length> letra-menu: 22px;
+    out property <length> letra-seccion: 27px;
+    out property <length> letra-titulo: 34px;
 
     out property <length> espacio: 8px;
     out property <length> margen: 40px;
-    out property <length> radio: 8px;
+    out property <length> margen-alto: 36px;
+    // Entre los bloques de una pantalla.
+    out property <length> bloque: 36px;
+    out property <length> radio: 14px;
+    out property <length> radio-panel: 20px;
 
+    out property <duration> rapido: Movimiento.rapido;
+}
+
+// Slint apaga las animaciones si Windows las tiene desactivadas.
+export global Movimiento {
     out property <duration> rapido: 160ms;
+    out property <duration> medio: 240ms;
+    out property <duration> lento: 400ms;
+    out property <easing> curva: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
