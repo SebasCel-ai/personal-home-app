@@ -1,47 +1,414 @@
 import { Tema } from "../tema.slint";
-import { Boton, Pantalla, Subtitulo, Texto, TextoSuave } from "../componentes.slint";
+import { Accion, BotonPrincipal, Entrada, Linea, LineaSuave, Marco, Medidas } from "habitos_piezas.slint";
 
-export struct FilaAjuste {
-    nombre: string,
-    valor: string,
+export struct SitioVista {
+    dominio: string,
+    // Qué le va a pasar, si algo cambia.
+    nota: string,
+    // Lo que hace su botón. Vacío si no tiene.
+    accion: string,
+    quitado: bool,
+}
+
+export struct PendienteVista {
+    id: string,
+    texto: string,
+    desde: string,
 }
 
 export global DatosAjustes {
     in property <[string]> letras;
     in property <string> letra;
-    in property <[FilaAjuste]> filas;
+    in property <string> enfoque;
+    in property <string> descanso;
+
+    // Las reglas se editan en un borrador: endurecer no se puede deshacer hoy.
+    in property <string> cierre;
+    in property <string> nota-cierre;
+    in property <string> instagram;
+    in property <string> nota-instagram;
+    in property <[SitioVista]> sitios;
+    in property <string> tras-cierre;
+    in property <string> aviso-sitio;
+    in property <bool> hay-borrador;
+    in property <[PendienteVista]> pendientes;
+
+    in property <string> ruta;
+    in-out property <string> carpeta;
+    in property <string> copia;
 
     callback elegir-letra(letra: string);
+    callback cambiar-enfoque(pasos: int);
+    callback cambiar-descanso(pasos: int);
+    callback cambiar-cierre(pasos: int);
+    callback cambiar-instagram(pasos: int);
+    callback agregar-sitio(texto: string) -> bool;
+    callback alternar-sitio(dominio: string);
+    callback guardar-reglas();
+    callback descartar-reglas();
+    callback cancelar(id: string);
+    callback guardar-copia();
+    callback abrir-carpeta();
 }
 
-export component PantallaAjustes inherits Pantalla {
-    titulo: "Ajustes";
+component Seccion inherits VerticalLayout {
+    in property <string> titulo;
 
+    spacing: 4px;
+    LineaSuave {
+        text: root.titulo;
+        font-weight: 500;
+        wrap: word-wrap;
+    }
+    @children
+}
+
+component OpcionLetra inherits Rectangle {
+    in property <string> letra;
+    in property <bool> elegida;
+    callback pulsada();
+
+    height: 96px;
+    horizontal-stretch: 1;
+    border-radius: Medidas.radio-tarjeta;
+    border-width: 1px;
+    border-color: foco.has-focus ? Tema.texto : transparent;
+    background: root.elegida || zona.has-hover ? Tema.panel : transparent;
+    animate background { duration: Tema.rapido; easing: Medidas.curva; }
+
+    accessible-role: radio-button;
+    accessible-label: root.letra;
+    accessible-checkable: true;
+    accessible-checked: root.elegida;
+    accessible-action-default => { root.pulsada(); }
+
+    foco := FocusScope {
+        key-pressed(evento) => {
+            if (evento.text == " " || evento.text == Key.Return) {
+                root.pulsada();
+                return accept;
+            }
+            reject
+        }
+    }
+    zona := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pulsada(); }
+    }
     VerticalLayout {
-        spacing: Tema.espacio;
-        Subtitulo { text: "Letra"; }
+        padding: 14px;
+        spacing: 6px;
+        alignment: center;
+        Linea {
+            text: root.letra;
+            font-family: root.letra;
+            font-size: 22px;
+            font-weight: root.elegida ? 600 : 400;
+            accessible-role: none;
+        }
+        LineaSuave {
+            text: "Una cosa a la vez";
+            font-family: root.letra;
+            accessible-role: none;
+        }
+    }
+}
+
+component Paso inherits Rectangle {
+    in property <string> signo;
+    callback pulsado();
+
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+    background: zona.has-hover ? Tema.linea : transparent;
+    animate background { duration: Tema.rapido; easing: Medidas.curva; }
+    zona := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pulsado(); }
+    }
+    Linea {
+        text: root.signo;
+        color: Tema.texto-suave;
+        font-size: 20px;
+        accessible-role: none;
+    }
+}
+
+// Un valor con menos y más. Con teclado, las flechas.
+component Contador inherits HorizontalLayout {
+    in property <string> nombre;
+    in property <string> valor;
+    in property <string> nota;
+    callback cambiado(pasos: int);
+
+    height: 44px;
+    spacing: 16px;
+    // Alinea el signo + con el borde.
+    padding-right: -12px;
+
+    Linea {
+        text: root.nombre;
+        font-size: Medidas.letra-fila;
+        horizontal-stretch: 1;
+    }
+    if root.nota != "": LineaSuave { text: root.nota; }
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 160px;
+            height: 38px;
+            border-radius: 19px;
+            border-width: 1px;
+            border-color: foco.has-focus ? Tema.texto : transparent;
+
+            accessible-role: spinbox;
+            accessible-label: root.nombre;
+            accessible-value: root.valor;
+            accessible-description: root.nota;
+            accessible-action-increment => { root.cambiado(1); }
+            accessible-action-decrement => { root.cambiado(-1); }
+
+            foco := FocusScope {
+                key-pressed(evento) => {
+                    if (evento.text == Key.LeftArrow || evento.text == Key.DownArrow) {
+                        root.cambiado(-1);
+                        return accept;
+                    }
+                    if (evento.text == Key.RightArrow || evento.text == Key.UpArrow) {
+                        root.cambiado(1);
+                        return accept;
+                    }
+                    reject
+                }
+            }
+            Paso {
+                x: 1px;
+                signo: "−";
+                pulsado => {
+                    foco.focus();
+                    root.cambiado(-1);
+                }
+            }
+            LineaSuave {
+                text: root.valor;
+                color: Tema.texto;
+                accessible-role: none;
+            }
+            Paso {
+                x: parent.width - self.width - 1px;
+                signo: "+";
+                pulsado => {
+                    foco.focus();
+                    root.cambiado(1);
+                }
+            }
+        }
+    }
+}
+
+export component PantallaAjustes inherits Marco {
+    Linea {
+        text: "Ajustes";
+        height: 56px;
+        font-size: Medidas.letra-titulo;
+        font-weight: 500;
+    }
+
+    Seccion {
+        titulo: "Apariencia";
         HorizontalLayout {
-            spacing: Tema.espacio;
-            alignment: start;
-            for letra in DatosAjustes.letras: Boton {
-                texto: letra;
-                marcable: true;
-                elegido: letra == DatosAjustes.letra;
-                pulsado => { DatosAjustes.elegir-letra(letra); }
+            // El texto de la primera opción queda alineado con el resto.
+            padding-top: 6px;
+            spacing: 8px;
+            for letra in DatosAjustes.letras: OpcionLetra {
+                letra: letra;
+                elegida: letra == DatosAjustes.letra;
+                pulsada => { DatosAjustes.elegir-letra(letra); }
             }
         }
     }
 
-    for fila in DatosAjustes.filas: HorizontalLayout {
-        spacing: Tema.espacio * 2;
-
-        TextoSuave {
-            text: fila.nombre;
-            width: 200px;
+    Seccion {
+        titulo: "Enfoque";
+        Contador {
+            nombre: "Trabajo";
+            valor: DatosAjustes.enfoque;
+            cambiado(pasos) => { DatosAjustes.cambiar-enfoque(pasos); }
         }
-        Texto {
-            text: fila.valor;
-            horizontal-stretch: 1;
+        Contador {
+            nombre: "Descanso";
+            valor: DatosAjustes.descanso;
+            cambiado(pasos) => { DatosAjustes.cambiar-descanso(pasos); }
+        }
+    }
+
+    Seccion {
+        titulo: "Reglas: endurecerlas vale al guardar; aflojarlas, desde mañana";
+        Contador {
+            nombre: "Cerrar el día desde";
+            valor: DatosAjustes.cierre;
+            nota: DatosAjustes.nota-cierre;
+            cambiado(pasos) => { DatosAjustes.cambiar-cierre(pasos); }
+        }
+        Contador {
+            nombre: "Instagram al cerrar";
+            valor: DatosAjustes.instagram;
+            nota: DatosAjustes.nota-instagram;
+            cambiado(pasos) => { DatosAjustes.cambiar-instagram(pasos); }
+        }
+        if DatosAjustes.tras-cierre != "": HorizontalLayout {
+            height: 44px;
+            spacing: 16px;
+            Linea {
+                text: "Bloqueados hasta cerrar";
+                font-size: Medidas.letra-fila;
+            }
+            LineaSuave {
+                text: DatosAjustes.tras-cierre;
+                horizontal-alignment: right;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+
+    Seccion {
+        titulo: "Siempre bloqueados";
+        for sitio in DatosAjustes.sitios: HorizontalLayout {
+            height: 44px;
+            spacing: 8px;
+            padding-right: sitio.accion != "" ? -10px : 0px;
+            Linea {
+                text: sitio.dominio;
+                font-size: Medidas.letra-fila;
+                color: sitio.quitado ? Tema.texto-suave : Tema.texto;
+                horizontal-stretch: 1;
+            }
+            if sitio.nota != "": LineaSuave { text: sitio.nota; }
+            if sitio.accion != "": VerticalLayout {
+                alignment: center;
+                Accion {
+                    texto: sitio.accion;
+                    nombre: sitio.accion + " " + sitio.dominio;
+                    pulsado => { DatosAjustes.alternar-sitio(sitio.dominio); }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-top: 8px;
+            spacing: 8px;
+            nuevo := Entrada {
+                pista: "Agregar un sitio o pegar su dirección";
+                aceptado(texto) => {
+                    if (DatosAjustes.agregar-sitio(texto)) {
+                        self.texto = "";
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Accion {
+                    texto: "Agregar";
+                    pulsado => {
+                        if (DatosAjustes.agregar-sitio(nuevo.texto)) {
+                            nuevo.texto = "";
+                        }
+                    }
+                }
+            }
+        }
+        if DatosAjustes.aviso-sitio != "": LineaSuave {
+            text: DatosAjustes.aviso-sitio;
+            wrap: word-wrap;
+        }
+    }
+
+    if DatosAjustes.hay-borrador: HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        BotonPrincipal {
+            texto: "Guardar reglas";
+            pulsado => { DatosAjustes.guardar-reglas(); }
+        }
+        VerticalLayout {
+            alignment: center;
+            Accion {
+                texto: "Descartar";
+                pulsado => { DatosAjustes.descartar-reglas(); }
+            }
+        }
+    }
+
+    if DatosAjustes.pendientes.length > 0: Seccion {
+        titulo: "Cambios en espera";
+        for pendiente in DatosAjustes.pendientes: HorizontalLayout {
+            height: 44px;
+            spacing: 8px;
+            padding-right: -10px;
+            Linea {
+                text: pendiente.texto;
+                font-size: Medidas.letra-fila;
+                horizontal-stretch: 1;
+            }
+            LineaSuave { text: pendiente.desde; }
+            VerticalLayout {
+                alignment: center;
+                Accion {
+                    texto: "Cancelar";
+                    nombre: "Cancelar: " + pendiente.texto;
+                    pulsado => { DatosAjustes.cancelar(pendiente.id); }
+                }
+            }
+        }
+    }
+
+    Seccion {
+        titulo: "Datos: todo se guarda en este equipo";
+        VerticalLayout {
+            padding-top: 8px;
+            padding-bottom: 12px;
+            TextInput {
+                text: DatosAjustes.ruta;
+                read-only: true;
+                wrap: char-wrap;
+                color: Tema.texto;
+                font-size: Medidas.letra-texto;
+                selection-background-color: Tema.linea;
+                selection-foreground-color: Tema.texto;
+                accessible-label: "Dónde está la base";
+            }
+        }
+        LineaSuave { text: "Carpeta para las copias"; }
+        HorizontalLayout {
+            padding-top: 4px;
+            spacing: 8px;
+            Entrada {
+                pista: "Carpeta para las copias";
+                texto <=> DatosAjustes.carpeta;
+                aceptado => { DatosAjustes.guardar-copia(); }
+            }
+            VerticalLayout {
+                alignment: center;
+                Accion {
+                    texto: "Guardar copia";
+                    pulsado => { DatosAjustes.guardar-copia(); }
+                }
+            }
+        }
+        if DatosAjustes.copia != "": HorizontalLayout {
+            spacing: 8px;
+            LineaSuave {
+                text: DatosAjustes.copia;
+                wrap: char-wrap;
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                Accion {
+                    texto: "Abrir carpeta";
+                    pulsado => { DatosAjustes.abrir-carpeta(); }
+                }
+            }
         }
     }
 }

@@ -3553,6 +3553,7 @@ dependencies = [
 name = "quiet-home"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "directories",
  "guardian",
  "nucleo",
