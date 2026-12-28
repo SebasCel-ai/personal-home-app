@@ -11,6 +11,9 @@ use crate::{BloqueVista, ClaseBloque};
 /// Con esto empieza la dirección de un enlace `[[ ]]`.
 const NOTA: &str = "nota:";
 
+/// Más texto que este no cabe en un resumen.
+const MAXIMO_RESUMEN: usize = 800;
+
 /// A dónde lleva un enlace de la vista de lectura.
 #[derive(Debug, PartialEq)]
 pub enum Destino {
@@ -39,6 +42,7 @@ fn vista(bloque: Bloque) -> BloqueVista {
     let con = |clase, texto: &str| BloqueVista {
         clase,
         texto: formato(texto),
+        simple: es_simple(texto),
         plano: texto.into(),
         ..BloqueVista::default()
     };
@@ -85,6 +89,40 @@ fn vista(bloque: Bloque) -> BloqueVista {
 fn formato(texto: &str) -> StyledText {
     StyledText::from_markdown(&preparar(texto))
         .unwrap_or_else(|_| StyledText::from_plain_text(texto))
+}
+
+/// Si se vería igual sin leer su formato.
+fn es_simple(texto: &str) -> bool {
+    !texto.contains(['*', '_', '~', '`', '[', '\\', '&', '<']) && !texto.contains("://")
+}
+
+/// El comienzo de una nota en texto corrido, para mostrarla en otra pantalla.
+pub fn resumen(cuerpo: &str) -> String {
+    let mut lineas: Vec<String> = Vec::new();
+    let mut letras = 0;
+    for bloque in bloques(cuerpo) {
+        let (marca, texto) = match bloque {
+            Bloque::Titulo { texto, .. }
+            | Bloque::Parrafo(texto)
+            | Bloque::Cita(texto)
+            | Bloque::Codigo(texto) => (String::new(), texto),
+            Bloque::Punto { marca, texto, .. } => (marca + " ", texto),
+            Bloque::Casilla { hecha, texto, .. } => {
+                (if hecha { "[x] " } else { "[ ] " }.to_owned(), texto)
+            }
+            Bloque::Separador => continue,
+        };
+        let mut limpio = texto.clone();
+        for enlace in enlaces::enlaces(&texto).iter().rev() {
+            limpio.replace_range(enlace.rango.clone(), enlace.visible);
+        }
+        lineas.push(marca + &limpio.replace("**", "").replace('`', ""));
+        letras += texto.len();
+        if letras > MAXIMO_RESUMEN {
+            break;
+        }
+    }
+    lineas.join("\n")
 }
 
 fn titulo(texto: &str) -> StyledText {
@@ -270,6 +308,15 @@ mod pruebas {
             assert_eq!(preparar(texto), esperado, "{texto}");
             assert!(StyledText::from_markdown(esperado).is_ok(), "{esperado}");
         }
+    }
+
+    #[test]
+    fn el_resumen_quita_las_marcas() {
+        let cuerpo = "# Uno\n\nVer [[Sala|la sala]] y **ya**.\n---\n- [ ] pan\n1. `x`";
+        assert_eq!(resumen(cuerpo), "Uno\nVer la sala y ya.\n[ ] pan\n1. x");
+        assert!(resumen(&"palabra\n\n".repeat(5000)).len() < 2000);
+        assert!(es_simple("Texto, con (todo) lo normal."));
+        assert!(!es_simple("con **negrita**"));
     }
 
     #[test]

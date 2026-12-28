@@ -3,11 +3,32 @@ import { Movimiento, Tema } from "../tema.slint";
 import { Barra, Texto, TextoSuave } from "../componentes.slint";
 import { BloqueVista, ClaseBloque, DatosNotas } from "notas_datos.slint";
 
-component Formato inherits StyledText {
-    default-color: Tema.texto;
-    default-font-size: Tema.letra-cuerpo;
-    link-color: Tema.texto-suave;
-    link-clicked(enlace) => { DatosNotas.seguir(enlace); }
+// El texto con formato de Slint no deja cambiar el interlineado; el simple sí.
+component Formato inherits Rectangle {
+    in property <BloqueVista> bloque;
+    in property <color> tinta: Tema.texto;
+    in property <length> letra: Tema.letra-cuerpo;
+    in property <int> peso: 400;
+
+    VerticalLayout {
+        if root.bloque.simple: Texto {
+            text: root.bloque.plano;
+            color: root.tinta;
+            font-size: root.letra;
+            font-weight: root.peso;
+            // La letra ya trae 1.2: en total, 1.6.
+            line-height-factor: 1.33;
+            wrap: word-wrap;
+            overflow: clip;
+        }
+        if !root.bloque.simple: StyledText {
+            text: root.bloque.texto;
+            default-color: root.tinta;
+            default-font-size: root.letra;
+            link-color: Tema.texto-suave;
+            link-clicked(enlace) => { DatosNotas.seguir(enlace); }
+        }
+    }
 }
 
 component Marca inherits Rectangle {
@@ -70,12 +91,13 @@ component Bloque inherits VerticalLayout {
     if bloque.clase == ClaseBloque.titulo: VerticalLayout {
         padding-top: Tema.espacio;
         Formato {
-            text: bloque.texto;
-            default-font-size: bloque.nivel == 1 ? 24px : bloque.nivel == 2 ? 21px : Tema.letra-cuerpo;
+            bloque: bloque;
+            letra: bloque.nivel == 1 ? 24px : bloque.nivel == 2 ? 21px : Tema.letra-cuerpo;
+            peso: 600;
         }
     }
     if bloque.clase == ClaseBloque.parrafo: VerticalLayout {
-        Formato { text: bloque.texto; }
+        Formato { bloque: bloque; }
     }
     if bloque.clase == ClaseBloque.punto || bloque.clase == ClaseBloque.casilla: HorizontalLayout {
         padding-left: bloque.nivel * 20px;
@@ -83,10 +105,13 @@ component Bloque inherits VerticalLayout {
 
         VerticalLayout {
             alignment: start;
+            // Alinea la marca con el primer renglón.
+            padding-top: bloque.simple && bloque.clase == ClaseBloque.casilla ? 2px : 0px;
             if bloque.clase == ClaseBloque.punto: TextoSuave {
                 min-width: 24px;
                 text: bloque.marca;
                 font-size: Tema.letra-cuerpo;
+                line-height-factor: bloque.simple ? 1.33 : 1;
                 horizontal-alignment: right;
             }
             if bloque.clase == ClaseBloque.casilla: Marca {
@@ -96,10 +121,10 @@ component Bloque inherits VerticalLayout {
             }
         }
         VerticalLayout {
-            padding-top: bloque.clase == ClaseBloque.casilla ? 2px : 0px;
+            padding-top: !bloque.simple && bloque.clase == ClaseBloque.casilla ? 2px : 0px;
             horizontal-stretch: 1;
             Formato {
-                text: bloque.texto;
+                bloque: bloque;
                 opacity: bloque.hecha ? 0.6 : 1;
                 animate opacity { duration: Movimiento.rapido; easing: Movimiento.curva; }
             }
@@ -112,8 +137,8 @@ component Bloque inherits VerticalLayout {
             background: Tema.linea;
         }
         Formato {
-            text: bloque.texto;
-            default-color: Tema.texto-suave;
+            bloque: bloque;
+            tinta: Tema.texto-suave;
             horizontal-stretch: 1;
         }
     }

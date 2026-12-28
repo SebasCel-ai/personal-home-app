@@ -16,6 +16,8 @@ export enum ClaseBloque { titulo, parrafo, punto, casilla, cita, codigo, separad
 export struct BloqueVista {
     clase: ClaseBloque,
     texto: styled-text,
+    // Sin negritas ni enlaces: basta con `plano`.
+    simple: bool,
     // Sin formato: el código y lo que leen los lectores de pantalla.
     plano: string,
     // Nivel del título o de la sangría.
