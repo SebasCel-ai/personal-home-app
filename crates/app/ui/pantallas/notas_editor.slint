@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
-import { Tema } from "../tema.slint";
-import { TextoSuave } from "../componentes.slint";
-import { Accion, Barra, CampoNotas, MedidasNotas } from "notas_controles.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Barra, Campo, TextoSuave } from "../componentes.slint";
+import { AccionNotas } from "notas_controles.slint";
 import { CambioTexto, DatosNotas, FocoNotas } from "notas_datos.slint";
 import { LecturaNota } from "notas_lectura.slint";
 
@@ -29,7 +29,7 @@ component Escritura inherits Rectangle {
         y: 0px;
         width: parent.width - 16px;
         wrap: word-wrap;
-        font-size: MedidasNotas.cuerpo;
+        font-size: Tema.letra-cuerpo;
         text: "Escribe aquí. Una línea con [ ] crea una tarea.";
         accessible-role: none;
     }
@@ -53,12 +53,12 @@ component Escritura inherits Rectangle {
         entrada := TextInput {
             x: 0px;
             y: 0px;
-            width: min(MedidasNotas.ancho-lectura, zona.visible-width - 16px);
+            width: min(Tema.ancho-lectura, zona.visible-width - 16px);
             height: self.preferred-height;
             page-height: zona.visible-height;
             text <=> DatosNotas.cuerpo;
             color: Tema.texto;
-            font-size: MedidasNotas.cuerpo;
+            font-size: Tema.letra-cuerpo;
             // La letra ya trae 1.2: en total, 1.6.
             line-height-factor: 1.33;
             selection-background-color: Tema.texto-suave;
@@ -149,7 +149,7 @@ export component EditorNota inherits Rectangle {
     property <int> turno-escritura;
 
     // Las acciones se ven al pasar el cursor o al llegar con el teclado.
-    property <bool> con-acciones: encima.has-hover || leer.con-foco || borrar.con-foco || leer.encima || borrar.encima || carpeta-actual.encima || DatosNotas.leyendo;
+    property <bool> con-acciones: encima.has-hover || leer.enfocado || borrar.enfocado || leer.encima || borrar.encima || carpeta-actual.encima || DatosNotas.leyendo;
     property <length> margen: root.width < 480px ? 20px : 32px;
 
     background: Tema.panel;
@@ -165,26 +165,26 @@ export component EditorNota inherits Rectangle {
         spacing: 6px;
 
         HorizontalLayout {
-            carpeta-actual := Accion {
+            carpeta-actual := AccionNotas {
                 margen: 0px;
                 texto: DatosNotas.carpeta == "" ? "Sin carpeta" : DatosNotas.carpeta;
-                descripcion: "Carpeta: " + self.texto;
+                nombre: "Carpeta: " + self.texto;
                 pulsado => { DatosNotas.elegir-carpeta(); }
             }
             Rectangle { horizontal-stretch: 1; }
             HorizontalLayout {
                 opacity: root.con-acciones ? 1 : 0;
-                animate opacity { duration: 200ms; easing: MedidasNotas.curva; }
-                leer := Accion {
+                animate opacity { duration: 200ms; easing: Movimiento.curva; }
+                leer := AccionNotas {
                     min-width: self.preferred-width;
                     texto: DatosNotas.leyendo ? "Editar" : "Leer";
-                    descripcion: self.texto + ", Ctrl+E";
+                    nombre: self.texto + ", Ctrl+E";
                     pulsado => { DatosNotas.alternar-lectura(); }
                 }
-                borrar := Accion {
+                borrar := AccionNotas {
                     min-width: self.preferred-width;
                     texto: "Borrar";
-                    descripcion: "Borrar la nota";
+                    nombre: "Borrar la nota";
                     pulsado => { DatosNotas.borrar(DatosNotas.abierta); }
                 }
             }
@@ -195,21 +195,25 @@ export component EditorNota inherits Rectangle {
             padding-bottom: 8px;
             init => { carpeta.enfocar(); }
 
-            carpeta := CampoNotas {
+            carpeta := Campo {
+                height: 50px;
+                margen: 16px;
+                fondo: transparent;
+                borde: Tema.linea;
                 pista: "Carpeta, por ejemplo Casa/Ideas";
                 texto <=> DatosNotas.carpeta-escrita;
                 cambiado => { DatosNotas.filtrar-carpetas(); }
                 aceptado => { DatosNotas.mover(self.texto); }
-                salir => {
+                cancelado => {
                     DatosNotas.eligiendo-carpeta = false;
                     root.enfocar-cuerpo();
                 }
             }
             for ruta in DatosNotas.carpetas: HorizontalLayout {
                 alignment: start;
-                Accion {
+                AccionNotas {
                     texto: ruta == "" ? "Sin carpeta" : ruta;
-                    descripcion: "Mover a " + self.texto;
+                    nombre: "Mover a " + self.texto;
                     pulsado => { DatosNotas.mover(ruta); }
                 }
             }

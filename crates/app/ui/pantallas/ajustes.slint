@@ -1,5 +1,5 @@
-import { Tema } from "../tema.slint";
-import { Accion, BotonPrincipal, Entrada, Linea, LineaSuave, Marco, Medidas } from "habitos_piezas.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Accion, BotonPrincipal, Campo, Detalle, Pantalla, Pulsable, Texto } from "../componentes.slint";
 
 export struct SitioVista {
     dominio: string,
@@ -55,7 +55,7 @@ component Seccion inherits VerticalLayout {
     in property <string> titulo;
 
     spacing: 4px;
-    LineaSuave {
+    Detalle {
         text: root.titulo;
         font-weight: 500;
         wrap: word-wrap;
@@ -63,50 +63,35 @@ component Seccion inherits VerticalLayout {
     @children
 }
 
-component OpcionLetra inherits Rectangle {
+component OpcionLetra inherits Pulsable {
     in property <string> letra;
     in property <bool> elegida;
-    callback pulsada();
 
+    nombre: root.letra;
     height: 96px;
     horizontal-stretch: 1;
-    border-radius: Medidas.radio-tarjeta;
+    border-radius: Tema.radio;
     border-width: 1px;
-    border-color: foco.has-focus ? Tema.texto : transparent;
-    background: root.elegida || zona.has-hover ? Tema.panel : transparent;
-    animate background { duration: Tema.rapido; easing: Medidas.curva; }
+    border-color: root.enfocado ? Tema.texto : transparent;
+    background: root.elegida || root.encima ? Tema.panel : transparent;
+    animate background { duration: Movimiento.rapido; easing: Movimiento.curva; }
 
     accessible-role: radio-button;
-    accessible-label: root.letra;
     accessible-checkable: true;
     accessible-checked: root.elegida;
-    accessible-action-default => { root.pulsada(); }
 
-    foco := FocusScope {
-        key-pressed(evento) => {
-            if (evento.text == " " || evento.text == Key.Return) {
-                root.pulsada();
-                return accept;
-            }
-            reject
-        }
-    }
-    zona := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.pulsada(); }
-    }
     VerticalLayout {
         padding: 14px;
         spacing: 6px;
         alignment: center;
-        Linea {
+        Texto {
             text: root.letra;
             font-family: root.letra;
             font-size: 22px;
             font-weight: root.elegida ? 600 : 400;
             accessible-role: none;
         }
-        LineaSuave {
+        Detalle {
             text: "Una cosa a la vez";
             font-family: root.letra;
             accessible-role: none;
@@ -122,12 +107,12 @@ component Paso inherits Rectangle {
     height: 36px;
     border-radius: 18px;
     background: zona.has-hover ? Tema.linea : transparent;
-    animate background { duration: Tema.rapido; easing: Medidas.curva; }
+    animate background { duration: Movimiento.rapido; easing: Movimiento.curva; }
     zona := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.pulsado(); }
     }
-    Linea {
+    Texto {
         text: root.signo;
         color: Tema.texto-suave;
         font-size: 20px;
@@ -147,12 +132,12 @@ component Contador inherits HorizontalLayout {
     // Alinea el signo + con el borde.
     padding-right: -12px;
 
-    Linea {
+    Texto {
         text: root.nombre;
-        font-size: Medidas.letra-fila;
+        font-size: Tema.letra-cuerpo;
         horizontal-stretch: 1;
     }
-    if root.nota != "": LineaSuave { text: root.nota; }
+    if root.nota != "": Detalle { text: root.nota; }
     VerticalLayout {
         alignment: center;
         Rectangle {
@@ -190,7 +175,7 @@ component Contador inherits HorizontalLayout {
                     root.cambiado(-1);
                 }
             }
-            LineaSuave {
+            Detalle {
                 text: root.valor;
                 color: Tema.texto;
                 accessible-role: none;
@@ -207,11 +192,11 @@ component Contador inherits HorizontalLayout {
     }
 }
 
-export component PantallaAjustes inherits Marco {
-    Linea {
+export component PantallaAjustes inherits Pantalla {
+    Texto {
         text: "Ajustes";
         height: 56px;
-        font-size: Medidas.letra-titulo;
+        font-size: Tema.letra-titulo;
         font-weight: 500;
     }
 
@@ -224,7 +209,7 @@ export component PantallaAjustes inherits Marco {
             for letra in DatosAjustes.letras: OpcionLetra {
                 letra: letra;
                 elegida: letra == DatosAjustes.letra;
-                pulsada => { DatosAjustes.elegir-letra(letra); }
+                pulsado => { DatosAjustes.elegir-letra(letra); }
             }
         }
     }
@@ -260,11 +245,11 @@ export component PantallaAjustes inherits Marco {
         if DatosAjustes.tras-cierre != "": HorizontalLayout {
             height: 44px;
             spacing: 16px;
-            Linea {
+            Texto {
                 text: "Bloqueados hasta cerrar";
-                font-size: Medidas.letra-fila;
+                font-size: Tema.letra-cuerpo;
             }
-            LineaSuave {
+            Detalle {
                 text: DatosAjustes.tras-cierre;
                 horizontal-alignment: right;
                 horizontal-stretch: 1;
@@ -278,13 +263,13 @@ export component PantallaAjustes inherits Marco {
             height: 44px;
             spacing: 8px;
             padding-right: sitio.accion != "" ? -10px : 0px;
-            Linea {
+            Texto {
                 text: sitio.dominio;
-                font-size: Medidas.letra-fila;
+                font-size: Tema.letra-cuerpo;
                 color: sitio.quitado ? Tema.texto-suave : Tema.texto;
                 horizontal-stretch: 1;
             }
-            if sitio.nota != "": LineaSuave { text: sitio.nota; }
+            if sitio.nota != "": Detalle { text: sitio.nota; }
             if sitio.accion != "": VerticalLayout {
                 alignment: center;
                 Accion {
@@ -297,7 +282,7 @@ export component PantallaAjustes inherits Marco {
         HorizontalLayout {
             padding-top: 8px;
             spacing: 8px;
-            nuevo := Entrada {
+            nuevo := Campo {
                 pista: "Agregar un sitio o pegar su dirección";
                 aceptado(texto) => {
                     if (DatosAjustes.agregar-sitio(texto)) {
@@ -317,7 +302,7 @@ export component PantallaAjustes inherits Marco {
                 }
             }
         }
-        if DatosAjustes.aviso-sitio != "": LineaSuave {
+        if DatosAjustes.aviso-sitio != "": Detalle {
             text: DatosAjustes.aviso-sitio;
             wrap: word-wrap;
         }
@@ -345,12 +330,12 @@ export component PantallaAjustes inherits Marco {
             height: 44px;
             spacing: 8px;
             padding-right: -10px;
-            Linea {
+            Texto {
                 text: pendiente.texto;
-                font-size: Medidas.letra-fila;
+                font-size: Tema.letra-cuerpo;
                 horizontal-stretch: 1;
             }
-            LineaSuave { text: pendiente.desde; }
+            Detalle { text: pendiente.desde; }
             VerticalLayout {
                 alignment: center;
                 Accion {
@@ -372,17 +357,17 @@ export component PantallaAjustes inherits Marco {
                 read-only: true;
                 wrap: char-wrap;
                 color: Tema.texto;
-                font-size: Medidas.letra-texto;
+                font-size: Tema.letra-normal;
                 selection-background-color: Tema.linea;
                 selection-foreground-color: Tema.texto;
                 accessible-label: "Dónde está la base";
             }
         }
-        LineaSuave { text: "Carpeta para las copias"; }
+        Detalle { text: "Carpeta para las copias"; }
         HorizontalLayout {
             padding-top: 4px;
             spacing: 8px;
-            Entrada {
+            Campo {
                 pista: "Carpeta para las copias";
                 texto <=> DatosAjustes.carpeta;
                 aceptado => { DatosAjustes.guardar-copia(); }
@@ -397,7 +382,7 @@ export component PantallaAjustes inherits Marco {
         }
         if DatosAjustes.copia != "": HorizontalLayout {
             spacing: 8px;
-            LineaSuave {
+            Detalle {
                 text: DatosAjustes.copia;
                 wrap: char-wrap;
                 horizontal-stretch: 1;

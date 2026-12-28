@@ -26,6 +26,8 @@ export global Tema {
 
     out property <length> letra-chica: 16px;
     out property <length> letra-normal: 17px;
+    // Filas de una lista y texto de las notas.
+    out property <length> letra-cuerpo: 18px;
     out property <length> letra-grande: 20px;
     out property <length> letra-menu: 22px;
     out property <length> letra-seccion: 27px;
@@ -38,8 +40,8 @@ export global Tema {
     out property <length> bloque: 36px;
     out property <length> radio: 14px;
     out property <length> radio-panel: 20px;
-
-    out property <duration> rapido: Movimiento.rapido;
+    // Cerca de 62 caracteres por línea.
+    out property <length> ancho-lectura: 560px;
 }
 
 // Slint apaga las animaciones si Windows las tiene desactivadas.

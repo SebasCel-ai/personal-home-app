@@ -1,12 +1,11 @@
 import { ScrollView } from "std-widgets.slint";
-import { Tema } from "../tema.slint";
-import { Texto, TextoSuave } from "../componentes.slint";
-import { Barra, MedidasNotas } from "notas_controles.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Barra, Texto, TextoSuave } from "../componentes.slint";
 import { BloqueVista, ClaseBloque, DatosNotas } from "notas_datos.slint";
 
 component Formato inherits StyledText {
     default-color: Tema.texto;
-    default-font-size: MedidasNotas.cuerpo;
+    default-font-size: Tema.letra-cuerpo;
     link-color: Tema.texto-suave;
     link-clicked(enlace) => { DatosNotas.seguir(enlace); }
 }
@@ -49,7 +48,7 @@ component Marca inherits Rectangle {
         border-width: 1.5px;
         border-color: root.hecha ? Tema.texto : Tema.texto-suave;
         background: root.hecha ? Tema.texto : transparent;
-        animate background { duration: Tema.rapido; easing: MedidasNotas.curva; }
+        animate background { duration: Movimiento.rapido; easing: Movimiento.curva; }
 
         Path {
             width: 8px;
@@ -60,7 +59,7 @@ component Marca inherits Rectangle {
             stroke: Tema.fondo;
             stroke-width: 1.5px;
             opacity: root.hecha ? 1 : 0;
-            animate opacity { duration: Tema.rapido; easing: MedidasNotas.curva; }
+            animate opacity { duration: Movimiento.rapido; easing: Movimiento.curva; }
         }
     }
 }
@@ -72,7 +71,7 @@ component Bloque inherits VerticalLayout {
         padding-top: Tema.espacio;
         Formato {
             text: bloque.texto;
-            default-font-size: bloque.nivel == 1 ? 24px : bloque.nivel == 2 ? 21px : MedidasNotas.cuerpo;
+            default-font-size: bloque.nivel == 1 ? 24px : bloque.nivel == 2 ? 21px : Tema.letra-cuerpo;
         }
     }
     if bloque.clase == ClaseBloque.parrafo: VerticalLayout {
@@ -87,7 +86,7 @@ component Bloque inherits VerticalLayout {
             if bloque.clase == ClaseBloque.punto: TextoSuave {
                 min-width: 24px;
                 text: bloque.marca;
-                font-size: MedidasNotas.cuerpo;
+                font-size: Tema.letra-cuerpo;
                 horizontal-alignment: right;
             }
             if bloque.clase == ClaseBloque.casilla: Marca {
@@ -102,7 +101,7 @@ component Bloque inherits VerticalLayout {
             Formato {
                 text: bloque.texto;
                 opacity: bloque.hecha ? 0.6 : 1;
-                animate opacity { duration: Tema.rapido; easing: MedidasNotas.curva; }
+                animate opacity { duration: Movimiento.rapido; easing: Movimiento.curva; }
             }
         }
     }
@@ -174,7 +173,7 @@ export component LecturaNota inherits FocusScope {
             width: 2px;
             border-radius: 1px;
             background: root.has-focus ? Tema.linea : transparent;
-            animate background { duration: Tema.rapido; easing: MedidasNotas.curva; }
+            animate background { duration: Movimiento.rapido; easing: Movimiento.curva; }
         }
         zona := ScrollView {
             width: parent.width;
@@ -187,14 +186,14 @@ export component LecturaNota inherits FocusScope {
             columna := VerticalLayout {
                 x: 0px;
                 y: 0px;
-                width: min(MedidasNotas.ancho-lectura, zona.width - 16px);
+                width: min(Tema.ancho-lectura, zona.width - 16px);
                 height: self.preferred-height;
                 spacing: 12px;
                 alignment: start;
                 for bloque in DatosNotas.bloques: Bloque { bloque: bloque; }
                 if DatosNotas.bloques.length == 0: TextoSuave {
                     text: "Esta nota está vacía.";
-                    font-size: MedidasNotas.cuerpo;
+                    font-size: Tema.letra-cuerpo;
                 }
             }
         }

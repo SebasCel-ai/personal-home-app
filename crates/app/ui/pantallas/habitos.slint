@@ -1,5 +1,5 @@
-import { Tema } from "../tema.slint";
-import { Accion, BotonPrincipal, Entrada, Linea, LineaSuave, Marco, Medidas } from "habitos_piezas.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Accion, BotonPrincipal, Campo, Detalle, Pantalla, PuntoAhora, Pulsable, Texto } from "../componentes.slint";
 
 export enum EstadoPunto { cumplido, no-cumplido, no-tocaba, pendiente }
 
@@ -79,7 +79,7 @@ component Punto inherits Rectangle {
         height: self.tamano;
         border-radius: self.width / 2;
         background: root.estado == EstadoPunto.cumplido ? Tema.texto : Tema.linea;
-        animate width, height, background { duration: 240ms; easing: Medidas.curva; }
+        animate width, height, background { duration: 240ms; easing: Movimiento.curva; }
     }
 }
 
@@ -192,43 +192,26 @@ component Leyenda inherits HorizontalLayout {
             hoy: root.hoy;
         }
     }
-    LineaSuave { text: root.texto; }
+    Detalle { text: root.texto; }
 }
 
-component BotonDia inherits Rectangle {
+component BotonDia inherits Pulsable {
     in property <string> letra;
-    in property <string> nombre;
     in property <bool> elegido;
-    callback pulsado();
 
     width: 40px;
     height: 40px;
     border-radius: 20px;
-    border-width: foco.has-focus ? 2px : 0px;
+    border-width: root.enfocado ? 2px : 0px;
     border-color: root.elegido ? Tema.fondo : Tema.texto;
-    background: root.elegido ? Tema.texto : zona.has-hover ? Tema.linea : transparent;
-    animate background { duration: Tema.rapido; easing: Medidas.curva; }
+    background: root.elegido ? Tema.texto : root.encima ? Tema.linea : transparent;
+    animate background { duration: Movimiento.rapido; easing: Movimiento.curva; }
 
     accessible-role: checkbox;
-    accessible-label: root.nombre;
     accessible-checkable: true;
     accessible-checked: root.elegido;
-    accessible-action-default => { root.pulsado(); }
 
-    foco := FocusScope {
-        key-pressed(evento) => {
-            if (evento.text == " " || evento.text == Key.Return) {
-                root.pulsado();
-                return accept;
-            }
-            reject
-        }
-    }
-    zona := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.pulsado(); }
-    }
-    Linea {
+    Texto {
         text: root.letra;
         color: root.elegido ? Tema.fondo : Tema.texto-suave;
         font-weight: 600;
@@ -241,7 +224,7 @@ component ConfirmarBorrado inherits HorizontalLayout {
     in property <string> id;
 
     spacing: 4px;
-    LineaSuave {
+    Detalle {
         text: "Se borra con su historial.";
         horizontal-stretch: 1;
     }
@@ -263,13 +246,13 @@ component Editor inherits Rectangle {
     property <bool> es-nuevo: root.id == "nuevo";
 
     background: Tema.panel;
-    border-radius: Medidas.radio-tarjeta;
+    border-radius: Tema.radio;
 
     VerticalLayout {
         padding: 20px;
         spacing: 20px;
 
-        nombre := Entrada {
+        nombre := Campo {
             pista: "Nombre del hábito";
             fondo: Tema.fondo;
             texto <=> DatosHabitos.nombre;
@@ -375,20 +358,15 @@ component Fila inherits TouchArea {
             spacing: 12px;
             if root.habito.ahora: VerticalLayout {
                 alignment: center;
-                Rectangle {
-                    width: 11px;
-                    height: 11px;
-                    border-radius: 5.5px;
-                    background: Tema.acento;
-                }
+                PuntoAhora { }
             }
-            Linea {
+            Texto {
                 text: root.habito.nombre;
-                font-size: Medidas.letra-nombre;
+                font-size: Tema.letra-grande;
                 font-weight: 500;
                 horizontal-stretch: 1;
             }
-            LineaSuave {
+            Detalle {
                 text: root.habito.cumplido ? "hecho" : root.habito.toca-hoy ? "falta" : "hoy no toca";
             }
         }
@@ -403,7 +381,7 @@ component Fila inherits TouchArea {
             spacing: 4px;
             // El margen interior de las acciones no cuenta al alinear.
             padding-right: -10px;
-            LineaSuave {
+            Detalle {
                 text: puntos.detalle != "" ? puntos.detalle : root.habito.cuando;
                 horizontal-stretch: 1;
             }
@@ -411,14 +389,14 @@ component Fila inherits TouchArea {
                 texto: root.habito.cumplido ? "Desmarcar hoy" : "Marcar hoy";
                 nombre: self.texto + ": " + root.habito.nombre;
                 opacity: root.a-la-vista ? 1 : 0;
-                animate opacity { duration: Tema.rapido; easing: Medidas.curva; }
+                animate opacity { duration: Movimiento.rapido; easing: Movimiento.curva; }
                 pulsado => { DatosHabitos.marcar(root.habito.id, 83); }
             }
             editar := Accion {
                 texto: "Editar";
                 nombre: "Editar " + root.habito.nombre;
                 opacity: root.a-la-vista ? 1 : 0;
-                animate opacity { duration: Tema.rapido; easing: Medidas.curva; }
+                animate opacity { duration: Movimiento.rapido; easing: Movimiento.curva; }
                 pulsado => { DatosHabitos.editar(root.habito.id); }
             }
         }
@@ -432,24 +410,25 @@ component Fila inherits TouchArea {
     }
 }
 
-export component PantallaHabitos inherits Marco {
+export component PantallaHabitos inherits Pantalla {
     HorizontalLayout {
         spacing: 20px;
         min-height: 56px;
-        Linea {
+        Texto {
             text: "Hábitos";
-            font-size: Medidas.letra-titulo;
+            font-size: Tema.letra-titulo;
             font-weight: 500;
             horizontal-stretch: 1;
         }
         if DatosHabitos.siguiente != "" && DatosHabitos.editando == "": BotonPrincipal {
             texto: "Marcar " + DatosHabitos.nombre-siguiente;
+            min-width: 120px;
             max-width: 320px;
             pulsado => { DatosHabitos.marcar(DatosHabitos.siguiente, 83); }
         }
     }
 
-    if DatosHabitos.habitos.length == 0 && DatosHabitos.editando != "nuevo": Linea {
+    if DatosHabitos.habitos.length == 0 && DatosHabitos.editando != "nuevo": Texto {
         text: "Todavía no hay hábitos.";
         color: Tema.texto-suave;
     }
@@ -482,7 +461,7 @@ export component PantallaHabitos inherits Marco {
 
     if DatosHabitos.archivados.length > 0: VerticalLayout {
         spacing: 4px;
-        LineaSuave {
+        Detalle {
             text: "Archivados";
             font-weight: 500;
         }
@@ -491,7 +470,7 @@ export component PantallaHabitos inherits Marco {
             alignment: center;
             if DatosHabitos.borrando != habito.id: HorizontalLayout {
                 spacing: 4px;
-                Linea {
+                Texto {
                     text: habito.nombre;
                     horizontal-stretch: 1;
                 }

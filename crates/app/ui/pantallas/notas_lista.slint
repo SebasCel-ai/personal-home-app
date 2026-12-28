@@ -1,7 +1,7 @@
 import { ListView } from "std-widgets.slint";
-import { Tema } from "../tema.slint";
-import { Texto, TextoSuave } from "../componentes.slint";
-import { Accion, Barra, CampoNotas, MedidasNotas, Pastilla } from "notas_controles.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Barra, BotonPrincipal, Campo, Texto, TextoSuave } from "../componentes.slint";
+import { AccionNotas } from "notas_controles.slint";
 import { ClaseFila, DatosNotas, FilaNota } from "notas_datos.slint";
 
 component Fila inherits Rectangle {
@@ -31,7 +31,7 @@ component Fila inherits Rectangle {
         x: 8px;
         width: parent.width - 16px;
         text: root.fila.texto;
-        font-size: MedidasNotas.menor;
+        font-size: Tema.letra-chica;
         font-weight: 500;
         accessible-role: none;
     }
@@ -55,7 +55,7 @@ component Fila inherits Rectangle {
                     stroke: Tema.texto-suave;
                     stroke-width: 1.5px;
                     transform-rotation: root.fila.abierta ? 90deg : 0deg;
-                    animate transform-rotation { duration: 200ms; easing: MedidasNotas.curva; }
+                    animate transform-rotation { duration: 200ms; easing: Movimiento.curva; }
                 }
             }
         }
@@ -64,7 +64,7 @@ component Fila inherits Rectangle {
             font-size: 18px;
             font-weight: root.elegida ? 600 : 400;
             color: root.destacada ? Tema.texto : Tema.texto-suave;
-            animate color { duration: Tema.rapido; easing: MedidasNotas.curva; }
+            animate color { duration: Movimiento.rapido; easing: Movimiento.curva; }
             horizontal-stretch: 1;
             accessible-role: none;
         }
@@ -86,7 +86,7 @@ component Fila inherits Rectangle {
             font-size: 18px;
             font-weight: root.elegida ? 600 : 400;
             color: root.destacada ? Tema.texto : Tema.texto-suave;
-            animate color { duration: Tema.rapido; easing: MedidasNotas.curva; }
+            animate color { duration: Movimiento.rapido; easing: Movimiento.curva; }
             accessible-role: none;
         }
         if root.fila.detalle != "": TextoSuave {
@@ -143,7 +143,11 @@ export component ListaNotas inherits Rectangle {
             accessible-role: text;
         }
 
-        busqueda := CampoNotas {
+        busqueda := Campo {
+            height: 50px;
+            margen: 16px;
+            fondo: transparent;
+            borde: Tema.linea;
             pista: "Buscar";
             texto <=> DatosNotas.busqueda;
             cambiado => {
@@ -155,7 +159,7 @@ export component ListaNotas inherits Rectangle {
                 root.ir(0, 1);
                 foco.focus();
             }
-            salir => {
+            cancelado => {
                 if (DatosNotas.busqueda != "") {
                     DatosNotas.busqueda = "";
                     DatosNotas.buscar();
@@ -226,12 +230,13 @@ export component ListaNotas inherits Rectangle {
             }
         }
 
-        Accion {
+        AccionNotas {
+            alineacion: left;
             texto: DatosNotas.importando ? "Importando…" : "Importar de Obsidian";
             activo: !DatosNotas.importando;
             pulsado => { DatosNotas.importar(); }
         }
-        Pastilla {
+        BotonPrincipal {
             texto: "Nueva nota";
             pulsado => { DatosNotas.nueva(); }
         }

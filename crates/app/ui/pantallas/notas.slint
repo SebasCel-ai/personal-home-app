@@ -1,7 +1,7 @@
 import { ListView } from "std-widgets.slint";
-import { Tema } from "../tema.slint";
-import { Texto, TextoSuave } from "../componentes.slint";
-import { Accion, Barra, MedidasNotas } from "notas_controles.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Barra, Texto, TextoSuave } from "../componentes.slint";
+import { AccionNotas } from "notas_controles.slint";
 import {
     BloqueVista, CambioTexto, ClaseBloque, ClaseFila, DatosNotas, FilaNota, FocoNotas
 } from "notas_datos.slint";
@@ -28,12 +28,12 @@ component Aviso inherits Rectangle {
                 accessible-role: text;
                 accessible-live-region: polite;
             }
-            if DatosNotas.se-puede-deshacer: Accion {
+            if DatosNotas.se-puede-deshacer: AccionNotas {
                 min-width: self.preferred-width;
                 texto: "Deshacer";
                 pulsado => { DatosNotas.deshacer(); }
             }
-            Accion {
+            AccionNotas {
                 min-width: self.preferred-width;
                 texto: "Cerrar";
                 pulsado => { DatosNotas.cerrar-aviso(); }
@@ -145,7 +145,7 @@ export component PantallaNotas inherits FocusScope {
         Rectangle {
             height: DatosNotas.aviso == "" ? 0px : aviso.preferred-height + 18px;
             clip: true;
-            animate height { duration: 200ms; easing: MedidasNotas.curva; }
+            animate height { duration: 200ms; easing: Movimiento.curva; }
 
             aviso := Aviso {
                 y: 18px;

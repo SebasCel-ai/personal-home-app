@@ -1,5 +1,5 @@
-import { Tema } from "tema.slint";
-import { Subtitulo, Texto, TextoSuave } from "componentes.slint";
+import { Movimiento, Tema } from "tema.slint";
+import { BotonPrincipal, Subtitulo, Texto, TextoSuave } from "componentes.slint";
 
 export global DatosBloqueo {
     // Cómo va la vigilancia. Vacío mientras arranca.
@@ -54,59 +54,12 @@ component Puerta inherits Rectangle {
         animate x {
             duration: root.junta && root.animar ? 320ms : 0ms;
             delay: self.retraso;
-            easing: cubic-bezier(0.2, 0.8, 0.2, 1);
+            easing: Movimiento.curva;
         }
         animate opacity {
             duration: root.junta && root.animar ? 260ms : 0ms;
             delay: self.retraso;
         }
-    }
-}
-
-component BotonPrincipal inherits Rectangle {
-    in property <string> texto;
-    callback pulsado();
-
-    forward-focus: foco;
-    width: etiqueta.preferred-width + 64px;
-    height: 56px;
-    border-radius: 28px;
-    background: zona.has-hover ? Tema.texto-suave : Tema.texto;
-    animate background { duration: Tema.rapido; }
-
-    accessible-role: button;
-    accessible-label: root.texto;
-    accessible-action-default => { root.pulsado(); }
-
-    if foco.has-focus: Rectangle {
-        x: -5px;
-        y: -5px;
-        width: root.width + 10px;
-        height: root.height + 10px;
-        border-radius: self.height / 2;
-        border-width: 2px;
-        border-color: Tema.texto;
-    }
-
-    foco := FocusScope {
-        key-pressed(evento) => {
-            if (evento.text == " " || evento.text == Key.Return) {
-                root.pulsado();
-                return accept;
-            }
-            reject
-        }
-    }
-    zona := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.pulsado(); }
-    }
-    etiqueta := Text {
-        text: root.texto;
-        color: Tema.fondo;
-        font-size: 18px;
-        font-weight: 600;
-        accessible-role: none;
     }
 }
 
@@ -182,6 +135,7 @@ export component VentanaBloqueo inherits Window {
         HorizontalLayout {
             alignment: start;
             boton := BotonPrincipal {
+                aire: 32px;
                 texto: root.tarea != "" ? "Volver a la tarea" : "Ir a Quiet Home";
                 pulsado => { root.volver(); }
             }

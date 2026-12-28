@@ -1,5 +1,5 @@
 import { Movimiento, Tema } from "../tema.slint";
-import { Texto } from "../componentes.slint";
+import { Pulsable, Texto } from "../componentes.slint";
 
 export struct TareaVista {
     id: string,
@@ -96,34 +96,17 @@ export component Aparece inherits Rectangle {
 }
 
 // Una fila que se puede elegir y que muestra su texto completo.
-export component Opcion inherits Rectangle {
+export component Opcion inherits Pulsable {
     in property <string> texto;
     in property <string> detalle;
-    callback pulsado();
 
+    nombre: root.texto;
     border-radius: Tema.radio;
     border-width: 2px;
-    border-color: foco.has-focus ? Tema.texto : transparent;
-    background: zona.has-hover ? Tema.linea : Tema.panel;
+    border-color: root.enfocado ? Tema.texto : transparent;
+    background: root.encima ? Tema.linea : Tema.panel;
     animate background { duration: Movimiento.rapido; easing: Movimiento.curva; }
 
-    accessible-role: button;
-    accessible-label: root.texto;
-    accessible-action-default => { root.pulsado(); }
-
-    foco := FocusScope {
-        key-pressed(evento) => {
-            if (evento.text == " " || evento.text == Key.Return) {
-                root.pulsado();
-                return accept;
-            }
-            reject
-        }
-    }
-    zona := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.pulsado(); }
-    }
     HorizontalLayout {
         padding: 14px;
         spacing: Tema.espacio * 2;
