@@ -8,6 +8,8 @@
 //!   el tablero) recibe una solo cuando se corrige o se vuelve a abrir.
 //! - Al corregir la línea cambia el título de la tarea. La fecha cambia solo si
 //!   cambió su palabra: "mañana" se calcula el día en que se escribe.
+//! - Un título cambiado en el tablero corrige su línea, salvo que la línea también
+//!   haya cambiado: entonces manda la nota.
 //! - Si la marca cambió en la nota, manda la nota; si no, manda el tablero.
 //! - Al borrar la línea se borra su tarea solo si nadie la tocó: sigue en la
 //!   Bandeja, sin enfoque, sin posponer y sin hora. Si no, se queda, y volver a
@@ -19,16 +21,16 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::{Connection, params};
 
 use super::{
-    casillas::{Casilla, Conocida, casillas, emparejar, marcar},
+    casillas::{Casilla, Conocida, casillas, con_titulo, emparejar, marcar},
     datos::escribir_cuerpo,
     fechas,
 };
-use crate::{Almacen, Columna, DetallesTarea, Id, Momento, Resultado, Tarea};
+use crate::{Almacen, Columna, DetallesTarea, Error, Id, Momento, Resultado, Tarea};
 
 /// Qué cambió al sincronizar una nota.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Sincronizacion {
-    /// El texto nuevo, si el tablero cambió alguna marca.
+    /// El texto nuevo, si el tablero cambió alguna marca o título.
     pub cuerpo: Option<String>,
     /// Si se creó, cambió o borró alguna tarea.
     pub tareas: bool,
@@ -125,6 +127,22 @@ fn conocida(casilla: &Casilla) -> Conocida {
     }
 }
 
+/// El título que el tablero le dio a la tarea, si cabe en su línea. Uno que se
+/// leería de otra forma se queda solo en el tablero.
+fn titulo_nuevo(cuerpo: &str, tarea: &Tarea, casilla: &Casilla) -> Option<String> {
+    (tarea.titulo != casilla.titulo && con_titulo(cuerpo, casilla, &tarea.titulo).is_some())
+        .then(|| tarea.titulo.clone())
+}
+
+/// De abajo arriba: así las posiciones de las de arriba siguen valiendo.
+fn escribir_titulos(cuerpo: &mut String, titulos: Vec<(&Casilla, String)>) {
+    for (casilla, titulo) in titulos.into_iter().rev() {
+        if let Some((rango, linea)) = con_titulo(cuerpo, casilla, &titulo) {
+            cuerpo.replace_range(rango, &linea);
+        }
+    }
+}
+
 fn esta_hecha(tarea: &Tarea) -> bool {
     tarea.columna == Columna::Hecho
 }
@@ -210,6 +228,7 @@ impl Almacen {
         let mut cambio_cuerpo = false;
         let mut cambio_tareas = false;
         let mut por_guardar = Vec::new();
+        let mut titulos = Vec::new();
         let mut quedan = vec![false; filas.len()];
 
         // Las tareas se cambian con las funciones públicas, cada una con su
@@ -246,6 +265,13 @@ impl Almacen {
             let cambio_marca = casilla.hecha != fila.conocida.hecha;
             match fila.tarea_id.and_then(|t| tareas.get(&t)) {
                 Some(tarea) => {
+                    if nueva.conocida.titulo == fila.conocida.titulo
+                        && let Some(titulo) = titulo_nuevo(&nota.cuerpo, tarea, casilla)
+                    {
+                        nueva.conocida.titulo = titulo.clone();
+                        titulos.push((casilla, titulo));
+                        cambio_cuerpo = true;
+                    }
                     if !cambio_marca && esta_hecha(tarea) != casilla.hecha {
                         nueva.conocida.hecha = esta_hecha(tarea);
                         marcar(&mut cuerpo, casilla, nueva.conocida.hecha);
@@ -253,7 +279,12 @@ impl Almacen {
                     }
                     if cambio_texto {
                         let con_fecha = nueva.conocida.fecha != fila.conocida.fecha;
-                        self.editar_desde(tarea, id, casilla, con_fecha, ahora)?;
+                        let titulo = if casilla.titulo == fila.conocida.titulo {
+                            &tarea.titulo
+                        } else {
+                            &casilla.titulo
+                        };
+                        self.editar_desde(tarea, id, casilla, titulo, con_fecha, ahora)?;
                         cambio_tareas = true;
                     }
                     if cambio_marca && esta_hecha(tarea) != casilla.hecha {
@@ -274,6 +305,8 @@ impl Almacen {
                 por_guardar.push(nueva);
             }
         }
+
+        escribir_titulos(&mut cuerpo, titulos);
 
         let borradas: Vec<&Fila> = filas
             .iter()
@@ -312,27 +345,27 @@ impl Almacen {
         })
     }
 
-    /// Lleva a las notas lo que se marcó en el tablero. No crea ni cambia
+    /// Lleva a las notas lo que se marcó o renombró en el tablero. No crea ni cambia
     /// tareas, así que se puede llamar en cada refresco. Devuelve las notas que
     /// cambiaron.
     pub fn traer_marcas(&mut self, ahora: &Momento) -> Resultado<Vec<Id>> {
-        let hechas: HashMap<Id, bool> = self
-            .tareas()?
-            .iter()
-            .map(|t| (t.id, esta_hecha(t)))
-            .collect();
-        let enlazadas: Vec<(Id, Id, bool)> = self
+        let tareas: HashMap<Id, Tarea> = self.tareas()?.into_iter().map(|t| (t.id, t)).collect();
+        let enlazadas: Vec<(Id, Id, bool, String)> = self
             .conexion
             .prepare_cached(
-                "SELECT c.nota_id, c.tarea_id, c.hecha FROM notas_casillas c
+                "SELECT c.nota_id, c.tarea_id, c.hecha, c.titulo FROM notas_casillas c
                  JOIN notas n ON n.id = c.nota_id AND n.borrado = 0
                  WHERE c.borrado = 0 AND c.tarea_id IS NOT NULL",
             )?
-            .query_map([], |f| Ok((f.get(0)?, f.get(1)?, f.get(2)?)))?
+            .query_map([], |f| Ok((f.get(0)?, f.get(1)?, f.get(2)?, f.get(3)?)))?
             .collect::<Result<_, _>>()?;
         let mut notas: Vec<Id> = enlazadas
             .into_iter()
-            .filter(|(_, tarea, hecha)| hechas.get(tarea).is_some_and(|h| h != hecha))
+            .filter(|(_, tarea, hecha, titulo)| {
+                tareas
+                    .get(tarea)
+                    .is_some_and(|t| esta_hecha(t) != *hecha || t.titulo != *titulo)
+            })
             .map(|(nota, ..)| nota)
             .collect();
         notas.sort_unstable();
@@ -340,27 +373,38 @@ impl Almacen {
 
         let mut cambiadas = Vec::new();
         for id in notas {
-            let mut cuerpo = self.nota(id)?.cuerpo;
-            let casillas = casillas(&cuerpo);
+            let original = self.nota(id)?.cuerpo;
+            let mut cuerpo = original.clone();
+            let casillas = casillas(&original);
             let filas = filas(&self.conexion, id)?;
             let antes: Vec<Conocida> = filas.iter().map(|f| f.conocida.clone()).collect();
             let mut nuevas = Vec::new();
+            let mut titulos = Vec::new();
             for (casilla, pareja) in casillas.iter().zip(emparejar(&antes, &casillas)) {
                 let Some(fila) = pareja.map(|i| &filas[i]) else {
                     continue;
                 };
-                let Some(&hecha) = fila.tarea_id.and_then(|t| hechas.get(&t)) else {
+                let Some(tarea) = fila.tarea_id.and_then(|t| tareas.get(&t)) else {
                     continue;
                 };
-                // Si también cambió en la nota, decide `sincronizar_nota`.
-                if fila.conocida.hecha != casilla.hecha || hecha == casilla.hecha {
-                    continue;
-                }
-                marcar(&mut cuerpo, casilla, hecha);
+                let hecha = esta_hecha(tarea);
                 let mut nueva = fila.clone();
-                nueva.conocida.hecha = hecha;
-                nuevas.push(nueva);
+                // Si también cambió en la nota, decide `sincronizar_nota`.
+                if fila.conocida.hecha == casilla.hecha && hecha != casilla.hecha {
+                    marcar(&mut cuerpo, casilla, hecha);
+                    nueva.conocida.hecha = hecha;
+                }
+                if fila.conocida.titulo == casilla.titulo
+                    && let Some(titulo) = titulo_nuevo(&original, tarea, casilla)
+                {
+                    nueva.conocida.titulo = titulo.clone();
+                    titulos.push((casilla, titulo));
+                }
+                if nueva.conocida != fila.conocida {
+                    nuevas.push(nueva);
+                }
             }
+            escribir_titulos(&mut cuerpo, titulos);
             if nuevas.is_empty() {
                 continue;
             }
@@ -373,6 +417,59 @@ impl Almacen {
             cambiadas.push(id);
         }
         Ok(cambiadas)
+    }
+
+    /// Cambia el nombre de una tarea desde el tablero. Su línea en la nota lo
+    /// recibe en [`traer_marcas`](Self::traer_marcas). Si tiene línea, una fecha
+    /// escrita al final cuenta igual que en la nota: allí se leería así.
+    pub fn renombrar_tarea(&mut self, id: Id, titulo: &str, ahora: &Momento) -> Resultado<()> {
+        let titulo = titulo.split_whitespace().collect::<Vec<_>>().join(" ");
+        let tarea = self
+            .tareas()?
+            .into_iter()
+            .find(|t| t.id == id)
+            .ok_or(Error::NoExiste)?;
+        if tarea.titulo == titulo {
+            return Ok(());
+        }
+        let sin_fecha_escrita = self
+            .conexion
+            .prepare_cached(
+                "SELECT 1 FROM notas_casillas
+                 WHERE tarea_id = ?1 AND borrado = 0 AND fecha IS NULL",
+            )?
+            .exists([id])?;
+        let mut detalles = DetallesTarea {
+            titulo,
+            fecha: tarea.fecha,
+            hora: tarea.hora,
+            nota_id: tarea.nota_id,
+        };
+        if sin_fecha_escrita
+            && let (titulo, Some(palabra)) = fechas::separar(&detalles.titulo.clone())
+        {
+            detalles.titulo = titulo.to_owned();
+            detalles.fecha = fechas::resolver(&palabra, ahora.dia);
+        }
+        self.editar_tarea(id, detalles, ahora)
+    }
+
+    /// Crea una nota vacía para una tarea, con su nombre, y las enlaza.
+    pub fn crear_nota_de_tarea(&mut self, id: Id, ahora: &Momento) -> Resultado<Id> {
+        let tarea = self
+            .tareas()?
+            .into_iter()
+            .find(|t| t.id == id)
+            .ok_or(Error::NoExiste)?;
+        let nota = self.crear_nota(&tarea.titulo, "", "", ahora)?;
+        let detalles = DetallesTarea {
+            titulo: tarea.titulo,
+            fecha: tarea.fecha,
+            hora: tarea.hora,
+            nota_id: Some(nota),
+        };
+        self.editar_tarea(id, detalles, ahora)?;
+        Ok(nota)
     }
 
     fn crear_desde(&mut self, nota: Id, casilla: &Casilla, ahora: &Momento) -> Resultado<Id> {
@@ -390,11 +487,12 @@ impl Almacen {
         tarea: &Tarea,
         nota: Id,
         casilla: &Casilla,
+        titulo: &str,
         con_fecha: bool,
         ahora: &Momento,
     ) -> Resultado<()> {
         let detalles = DetallesTarea {
-            titulo: casilla.titulo.clone(),
+            titulo: titulo.to_owned(),
             fecha: if con_fecha {
                 dia(casilla, ahora)
             } else {
@@ -414,7 +512,14 @@ impl Almacen {
         casilla: &Casilla,
         ahora: &Momento,
     ) -> Resultado<()> {
-        self.editar_desde(tarea, nota, casilla, casilla.fecha.is_some(), ahora)?;
+        self.editar_desde(
+            tarea,
+            nota,
+            casilla,
+            &casilla.titulo,
+            casilla.fecha.is_some(),
+            ahora,
+        )?;
         if esta_hecha(tarea) != casilla.hecha {
             self.marcar_tarea(tarea.id, casilla.hecha, ahora)?;
         }

@@ -17,7 +17,7 @@
 //! Lo que no encaja es una línea nueva o una borrada. Reescribir una línea del
 //! todo cuenta como borrarla y crear otra.
 
-use std::{cmp::Reverse, collections::HashMap};
+use std::{cmp::Reverse, collections::HashMap, ops::Range};
 
 use super::{
     fechas,
@@ -105,6 +105,23 @@ pub(super) fn sin_vineta(texto: &str) -> Option<&str> {
 pub fn marcar(cuerpo: &mut String, casilla: &Casilla, hecha: bool) {
     let signo = if hecha { "x" } else { " " };
     cuerpo.replace_range(casilla.marca..casilla.marca + 1, signo);
+}
+
+/// Dónde está el título de una casilla y qué poner ahí para cambiarlo, sin tocar
+/// la marca ni la fecha. `None` si la línea se leería con otro título o fecha.
+pub fn con_titulo(cuerpo: &str, casilla: &Casilla, titulo: &str) -> Option<(Range<usize>, String)> {
+    let resto = cuerpo.get(casilla.marca + 2..)?;
+    let resto = resto.split('\n').next()?;
+    let desde = casilla.marca + 2 + (resto.len() - resto.trim_start().len());
+    let rango = desde..desde + casilla.titulo.len();
+    if cuerpo.get(rango.clone())? != casilla.titulo {
+        return None;
+    }
+    let final_de_linea = &resto[rango.end - (casilla.marca + 2)..];
+    let linea = format!("{titulo}{final_de_linea}");
+    let (leido, fecha) = fechas::separar(&linea);
+    (!titulo.contains('\n') && leido == titulo && fecha == casilla.fecha)
+        .then(|| (rango, titulo.to_owned()))
 }
 
 /// Para cada casilla de `ahora`, cuál de `antes` es. Ninguna se repite.

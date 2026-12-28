@@ -87,7 +87,7 @@ $env:QUIET_HOME_NAVEGADOR_PID = (Start-Process msedge "--user-data-dir=$env:TEMP
 ## Cambios de ajustes
 
 - `almacen.ajustes()` devuelve lo que vale hoy. Es lo que debe usar el resto de la app; `ajustes_vigentes(dia)` hace lo mismo para un día dado.
-- `guardar_ajustes` recibe todo lo pedido y lo reparte: lo que endurece vale al instante y lo que afloja queda en `ajustes_pendientes` con su fecha. Las reglas están en `ajustes/reglas.rs`.
+- `guardar_ajustes` recibe todo lo pedido y lo reparte: lo que endurece vale al instante y lo que afloja queda en `ajustes_pendientes` con su fecha. Las reglas están en `ajustes/reglas.rs`. TikTok (`SITIO_FIJO`) no se puede quitar.
 - La app anota el día más avanzado que ha visto. Con el reloj atrasado, un cambio que afloja cuenta desde ese día. Adelantar el reloj no se puede detectar sin internet.
 - Los días de un hábito guardan desde qué fecha valen, así que cambiarlos no convierte el pasado en fallos.
 
@@ -97,6 +97,7 @@ El texto de la nota no lleva marcas ocultas. `notas_casillas` guarda cómo era c
 
 - **Misma línea:** primero las que siguen iguales, aunque se movieran; luego las parecidas en el mismo sitio. Reescribirla del todo cuenta como borrarla y crear otra.
 - **Borrar la línea** borra la tarea solo si nadie la tocó: sigue en la Bandeja, sin enfoque, sin posponer y sin hora. Si no, se queda, y volver a pegar la línea la recupera. Borrar la nota no toca sus tareas.
+- **Nombre:** cambiarlo en el tablero (`renombrar_tarea`) corrige la línea en el siguiente refresco, después de guardar lo que se esté escribiendo. Si la línea también cambió, manda la nota. Una fecha al final cuenta como si se escribiera en la nota.
 - **Marca:** si cambió en la nota, manda la nota; si no, manda el tablero (`traer_marcas`, en cada refresco). Al desmarcar vuelve a la Bandeja.
 - **Fecha:** se calcula cuando se escribe la palabra y no se mueve después. Un día de la semana es siempre el próximo; para el mismo día está "hoy". "Por la mañana" o "cada lunes" no son fechas.
 - **Sin tarea:** las importadas y las que nacen `[x]`. Reciben una al corregir esa línea o volver a abrirla.

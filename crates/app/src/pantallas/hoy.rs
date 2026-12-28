@@ -187,24 +187,9 @@ impl Hoy {
         let Ok(id) = id.parse::<Id>() else {
             return false;
         };
-        let titulo = titulo.split_whitespace().collect::<Vec<_>>().join(" ");
-        let editada = self.ctx.cambiar(|almacen, ahora| {
-            let tareas = almacen.tareas()?;
-            let tarea = tareas
-                .into_iter()
-                .find(|t| t.id == id)
-                .ok_or(nucleo::Error::NoExiste)?;
-            if tarea.titulo == titulo {
-                return Ok(());
-            }
-            let detalles = DetallesTarea {
-                titulo,
-                fecha: tarea.fecha,
-                hora: tarea.hora,
-                nota_id: tarea.nota_id,
-            };
-            almacen.editar_tarea(id, detalles, ahora)
-        });
+        let editada = self
+            .ctx
+            .cambiar(|almacen, ahora| almacen.renombrar_tarea(id, titulo, ahora));
         if editada.is_some() {
             self.con_datos(|d| d.set_editando("".into()));
         }

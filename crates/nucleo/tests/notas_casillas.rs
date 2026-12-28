@@ -373,3 +373,92 @@ fn emparejar_nunca_repite_y_respeta_lo_que_no_cambio() {
         }
     }
 }
+
+#[test]
+fn renombrar_en_el_tablero_cambia_su_linea_y_nada_mas() {
+    let (mut a, nota) =
+        con_nota("Café ☕\n- [ ] pan\n  1. [x] hecha\n* [ ]  llamar a Ana, el viernes\nfin");
+    let pan = tarea(&a, "pan").id;
+    let ana = mover(&mut a, "llamar a Ana", Hoy);
+    a.renombrar_tarea(pan, " comprar  pan\ncon ñ ", &manana())
+        .unwrap();
+    a.renombrar_tarea(ana, "escribir a Ana", &manana()).unwrap();
+    assert_eq!(a.traer_marcas(&manana()).unwrap(), [nota]);
+    let texto =
+        "Café ☕\n- [ ] comprar pan con ñ\n  1. [x] hecha\n* [ ]  escribir a Ana, el viernes\nfin";
+    assert_eq!(cuerpo(&a, nota), texto);
+    // Ya están de acuerdo: ni otra vuelta ni sincronizar cambian nada.
+    assert!(a.traer_marcas(&manana()).unwrap().is_empty());
+    let igual = a.sincronizar_nota(nota, &manana()).unwrap();
+    assert_eq!((igual.cuerpo, igual.tareas), (None, false));
+    assert_eq!(a.tareas().unwrap().len(), 2);
+    assert_eq!(ver(&a, pan).titulo, "comprar pan con ñ");
+}
+
+#[test]
+fn renombrar_y_marcar_a_la_vez_llega_al_sincronizar() {
+    let (mut a, nota) = con_nota("[ ] uno\n[ ] dos");
+    let uno = mover(&mut a, "uno", Hecho);
+    a.renombrar_tarea(uno, "otra cosa muy distinta", &manana())
+        .unwrap();
+    escribir(&mut a, nota, "hola\n[ ] uno\n[ ] dos más");
+    assert_eq!(
+        cuerpo(&a, nota),
+        "hola\n[x] otra cosa muy distinta\n[ ] dos más"
+    );
+    assert_eq!(a.tareas().unwrap().len(), 2);
+}
+
+#[test]
+fn si_la_linea_tambien_cambio_manda_la_nota() {
+    let (mut a, nota) = con_nota("[ ] comprar pan");
+    let id = tarea(&a, "comprar pan").id;
+    a.renombrar_tarea(id, "ir a la tienda", &manana()).unwrap();
+    // Texto guardado que aún no se sincroniza.
+    a.guardar_cuerpo(nota, "[ ] comprar pan blanco", &manana())
+        .unwrap();
+    assert!(a.traer_marcas(&manana()).unwrap().is_empty());
+    a.sincronizar_nota(nota, &manana()).unwrap();
+    assert_eq!(ver(&a, id).titulo, "comprar pan blanco");
+    assert_eq!(cuerpo(&a, nota), "[ ] comprar pan blanco");
+    assert_eq!(a.tareas().unwrap().len(), 1);
+}
+
+#[test]
+fn una_fecha_escrita_al_renombrar_cuenta_como_en_la_nota() {
+    let (mut a, nota) = con_nota("[ ] pan");
+    let id = tarea(&a, "pan").id;
+    a.renombrar_tarea(id, "leche mañana", &manana()).unwrap();
+    a.traer_marcas(&manana()).unwrap();
+    assert_eq!(cuerpo(&a, nota), "[ ] leche");
+    assert_eq!(ver(&a, id).titulo, "leche");
+    assert_eq!(ver(&a, id).fecha, manana().dia.succ_opt());
+
+    // Sin nota, el nombre queda tal cual.
+    let suelta = crear(&mut a, "suelta", Bandeja, &manana());
+    a.renombrar_tarea(suelta, "leche mañana", &manana())
+        .unwrap();
+    assert_eq!(ver(&a, suelta).titulo, "leche mañana");
+}
+
+#[test]
+fn un_nombre_que_la_nota_leeria_distinto_no_la_toca() {
+    let (mut a, nota) = con_nota("[ ] pan viernes");
+    let id = tarea(&a, "pan").id;
+    a.renombrar_tarea(id, "ir a la", &manana()).unwrap();
+    assert!(a.traer_marcas(&manana()).unwrap().is_empty());
+    assert_eq!(cuerpo(&a, nota), "[ ] pan viernes");
+    assert_eq!(a.tareas().unwrap().len(), 1);
+}
+
+#[test]
+fn una_tarea_estrena_nota_y_la_misma_linea_no_la_duplica() {
+    let mut a = almacen();
+    let id = crear(&mut a, "repasar", Curso, &manana());
+    let nota = a.crear_nota_de_tarea(id, &manana()).unwrap();
+    assert_eq!(ver(&a, id).nota_id, Some(nota));
+    assert_eq!(a.nota(nota).unwrap().titulo, "repasar");
+    escribir(&mut a, nota, "- [ ] repasar");
+    assert_eq!(a.tareas().unwrap().len(), 1);
+    assert_eq!(ver(&a, id).columna, Curso);
+}
