@@ -59,9 +59,15 @@ Cada área tiene su lista `MIGRACIONES` y sus archivos `.sql`. Para cambiar el e
 - El compromiso son las tareas que pasaron por Hoy o En curso durante el día, incluidas las que quedaron de ayer. Solo crece. Una tarea movida o borrada sin terminar sigue contando como pendiente, así que quitarla nunca adelanta el cierre.
 - `Politica::para` en `guardian` decide qué sitios están cerrados según los ajustes y el día.
 
+## Enfoque
+
+- `tareas/enfoque.rs` guarda cada pomodoro en la tabla `pomodoros`. El tiempo se calcula restando horas del reloj, no contando segundos: sobrevive a suspender el equipo y a cerrar la app.
+- Los minutos completos se suman a la tarea al terminar la fase, y también si la tarea deja de estar En curso, se borra o cambia el día.
+- Ninguna fase arranca sola.
+
 ## Pendiente
 
-- Hoy: tablero, orden, enfoque y cierre del día. El núcleo ya tiene las operaciones.
+- Hoy: poner fecha u hora a una tarea desde la pantalla. El núcleo ya las guarda.
 - Notas: editor y tareas enlazadas con `[ ]`, usando `crear_tarea` con `nota_id`.
 - Ajustes: editar todo. "Aflojar un bloqueo vale desde mañana" **aún no se cumple**: `guardar_ajustes` aplica todo al instante. Incluye los sitios, los minutos de Instagram y la hora de cierre.
 - Bloqueo: un `Bloqueador` y un `Medidor` reales, y guardar lo medido con `sumar_sitio` y `sumar_instagram`.

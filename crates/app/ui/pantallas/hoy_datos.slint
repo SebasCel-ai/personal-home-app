@@ -1,0 +1,152 @@
+import { Tema } from "../tema.slint";
+import { Texto } from "../componentes.slint";
+
+export struct TareaVista {
+    id: string,
+    titulo: string,
+    // Hora y minutos de enfoque, si tiene.
+    detalle: string,
+}
+
+export enum FaseHoy { ninguna, enfoque, descanso }
+
+// Lo que se muestra en lugar del tablero.
+export enum PanelHoy { ninguno, cambiar, cambio-dia, cerrar }
+
+export global DatosHoy {
+    in property <bool> hay-siguiente;
+    in property <TareaVista> siguiente;
+    in property <bool> en-curso;
+    in property <string> primer-paso;
+    in property <bool> sugiere-paso;
+    in property <bool> hubo-hechas;
+
+    in property <[TareaVista]> bandeja;
+    in property <[TareaVista]> hoy;
+    in property <[TareaVista]> curso;
+    in property <[TareaVista]> hecho;
+    // Todo lo pendiente, lo del día primero.
+    in property <[TareaVista]> pendientes;
+    in property <bool> hay-plan;
+
+    in property <bool> puede-cerrar;
+    in property <bool> cerrado;
+
+    in property <FaseHoy> fase;
+    in property <bool> en-pausa;
+    in property <int> minutos;
+    in property <int> quedan;
+    in property <int> minutos-enfoque;
+    in property <int> minutos-descanso;
+    in property <bool> ofrece-descanso;
+    in property <string> aviso;
+
+    // Título de la última tarea borrada, mientras se puede deshacer.
+    in property <string> borrada;
+
+    // Lo que se está haciendo en la pantalla. Vive aquí para no perderlo al
+    // cambiar de sección.
+    in-out property <PanelHoy> panel;
+    in-out property <string> nueva;
+    in-out property <string> seleccion;
+    in-out property <string> editando;
+    in-out property <string> borrador;
+    in-out property <bool> editando-paso;
+    in-out property <string> borrador-paso;
+    // La tarjeta con este id toma el foco en cuanto existe.
+    in-out property <string> foco;
+
+    callback crear(titulo: string) -> bool;
+    callback editar(id: string, titulo: string) -> bool;
+    callback empezar-edicion(id: string);
+    callback borrar(id: string);
+    callback deshacer();
+    // Columnas de 0 a 3. `posicion` -1 es al final.
+    callback mover(id: string, columna: int, posicion: int);
+    // Con el teclado: a la columna de al lado o un puesto arriba o abajo.
+    callback mover-un-paso(id: string, dx: int, dy: int);
+    callback enfocar-vecina(id: string, dx: int, dy: int);
+
+    callback empezar();
+    callback completar();
+    callback elegir-siguiente(id: string);
+    callback guardar-paso(texto: string) -> bool;
+    callback descartar-paso();
+
+    callback empezar-enfoque();
+    callback empezar-descanso();
+    callback pausar-o-seguir();
+    callback terminar-pomodoro();
+
+    // Con id vacío no queda ninguna.
+    callback cambiar-dia(id: string);
+    callback cerrar-dia();
+}
+
+export global Movimiento {
+    out property <duration> medio: 240ms;
+    out property <duration> lento: 400ms;
+}
+
+// Aparece con un fundido, para que se note qué es nuevo.
+export component Aparece inherits Rectangle {
+    property <bool> visto: false;
+    opacity: self.visto ? 1 : 0;
+    animate opacity { duration: Movimiento.medio; easing: ease-out; }
+    init => { self.visto = true; }
+}
+
+// Una fila que se puede elegir y que muestra su texto completo.
+export component Opcion inherits Rectangle {
+    in property <string> texto;
+    in property <string> detalle;
+    in property <bool> tomar-foco: false;
+    callback pulsado();
+
+    border-radius: Tema.radio;
+    border-width: 1px;
+    border-color: foco.has-focus ? Tema.texto : transparent;
+    background: zona.has-hover ? Tema.linea : Tema.panel;
+    animate background { duration: Tema.rapido; }
+
+    accessible-role: button;
+    accessible-label: root.texto;
+    accessible-action-default => { root.pulsado(); }
+
+    init => {
+        if (root.tomar-foco) {
+            foco.focus();
+        }
+    }
+
+    foco := FocusScope {
+        key-pressed(evento) => {
+            if (evento.text == " " || evento.text == Key.Return) {
+                root.pulsado();
+                return accept;
+            }
+            reject
+        }
+    }
+    zona := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pulsado(); }
+    }
+    HorizontalLayout {
+        padding: Tema.espacio;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: Tema.espacio * 2;
+        Texto {
+            text: root.texto;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        if root.detalle != "": Texto {
+            text: root.detalle;
+            color: Tema.texto-suave;
+            accessible-role: none;
+        }
+    }
+}
