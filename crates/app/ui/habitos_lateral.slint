@@ -1,0 +1,85 @@
+import { Movimiento, Tema } from "tema.slint";
+import { Detalle, Foco, Pulsable, Texto } from "componentes.slint";
+import { DatosHabitos, DiaVista, EstadoPunto, HabitoVista } from "pantallas/habitos.slint";
+
+// Las últimas 12 semanas de un hábito. Aquí solo se miran.
+component Puntos inherits Rectangle {
+    in property <[DiaVista]> dias;
+    property <length> separacion: root.width < 200px ? 3px : 5px;
+    property <length> paso: (root.width + root.separacion) / 21;
+    property <length> lado: root.paso - root.separacion;
+
+    height: 4 * root.paso - root.separacion;
+
+    for dia[i] in root.dias: Rectangle {
+        property <length> tamano: dia.estado == EstadoPunto.no-tocaba ? root.lado / 3 : root.lado;
+        x: mod(i, 21) * root.paso + (root.lado - self.width) / 2;
+        y: floor(i / 21) * root.paso + (root.lado - self.height) / 2;
+        width: self.tamano;
+        height: self.tamano;
+        border-radius: self.tamano / 2;
+        background: dia.estado == EstadoPunto.cumplido ? Tema.texto : Tema.linea;
+        animate background { duration: Movimiento.medio; easing: Movimiento.curva; }
+    }
+}
+
+// Pulsarlo marca o desmarca hoy.
+component HabitoLateral inherits Pulsable {
+    in property <HabitoVista> habito;
+    property <string> estado: root.habito.cumplido ? "hecho" : root.habito.toca-hoy ? "falta" : "hoy no toca";
+
+    nombre: root.habito.nombre + ": " + root.estado;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.habito.cumplido;
+
+    Foco {
+        y: -8px;
+        height: parent.height + 16px;
+        border-radius: 10px;
+        visto: root.enfocado;
+    }
+    VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 14px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: Tema.espacio;
+            Texto {
+                text: root.habito.nombre;
+                font-size: Tema.letra-grande;
+                font-weight: 500;
+                horizontal-stretch: 1;
+                accessible-role: none;
+            }
+            Detalle {
+                text: root.estado;
+                color: root.encima ? Tema.texto : Tema.texto-suave;
+                overflow: clip;
+                accessible-role: none;
+                animate color { duration: Movimiento.rapido; easing: Movimiento.curva; }
+            }
+        }
+        Puntos { dias: root.habito.dias; }
+    }
+}
+
+// Los hábitos que quepan enteros, abajo en el lateral. Todos están en Hábitos.
+export component HabitosLateral inherits Rectangle {
+    property <length> separacion: 32px;
+    // El nombre, su separación y cuatro filas de puntos.
+    property <length> alto: 24px + 14px + (root.width - 16px) * 4 / 21 + 2px;
+    property <length> paso: root.alto + root.separacion;
+    property <int> caben: max(0, floor(root.height / root.paso));
+    property <int> total: min(root.caben, DatosHabitos.habitos.length);
+
+    for i in root.total: HabitoLateral {
+        y: root.height - (root.total - i) * root.paso + root.separacion;
+        width: root.width;
+        height: root.alto;
+        habito: DatosHabitos.habitos[i];
+        pulsado => { DatosHabitos.marcar(self.habito.id, 83); }
+    }
+}

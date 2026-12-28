@@ -29,7 +29,7 @@ export component Detalle inherits TextoSuave {
 }
 
 // El borde que muestra dónde está el teclado.
-component Foco inherits Rectangle {
+export component Foco inherits Rectangle {
     in property <bool> visto;
     border-width: 2px;
     border-color: self.visto ? Tema.texto : transparent;

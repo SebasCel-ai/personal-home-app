@@ -5,6 +5,7 @@ import { PantallaHabitos } from "pantallas/habitos.slint";
 import { PantallaNotas } from "pantallas/notas.slint";
 import { PantallaAjustes } from "pantallas/ajustes.slint";
 import { EstadoBloqueo } from "bloqueo.slint";
+import { HabitosLateral } from "habitos_lateral.slint";
 
 // Lo que Rust necesita ver de cada pantalla. Cada pantalla amplía solo su
 // línea; los comentarios intermedios evitan conflictos al unir ramas.
@@ -45,6 +46,7 @@ export component VentanaPrincipal inherits Window {
     }
 
     title: "Quiet Home";
+    icon: @image-url("../iconos/quiet-home.svg");
     background: Tema.fondo;
     default-font-family: Tema.letra;
     default-font-size: Tema.letra-normal;
@@ -69,8 +71,7 @@ export component VentanaPrincipal inherits Window {
                 // El texto queda a 32 px: cada enlace trae 8 de aire.
                 padding: 24px;
                 padding-top: Tema.margen-alto;
-                padding-bottom: Tema.margen-alto;
-                alignment: start;
+                padding-bottom: Tema.margen-alto - 12px;
 
                 EnlaceLateral {
                     texto: "Hoy";
@@ -92,13 +93,17 @@ export component VentanaPrincipal inherits Window {
                     elegido: root.seccion == Seccion.ajustes;
                     pulsado => { root.ir(Seccion.ajustes); }
                 }
-            }
-
-            EstadoBloqueo {
-                x: Tema.espacio * 4;
-                y: parent.height - self.height - Tema.espacio * 3;
-                width: parent.width - 2 * self.x;
-                height: self.preferred-height;
+                HabitosLateral {
+                    // Con una ventana baja cede su sitio.
+                    min-height: 0px;
+                    vertical-stretch: 1;
+                }
+                HorizontalLayout {
+                    padding: Tema.espacio;
+                    padding-top: 28px;
+                    padding-bottom: 0px;
+                    EstadoBloqueo { }
+                }
             }
         }
 
@@ -139,6 +144,7 @@ export component VentanaFallo inherits Window {
     in property <string> mensaje;
 
     title: "Quiet Home";
+    icon: @image-url("../iconos/quiet-home.svg");
     background: Tema.fondo;
     default-font-family: Tema.letra;
     preferred-width: 480px;
