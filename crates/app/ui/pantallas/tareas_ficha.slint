@@ -121,6 +121,8 @@ component FilaSubtarea inherits VerticalLayout {
                 }
             }
             Mono {
+                // Un texto vacío también ocupa algo.
+                width: root.subtarea.fecha == "" ? 0px : self.preferred-width;
                 text: root.subtarea.fecha;
                 color: root.subtarea.vencida ? Tema.ayer : root.subtarea.pasada ? Tema.borde-luz : Tema.texto-medio;
             }

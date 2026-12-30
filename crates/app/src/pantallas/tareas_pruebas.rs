@@ -317,6 +317,8 @@ pub fn con_ejemplo(ancho: u32) -> Option<App> {
     std::fs::copy(datos, &copia).unwrap();
     let app = App::abrir(ancho, |almacen| *almacen = Almacen::abrir(&copia).unwrap());
     app.ctx.ir(Seccion::Tareas, None);
+    // Que se midan las tarjetas y acabe el latido.
+    app.pasar(std::time::Duration::from_secs(5));
     Some(app)
 }
 
