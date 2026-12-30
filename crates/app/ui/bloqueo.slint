@@ -1,17 +1,114 @@
-import { Tema } from "tema.slint";
-import { Primario, Texto } from "componentes.slint";
+import { Movimiento, Tema } from "tema.slint";
+import { Icono } from "iconos.slint";
+import { Primario, Pulsable, Texto } from "componentes.slint";
+import { Cuadros, Latidos, Pulso } from "pantallas/pomodoro_luna.slint";
 
-// Tapa la página del navegador mientras un sitio cerrado está al frente. Rust
-// decide dónde va y cuándo se ve.
+export struct OpcionBloqueo {
+    id: string,
+    nombre: string,
+}
+
+// Una tarea de hoy, para empezarla desde aquí.
+component Opcional inherits Pulsable {
+    in property <string> texto;
+
+    nombre: root.texto;
+    height: 50px;
+    radio: 16px;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: root.encima ? Tema.luz : #2A2A2A;
+    background: root.encima ? #10142A : rgba(0, 0, 0, 0.45);
+    animate border-color, background { duration: Movimiento.rapido; }
+
+    HorizontalLayout {
+        padding-left: 21px;
+        padding-right: 21px;
+        spacing: 12px;
+
+        Texto {
+            text: root.texto;
+            color: Tema.texto-claro;
+            font-size: 15px;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            alignment: center;
+            Icono {
+                width: 10px;
+                caja-ancho: 10;
+                grosor: 1.6;
+                dibujo: "M3.5 1.5L7 5l-3.5 3.5";
+                tinta: Tema.texto-claro;
+            }
+        }
+    }
+}
+
+// La luna de la marca, que se mece despacio.
+component LunaMarca inherits Rectangle {
+    in property <bool> quieta;
+    property <float> vaiven: 0.5 - 0.5 * cos(360deg * mod(Pulso.ms, 6000) / 6000);
+
+    width: 92px;
+    height: 92px;
+    Rectangle {
+        y: root.quieta ? 0px : 1px - 2.5px * root.vaiven;
+        width: parent.width;
+        height: parent.height;
+        transform-rotation: root.quieta ? 0deg : -3deg + 7deg * root.vaiven;
+
+        Cuadros {
+            fill: Tema.texto-claro;
+            commands: "M49 1h10v10h-10zM61 1h10v10h-10zM73 1h10v10h-10zM25 13h10v10h-10zM37 13h10v10h-10zM49 13h10v10h-10zM13 25h10v10h-10zM25 25h10v10h-10zM37 25h10v10h-10zM13 37h10v10h-10zM25 37h10v10h-10zM1 49h10v10h-10zM13 49h10v10h-10zM25 49h10v10h-10zM1 61h10v10h-10zM13 61h10v10h-10zM25 61h10v10h-10zM1 73h10v10h-10zM13 73h10v10h-10zM25 73h10v10h-10zM1 85h10v10h-10zM13 85h10v10h-10zM25 85h10v10h-10zM37 85h10v10h-10zM121 85h10v10h-10zM13 97h10v10h-10zM25 97h10v10h-10zM37 97h10v10h-10zM49 97h10v10h-10zM109 97h10v10h-10zM121 97h10v10h-10zM13 109h10v10h-10zM25 109h10v10h-10zM37 109h10v10h-10zM49 109h10v10h-10zM61 109h10v10h-10zM73 109h10v10h-10zM85 109h10v10h-10zM97 109h10v10h-10zM109 109h10v10h-10zM25 121h10v10h-10zM37 121h10v10h-10zM49 121h10v10h-10zM61 121h10v10h-10zM73 121h10v10h-10zM85 121h10v10h-10zM97 121h10v10h-10zM49 133h10v10h-10zM61 133h10v10h-10zM73 133h10v10h-10z";
+        }
+        Cuadros {
+            fill: Tema.acento;
+            opacity: root.quieta ? 1 : Pulso.respira;
+            commands: "M61 13h10v10h-10zM49 25h10v10h-10zM61 25h10v10h-10zM109 25h10v10h-10zM37 37h10v10h-10zM49 37h10v10h-10zM37 49h10v10h-10zM49 49h10v10h-10zM37 61h10v10h-10zM49 61h10v10h-10zM37 73h10v10h-10zM49 73h10v10h-10zM61 73h10v10h-10zM49 85h10v10h-10zM61 85h10v10h-10zM73 85h10v10h-10zM61 97h10v10h-10zM73 97h10v10h-10zM85 97h10v10h-10zM97 97h10v10h-10z";
+        }
+    }
+}
+
+component Grande inherits Texto {
+    color: Tema.texto-fuerte;
+    font-size: 38px;
+    font-weight: 600;
+    letter-spacing: -1.14px;
+    line-height-factor: 0.8846;
+    horizontal-alignment: center;
+    wrap: word-wrap;
+    accessible-role: text;
+}
+
+// Tapa la página del navegador mientras tiene un sitio cerrado. Rust decide
+// dónde va y cuándo se ve.
 export component VentanaBloqueo inherits Window {
     // Por qué está cerrado, como "TikTok está bloqueado".
     in property <string> dice;
-    // Lo que está en proceso, o que ya no queda nada.
+    // Lo que está en proceso, o la pregunta o el mensaje si no hay nada.
     in property <string> tarea;
     // La subtarea que sigue, si hay.
     in property <string> sigue;
     in property <string> boton;
+    // Las de hoy, si no hay nada en proceso. Reemplazan al botón.
+    in property <[OpcionBloqueo]> opciones;
+    // Windows la oculta sin que Slint lo sepa: así no se mueve nada en vano.
+    in property <bool> a-la-vista;
+    // Windows tiene apagadas las animaciones.
+    in property <bool> quieta;
     callback volver();
+    callback elegir(string);
+
+    // Rust reparte el título en renglones parejos: prueba anchos aquí.
+    out property <length> tope: min(680px, root.width - 64px);
+    in property <length> ancho-titulo: root.tope;
+    in property <length> prueba;
+    out property <length> alto-de-prueba: medidor.preferred-height;
+    callback repartir();
+    changed tope => { root.repartir(); }
+    changed tarea => { root.repartir(); }
 
     title: root.dice;
     icon: @image-url("../iconos/moon.svg");
@@ -19,49 +116,112 @@ export component VentanaBloqueo inherits Window {
     background: Tema.fondo;
     default-font-family: Tema.letra;
     default-font-size: Tema.cuerpo;
-    forward-focus: boton;
 
-    VerticalLayout {
-        padding: 32px;
-        alignment: center;
+    medidor := Grande {
+        visible: false;
+        width: root.prueba;
+        text: root.tarea;
+        accessible-role: none;
+    }
 
-        Texto {
-            text: root.dice;
-            color: Tema.texto-medio;
-            font-size: 14px;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-            accessible-role: text;
+    if root.a-la-vista && !root.quieta: Latidos { }
+
+    Rectangle {
+        property <length> radio-x: root.width * 0.7;
+        property <length> radio-y: root.height * 0.6;
+        property <length> centro-x: root.width * 0.5;
+        property <length> centro-y: root.height * 1.08;
+
+        background: @radial-gradient(ellipse self.radio-x self.radio-y at self.centro-x self.centro-y, #1A2142 0%, #0A0D1A 52%, #000000 100%);
+    }
+
+    contenido := Rectangle {
+        property <float> llega: root.a-la-vista ? 1 : 0;
+        // Con poco alto, lo que se toca vale más que el dibujo.
+        property <bool> con-luna: root.height >= resto.preferred-height + 166px;
+
+        y: (self.llega - 1) * 6px;
+        width: 100%;
+        height: 100%;
+        opacity: self.llega;
+        animate llega {
+            duration: root.a-la-vista ? Movimiento.lento : 0ms;
+            easing: ease-out;
         }
-        Rectangle { height: 14px; }
-        Texto {
-            text: root.tarea;
-            color: Tema.texto-fuerte;
-            font-size: 38px;
-            font-weight: 600;
-            letter-spacing: -1.14px;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-            accessible-role: text;
-        }
-        Rectangle { height: 12px; }
-        Texto {
-            height: 22px;
-            text: root.sigue;
-            color: Tema.texto-medio;
-            font-size: 15px;
-            horizontal-alignment: center;
-            accessible-role: text;
-        }
-        Rectangle { height: 32px; }
-        HorizontalLayout {
+
+        VerticalLayout {
+            padding-bottom: 40px;
             alignment: center;
-            boton := Primario {
-                texto: root.boton;
-                alto: 46px;
-                aire: 26px;
-                letra: 14px;
-                pulsado => { root.volver(); }
+
+            if contenido.con-luna: HorizontalLayout {
+                height: 126px;
+                alignment: center;
+                VerticalLayout {
+                    alignment: start;
+                    LunaMarca { quieta: root.quieta; }
+                }
+            }
+
+            resto := VerticalLayout {
+                padding-left: 32px;
+                padding-right: 32px;
+
+                // Los renglones, con el alto exacto del diseño: Slint lo redondea.
+                Texto {
+                    height: round(self.preferred-height / 20.3px) * 20.3px;
+                    text: root.dice;
+                    color: Tema.texto-medio;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                }
+                Rectangle { height: 14px; }
+                HorizontalLayout {
+                    alignment: center;
+                    Grande {
+                        width: min(root.ancho-titulo, root.tope);
+                        height: round(self.preferred-height / 43.7px) * 43.7px;
+                        text: root.tarea;
+                    }
+                }
+                if root.opciones.length == 0: VerticalLayout {
+                    padding-top: 12px;
+
+                    Texto {
+                        height: 22px;
+                        text: root.sigue;
+                        color: Tema.texto-medio;
+                        font-size: 15px;
+                        horizontal-alignment: center;
+                        accessible-role: text;
+                    }
+                    Rectangle { height: 32px; }
+                    HorizontalLayout {
+                        alignment: center;
+                        Primario {
+                            // Slint redondea el texto hacia arriba; el navegador, hacia abajo.
+                            width: self.preferred-width - 1px;
+                            texto: root.boton;
+                            alto: 46px;
+                            aire: 26px;
+                            letra: 14px;
+                            pulsado => { root.volver(); }
+                        }
+                    }
+                }
+                if root.opciones.length != 0: HorizontalLayout {
+                    padding-top: 26px;
+                    alignment: center;
+                    VerticalLayout {
+                        width: min(360px, root.width - 64px);
+                        spacing: 8px;
+                        for opcion in root.opciones: Opcional {
+                            texto: opcion.nombre;
+                            pulsado => { root.elegir(opcion.id); }
+                        }
+                    }
+                }
             }
         }
     }
