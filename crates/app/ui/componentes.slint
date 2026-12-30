@@ -173,6 +173,7 @@ export component Primario inherits Pulsable {
         animate width, height, background { duration: Movimiento.rapido; }
 
         etiqueta := Texto {
+            y: (parent.height - self.height) / 2 - (root.letra == Tema.cuerpo ? 1.4px : 0px);
             text: root.texto;
             color: Tema.fondo;
             font-size: root.letra;
@@ -223,6 +224,7 @@ export component Opcion inherits Pulsable {
     accessible-checked: root.elegida;
 
     etiqueta := Texto {
+        y: (parent.height - self.height) / 2 - Tema.sube;
         text: root.texto;
         color: root.elegida ? Tema.fondo : root.encima ? Tema.texto-fuerte : Tema.texto-medio;
         font-size: 12px;
@@ -351,6 +353,8 @@ export component Etiqueta inherits Pulsable {
             }
         }
         Texto {
+            // 1 px más arriba, como en el navegador.
+            height: root.height - (root.grande ? 2px : 0px);
             horizontal-stretch: 1;
             text: root.texto;
             color: root.tinta;
