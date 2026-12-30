@@ -505,6 +505,19 @@ export component Globo inherits Rectangle {
     init => { self.abierto = 1; }
     animate abierto { duration: Movimiento.rapido; easing: Movimiento.curva; }
 
+    // La sombra va aparte porque lo de encima recorta.
+    Rectangle {
+        opacity: root.abierto;
+        border-radius: 14px;
+        background: #151515;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-blur: 60px;
+        drop-shadow-color: black;
+        x: root.desde-derecha ? parent.width - self.width : 0px;
+        y: 0px;
+        width: parent.width * (0.92 + 0.08 * root.abierto);
+        height: parent.height * (0.92 + 0.08 * root.abierto);
+    }
     Rectangle {
         x: root.desde-derecha ? parent.width - self.width : 0px;
         y: 0px;
