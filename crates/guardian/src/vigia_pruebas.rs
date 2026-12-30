@@ -756,7 +756,9 @@ fn sigue_activa_escondida() {
     let (id, suya) = (app.0.id(), HANDLE(app.0.as_raw_handle()));
     let suyas = || {
         let todas = Ventana::todas().into_iter();
-        todas.filter(move |v| v.proceso() == id && v.a_la_vista())
+        // winit tiene una suya, transparente, para sus mensajes.
+        let interna = |v: &Ventana| v.clase() == "Winit Thread Event Target";
+        todas.filter(move |v| v.proceso() == id && v.a_la_vista() && !interna(v))
     };
     let principal = || suyas().find(|v| v.titulo() == "Moon");
     let tapada = || suyas().any(|v| v.titulo().ends_with("está bloqueado"));
