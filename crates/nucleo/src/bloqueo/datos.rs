@@ -60,7 +60,7 @@ impl Almacen {
     ) -> Resultado<(String, Deshacer)> {
         let dominio = reglas::dominio_de(direccion)
             .ok_or_else(|| Error::invalido("Escribe la dirección, como x.com"))?;
-        if reglas::cubre(INSTAGRAM, &dominio) {
+        if reglas::cubre(INSTAGRAM, reglas::sin_acortar(&dominio)) {
             return Err(Error::invalido("Instagram se ajusta aquí abajo"));
         }
         if self.bloqueo(ahora.dia)?.bloquea(&dominio) {

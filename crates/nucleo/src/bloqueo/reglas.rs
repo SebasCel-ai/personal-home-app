@@ -2,11 +2,21 @@
 
 use chrono::{Days, NaiveDate};
 
+use super::CORTAS;
+
 /// Si `dominio` es `sitio` o un subdominio suyo.
 pub fn cubre(sitio: &str, dominio: &str) -> bool {
     dominio
         .strip_suffix(sitio)
         .is_some_and(|resto| resto.is_empty() || resto.ends_with('.'))
+}
+
+/// El sitio al que lleva una dirección corta, o el mismo dominio si no es una.
+pub fn sin_acortar(dominio: &str) -> &str {
+    CORTAS
+        .iter()
+        .find(|(corta, _)| cubre(corta, dominio))
+        .map_or(dominio, |(_, sitio)| sitio)
 }
 
 /// El día desde el que se cuentan las esperas. Si el reloj se atrasó, el más

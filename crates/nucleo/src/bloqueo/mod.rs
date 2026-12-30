@@ -22,6 +22,8 @@ pub(crate) const MIGRACIONES: &[Migracion] = &[Migracion {
 /// Siempre bloqueados: nombre y dominio.
 pub const FIJOS: [(&str, &str); 2] = [("TikTok", "tiktok.com"), ("YouTube", "youtube.com")];
 pub const INSTAGRAM: &str = "instagram.com";
+/// Otras direcciones del mismo sitio, que no son subdominios suyos.
+pub const CORTAS: [(&str, &str); 2] = [("youtu.be", "youtube.com"), ("instagr.am", INSTAGRAM)];
 pub const MINUTOS_INSTAGRAM: RangeInclusive<u32> = 5..=30;
 /// La hora en punto en que abre.
 pub const ABRE_INSTAGRAM: RangeInclusive<u32> = 12..=23;
@@ -77,6 +79,7 @@ pub struct Bloqueo {
 impl Bloqueo {
     /// Si el dominio, o uno que lo contiene, está bloqueado todo el día.
     pub fn bloquea(&self, dominio: &str) -> bool {
+        let dominio = reglas::sin_acortar(dominio);
         FIJOS
             .iter()
             .map(|(_, fijo)| *fijo)

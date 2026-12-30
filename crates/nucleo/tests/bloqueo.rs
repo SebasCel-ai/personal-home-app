@@ -140,3 +140,39 @@ fn los_ajustes_respetan_sus_limites() {
         assert!(a.guardar_ajustes(malo, &hoy()).is_err());
     }
 }
+
+#[test]
+fn las_direcciones_cortas_cuentan_y_las_parecidas_no() {
+    let mut a = almacen();
+    let bloqueo = a.bloqueo(dia(0)).unwrap();
+    for dominio in ["youtu.be", "vm.tiktok.com", "vt.tiktok.com"] {
+        assert!(bloqueo.bloquea(dominio), "{dominio}");
+    }
+    for dominio in ["miyoutu.be", "youtu.be.com", "mitiktok.com", "tiktok.co"] {
+        assert!(!bloqueo.bloquea(dominio), "{dominio}");
+    }
+    assert_eq!(
+        error(a.bloquear_sitio("https://youtu.be/abc", &hoy())),
+        "Ya está bloqueado"
+    );
+    assert_eq!(
+        error(a.bloquear_sitio("instagr.am", &hoy())),
+        "Instagram se ajusta aquí abajo"
+    );
+}
+
+#[test]
+fn lo_gastado_sobrevive_a_cerrar_la_app() {
+    let carpeta = std::env::temp_dir().join(format!("moon-uso-{}", std::process::id()));
+    std::fs::create_dir_all(&carpeta).unwrap();
+    let ruta = carpeta.join("moon.db");
+    let mut a = Almacen::abrir(&ruta).unwrap();
+    a.sumar_instagram(700, &hoy()).unwrap();
+    drop(a);
+    let mut a = Almacen::abrir(&ruta).unwrap();
+    a.sumar_instagram(500, &hoy()).unwrap();
+    assert_eq!(a.segundos_instagram(dia(0)).unwrap(), 1200);
+    assert_eq!(a.segundos_instagram(dia(1)).unwrap(), 0);
+    drop(a);
+    std::fs::remove_dir_all(&carpeta).unwrap();
+}
