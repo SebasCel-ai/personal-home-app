@@ -125,6 +125,14 @@ Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
 - El nombre de una carpeta vive en `DatosNotas.nombre`: tocar cualquier otra cosa también lo guarda.
 - Las carpetas abiertas y la nota que se lee se recuerdan mientras la app está abierta.
 
+### Proyectos
+
+`nucleo::proyectos::tareas_de` dice qué tareas son de un proyecto: una subtarea sale por su cuenta solo si la tarea que la contiene es de otro.
+
+- Cada tarea conserva su fila en el modelo y solo cambia de `lugar`: así se desliza al terminarla.
+- Un nombre a medias también crea el proyecto, al tocar fuera o al cambiar de pantalla. Escape lo cancela.
+- Al borrar un proyecto se recuerda cuál era: si se deshace, vuelve su página.
+
 ### Comparar con el diseño
 
 Al desarrollar, la app puede fingir la hora y guardar una imagen de sí misma sin aparecer en la pantalla:
