@@ -2,7 +2,13 @@
 
 mod bloqueo;
 mod contexto;
+mod formato;
+mod lateral;
+mod modelos;
 mod pantallas;
+#[cfg(test)]
+mod pruebas;
+mod reloj;
 mod rutas;
 
 use std::{error::Error, time::Duration};
@@ -30,6 +36,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let ventana = VentanaPrincipal::new()?;
     let ctx = Contexto::nuevo(almacen, &ventana);
+    lateral::conectar(&ctx, &ventana);
     pantallas::conectar(&ctx, &ventana);
     bloqueo::conectar(&ctx, &ventana)?;
     ctx.refrescar();

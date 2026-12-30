@@ -1,0 +1,8 @@
+// Sigue la cadena de `app.slint`: esta línea no se toca.
+export * from "notas_datos.slint";
+
+// Lo que Proyectos comparte con Rust.
+export global DatosProyectos {
+    // El id del proyecto que se mira, o nada para verlos todos.
+    in-out property <string> abierto;
+}

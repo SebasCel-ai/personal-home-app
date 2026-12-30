@@ -1,0 +1,587 @@
+use chrono::{NaiveDate, NaiveTime};
+use rusqlite::{Connection, OptionalExtension, Row, ToSql};
+
+use super::{Detalles, Elemento, Estado, Fecha, Friccion, curso, reglas, sincronia};
+use crate::{
+    Almacen, Deshacer, Error, Id, Momento, Resultado,
+    deshacer::Libreta,
+    texto::{en_una_linea, nombre_limpio, plegar},
+};
+
+/// Espacio entre dos elementos seguidos de «Mi orden», para poner otros en medio
+/// sin cambiar los demás.
+const PASO_ORDEN: i64 = 1 << 20;
+
+/// Una nota encontrada al buscar.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hallazgo {
+    pub id: Id,
+    pub titulo: String,
+    pub en_titulo: bool,
+    /// Un trozo del texto, sin signos de formato.
+    pub fragmento: String,
+}
+
+fn leer(fila: &Row<'_>) -> rusqlite::Result<Elemento> {
+    let (inicio, fin): (Option<NaiveDate>, Option<NaiveDate>) =
+        (fila.get("inicio")?, fila.get("fin")?);
+    Ok(Elemento {
+        id: fila.get("id")?,
+        titulo: fila.get("titulo")?,
+        texto: fila.get("texto")?,
+        es_nota: fila.get("es_nota")?,
+        en_notas: fila.get("en_notas")?,
+        padre: fila.get("padre")?,
+        proyecto: fila.get("proyecto")?,
+        carpeta: fila.get("carpeta")?,
+        estado: fila.get("estado")?,
+        friccion: fila.get("friccion")?,
+        fecha: match (inicio, fin) {
+            (_, None) => Fecha::Sin,
+            (None, Some(fin)) => Fecha::Entrega(fin),
+            (Some(inicio), Some(fin)) => Fecha::rango(inicio, fin),
+        },
+        hora: fila.get("hora")?,
+        hecha_dia: fila.get("hecha_dia")?,
+        tomada_en: fila.get("tomada_en")?,
+        orden: fila.get("orden")?,
+        casilla: fila.get("casilla")?,
+        subtitulo: fila.get("subtitulo")?,
+        creada_en: fila.get("creada_en")?,
+    })
+}
+
+/// Los elementos vivos que cumplen la condición, en «Mi orden».
+pub(super) fn varios(
+    conexion: &Connection,
+    condicion: &str,
+    parametros: impl rusqlite::Params,
+) -> Resultado<Vec<Elemento>> {
+    let elementos = conexion
+        .prepare_cached(&format!(
+            "SELECT * FROM elementos WHERE borrado = 0 AND {condicion} ORDER BY orden, creada_en, id"
+        ))?
+        .query_map(parametros, leer)?
+        .collect::<Result<_, _>>()?;
+    Ok(elementos)
+}
+
+pub(super) fn uno(conexion: &Connection, id: Id) -> Resultado<Elemento> {
+    varios(conexion, "id = ?1", [id])?
+        .pop()
+        .ok_or(Error::NoExiste)
+}
+
+/// Las subtareas de una tarea, en el orden de su texto.
+pub(super) fn hijas(conexion: &Connection, madre: Id) -> Resultado<Vec<Elemento>> {
+    let mut hijas = varios(conexion, "padre = ?1", [madre])?;
+    hijas.sort_by_key(|e| (e.casilla.unwrap_or(usize::MAX), e.orden));
+    Ok(hijas)
+}
+
+pub(super) fn cambiar(l: &mut Libreta, id: Id, valores: &[(&str, &dyn ToSql)]) -> Resultado<()> {
+    l.cambiar("elementos", id, valores)
+}
+
+/// Lo que estaba en un proyecto o una carpeta pasa a `nuevo`.
+pub(crate) fn cambiar_de_grupo(
+    l: &mut Libreta,
+    columna: &'static str,
+    grupo: Id,
+    nuevo: Option<Id>,
+) -> Resultado<()> {
+    for elemento in varios(l.conexion, &format!("{columna} = ?1"), [grupo])? {
+        cambiar(l, elemento.id, &[(columna, &nuevo)])?;
+    }
+    Ok(())
+}
+
+/// Crea una fila al final de «Mi orden» con lo común y lo que se indique.
+pub(super) fn insertar(
+    l: &mut Libreta,
+    titulo: &str,
+    valores: &[(&str, &dyn ToSql)],
+) -> Resultado<Id> {
+    let id = Id::nuevo();
+    let orden: i64 = l.conexion.query_row(
+        "SELECT coalesce(max(orden), 0) + ?1 FROM elementos",
+        [PASO_ORDEN],
+        |fila| fila.get(0),
+    )?;
+    let creada_en = l.ahora.utc;
+    let mut todos: Vec<(&str, &dyn ToSql)> = vec![
+        ("titulo", &titulo),
+        ("orden", &orden),
+        ("creada_en", &creada_en),
+    ];
+    todos.extend_from_slice(valores);
+    l.insertar("elementos", id, &todos)?;
+    Ok(id)
+}
+
+/// Una hora sin fecha es de hoy.
+fn con_dia(fecha: Fecha, hora: Option<NaiveTime>, hoy: NaiveDate) -> Fecha {
+    if hora.is_some() && fecha == Fecha::Sin {
+        Fecha::Entrega(hoy)
+    } else {
+        fecha
+    }
+}
+
+/// Cambia el estado. Terminar una tarea termina sus subtareas; devuelve cuántas.
+pub(super) fn poner_estado(l: &mut Libreta, id: Id, estado: Estado) -> Resultado<usize> {
+    let elemento = uno(l.conexion, id)?;
+    if estado == Estado::Proceso {
+        curso::tomar(l, &elemento)?;
+        return Ok(0);
+    }
+    let hecha_dia = (estado == Estado::Hecha).then_some(l.ahora.dia);
+    let sin_tomar: Option<NaiveDate> = None;
+    let valores: [(&str, &dyn ToSql); 3] = [
+        ("estado", &estado),
+        ("hecha_dia", &hecha_dia),
+        ("tomada_en", &sin_tomar),
+    ];
+    let mut faltaban = hijas(l.conexion, id)?;
+    faltaban.retain(|hija| estado == Estado::Hecha && hija.estado != Estado::Hecha);
+    cambiar(l, id, &valores)?;
+    for hija in &faltaban {
+        cambiar(l, hija.id, &valores)?;
+    }
+    sincronia::reflejar(l, elemento.padre.unwrap_or(id))?;
+    Ok(faltaban.len())
+}
+
+fn poner_fecha(l: &mut Libreta, id: Id, fecha: Fecha, hora: Option<NaiveTime>) -> Resultado<()> {
+    let hora = hora.filter(|_| fecha != Fecha::Sin);
+    cambiar(
+        l,
+        id,
+        &[
+            ("inicio", &fecha.inicio()),
+            ("fin", &fecha.fin()),
+            ("hora", &hora),
+        ],
+    )
+}
+
+impl Almacen {
+    /// Todas las tareas y notas, en «Mi orden».
+    pub fn elementos(&self) -> Resultado<Vec<Elemento>> {
+        varios(&self.conexion, "1", [])
+    }
+
+    pub fn elemento(&self, id: Id) -> Resultado<Elemento> {
+        uno(&self.conexion, id)
+    }
+
+    /// La agrega al final. Con estado en proceso cuenta para el límite.
+    pub fn crear_tarea(
+        &mut self,
+        titulo: &str,
+        detalles: Detalles,
+        ahora: &Momento,
+    ) -> Resultado<(Id, Deshacer)> {
+        let titulo = nombre_limpio(titulo)?;
+        self.anotar(ahora, |l| {
+            let fecha = con_dia(detalles.fecha, detalles.hora, ahora.dia);
+            let id = insertar(
+                l,
+                &titulo,
+                &[
+                    ("proyecto", &detalles.proyecto),
+                    ("friccion", &detalles.friccion),
+                    ("inicio", &fecha.inicio()),
+                    ("fin", &fecha.fin()),
+                    ("hora", &detalles.hora),
+                ],
+            )?;
+            if detalles.estado != Estado::Pendiente {
+                poner_estado(l, id, detalles.estado)?;
+            }
+            Ok(id)
+        })
+    }
+
+    /// La agrega al final de la tarea, con su mismo proyecto.
+    pub fn crear_subtarea(
+        &mut self,
+        madre: Id,
+        titulo: &str,
+        ahora: &Momento,
+    ) -> Resultado<(Id, Deshacer)> {
+        let titulo = nombre_limpio(titulo)?;
+        self.anotar(ahora, |l| {
+            let madre = uno(l.conexion, madre)?;
+            if madre.padre.is_some() || madre.es_nota {
+                return Err(ya_es_subtarea(&madre));
+            }
+            let valores: [(&str, &dyn ToSql); 2] =
+                [("padre", &madre.id), ("proyecto", &madre.proyecto)];
+            let id = insertar(l, &titulo, &valores)?;
+            sincronia::reflejar(l, madre.id)?;
+            Ok(id)
+        })
+    }
+
+    /// Puede nacer sin título.
+    pub fn crear_nota(
+        &mut self,
+        titulo: &str,
+        carpeta: Option<Id>,
+        proyecto: Option<Id>,
+        ahora: &Momento,
+    ) -> Resultado<(Id, Deshacer)> {
+        self.anotar(ahora, |l| {
+            insertar(
+                l,
+                &en_una_linea(titulo),
+                &[
+                    ("es_nota", &true),
+                    ("en_notas", &true),
+                    ("carpeta", &carpeta),
+                    ("proyecto", &proyecto),
+                ],
+            )
+        })
+    }
+
+    /// El título puede quedar vacío mientras se escribe otro. El de una subtarea
+    /// no: es el texto de su casilla.
+    pub fn renombrar(&mut self, id: Id, titulo: &str, ahora: &Momento) -> Resultado<Deshacer> {
+        let titulo = en_una_linea(titulo);
+        self.solo(ahora, |l| {
+            let elemento = uno(l.conexion, id)?;
+            let Some(madre) = elemento.padre else {
+                return cambiar(l, id, &[("titulo", &titulo)]);
+            };
+            if titulo.is_empty() {
+                return Err(Error::TextoVacio);
+            }
+            cambiar(
+                l,
+                id,
+                &[("titulo", &super::casillas::titulo_limpio(&titulo))],
+            )?;
+            sincronia::reflejar(l, madre)
+        })
+    }
+
+    /// Se puede llamar mientras se escribe. En una tarea, sus casillas pasan a
+    /// ser sus subtareas.
+    pub fn guardar_texto(&mut self, id: Id, texto: &str, ahora: &Momento) -> Resultado<()> {
+        self.solo(ahora, |l| {
+            cambiar(l, id, &[("texto", &texto)])?;
+            sincronia::leer_casillas(l, id)
+        })?;
+        Ok(())
+    }
+
+    /// Cuántas subtareas se terminaron con ella.
+    pub fn cambiar_estado(
+        &mut self,
+        id: Id,
+        estado: Estado,
+        ahora: &Momento,
+    ) -> Resultado<(usize, Deshacer)> {
+        self.anotar(ahora, |l| poner_estado(l, id, estado))
+    }
+
+    pub fn poner_proyecto(
+        &mut self,
+        id: Id,
+        proyecto: Option<Id>,
+        ahora: &Momento,
+    ) -> Resultado<Deshacer> {
+        self.solo(ahora, |l| cambiar(l, id, &[("proyecto", &proyecto)]))
+    }
+
+    pub fn poner_carpeta(
+        &mut self,
+        id: Id,
+        carpeta: Option<Id>,
+        ahora: &Momento,
+    ) -> Resultado<Deshacer> {
+        self.solo(ahora, |l| cambiar(l, id, &[("carpeta", &carpeta)]))
+    }
+
+    pub fn poner_friccion(
+        &mut self,
+        id: Id,
+        friccion: Option<Friccion>,
+        ahora: &Momento,
+    ) -> Resultado<Deshacer> {
+        self.solo(ahora, |l| cambiar(l, id, &[("friccion", &friccion)]))
+    }
+
+    /// Quitar la fecha quita también la hora.
+    pub fn poner_fecha(&mut self, id: Id, fecha: Fecha, ahora: &Momento) -> Resultado<Deshacer> {
+        self.solo(ahora, |l| {
+            let hora = uno(l.conexion, id)?.hora;
+            poner_fecha(l, id, fecha, hora)
+        })
+    }
+
+    pub fn poner_hora(
+        &mut self,
+        id: Id,
+        hora: Option<NaiveTime>,
+        ahora: &Momento,
+    ) -> Resultado<Deshacer> {
+        self.solo(ahora, |l| {
+            let fecha = uno(l.conexion, id)?.fecha;
+            poner_fecha(l, id, con_dia(fecha, hora, ahora.dia), hora)
+        })
+    }
+
+    /// La lleva a otro día, o la deja sin fecha. De un rango se mueve entero lo
+    /// que haya desde `tomada_de`, el día por el que se tomó. Si estaba en
+    /// proceso y ya no toca hoy, vuelve a pendiente.
+    pub fn mover_a_dia(
+        &mut self,
+        id: Id,
+        dia: Option<NaiveDate>,
+        tomada_de: NaiveDate,
+        ahora: &Momento,
+    ) -> Resultado<Deshacer> {
+        self.solo(ahora, |l| {
+            let mut elemento = uno(l.conexion, id)?;
+            elemento.fecha = dia.map_or(Fecha::Sin, |dia| elemento.fecha.mover(tomada_de, dia));
+            poner_fecha(l, id, elemento.fecha, elemento.hora)?;
+            if elemento.estado == Estado::Proceso && !elemento.toca(ahora.dia, ahora.dia) {
+                poner_estado(l, id, Estado::Pendiente)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// La pone justo antes o después de otra en «Mi orden».
+    pub fn ordenar(
+        &mut self,
+        id: Id,
+        otra: Id,
+        despues: bool,
+        ahora: &Momento,
+    ) -> Resultado<Deshacer> {
+        self.solo(ahora, |l| {
+            if id == otra {
+                return Ok(());
+            }
+            let mut lista = varios(l.conexion, "1", [])?;
+            let sitio = |lista: &[Elemento], id| {
+                let posicion = lista.iter().position(|e| e.id == id);
+                posicion.ok_or(Error::NoExiste)
+            };
+            let movida = lista.remove(sitio(&lista, id)?);
+            let lugar = sitio(&lista, otra)? + usize::from(despues);
+            let siguiente = lista.get(lugar).map(|e| e.orden);
+            let anterior = lugar.checked_sub(1).map(|i| lista[i].orden);
+            let orden = match (anterior, siguiente) {
+                (Some(antes), Some(luego)) => antes + (luego - antes) / 2,
+                (Some(antes), None) => antes + PASO_ORDEN,
+                (None, luego) => luego.unwrap_or(0) - PASO_ORDEN,
+            };
+            if anterior.is_none_or(|antes| antes < orden) {
+                return cambiar(l, id, &[("orden", &orden)]);
+            }
+            // Ya no cabe nada en medio: se reparten todas de nuevo.
+            lista.insert(lugar, movida);
+            for (i, elemento) in (1..).zip(&lista) {
+                cambiar(l, elemento.id, &[("orden", &(i * PASO_ORDEN))])?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Mete una tarea dentro de otra, como subtarea.
+    pub fn meter(&mut self, id: Id, en: Id, ahora: &Momento) -> Resultado<Deshacer> {
+        self.solo(ahora, |l| {
+            let (tarea, madre) = (uno(l.conexion, id)?, uno(l.conexion, en)?);
+            let error = if id == en || tarea.es_nota || madre.es_nota {
+                return Err(Error::NoExiste);
+            } else if tarea.padre == Some(en) {
+                format!("Ya está dentro de “{}”", madre.titulo)
+            } else if madre.estado == Estado::Hecha {
+                format!("“{}” ya está hecha", madre.titulo)
+            } else if madre.padre.is_some() {
+                return Err(ya_es_subtarea(&madre));
+            } else if !hijas(l.conexion, id)?.is_empty() {
+                format!(
+                    "“{}” tiene subtareas: no puede ir dentro de otra",
+                    tarea.titulo
+                )
+            } else {
+                String::new()
+            };
+            if !error.is_empty() {
+                return Err(Error::Invalido(error));
+            }
+            if tarea.estado == Estado::Proceso {
+                poner_estado(l, id, Estado::Pendiente)?;
+            }
+            if tarea.padre.is_some() {
+                sincronia::quitar_linea(l, &tarea)?;
+            }
+            // El título de una subtarea es el de su casilla.
+            let titulo = super::casillas::titulo_limpio(&tarea.titulo);
+            let sin_casilla: Option<usize> = None;
+            cambiar(
+                l,
+                id,
+                &[
+                    ("titulo", &titulo),
+                    ("padre", &en),
+                    ("proyecto", &tarea.proyecto.or(madre.proyecto)),
+                    ("casilla", &sin_casilla),
+                ],
+            )?;
+            sincronia::reflejar(l, en)
+        })
+    }
+
+    /// Saca una subtarea: queda como una tarea más.
+    pub fn sacar(&mut self, id: Id, ahora: &Momento) -> Resultado<Deshacer> {
+        self.solo(ahora, |l| {
+            let tarea = uno(l.conexion, id)?;
+            if tarea.padre.is_none() {
+                return Ok(());
+            }
+            sincronia::quitar_linea(l, &tarea)?;
+            let (nadie, sin_casilla): (Option<Id>, Option<usize>) = (None, None);
+            cambiar(
+                l,
+                id,
+                &[
+                    ("padre", &nadie),
+                    ("casilla", &sin_casilla),
+                    ("subtitulo", &""),
+                ],
+            )?;
+            sincronia::leer_casillas(l, id)
+        })
+    }
+
+    /// Una nota pasa a ser una tarea, y sus casillas, subtareas.
+    pub fn volver_tarea(
+        &mut self,
+        id: Id,
+        detalles: Detalles,
+        ahora: &Momento,
+    ) -> Resultado<Deshacer> {
+        self.solo(ahora, |l| {
+            cambiar(
+                l,
+                id,
+                &[
+                    ("es_nota", &false),
+                    ("en_notas", &true),
+                    ("proyecto", &detalles.proyecto),
+                    ("friccion", &detalles.friccion),
+                ],
+            )?;
+            let fecha = con_dia(detalles.fecha, detalles.hora, ahora.dia);
+            poner_fecha(l, id, fecha, detalles.hora)?;
+            sincronia::leer_casillas(l, id)
+        })
+    }
+
+    /// Deja una tarea solo como nota. Guarda su fecha, su fricción y sus
+    /// subtareas por si vuelve a ser una tarea.
+    pub fn volver_nota(&mut self, id: Id, ahora: &Momento) -> Resultado<Deshacer> {
+        self.solo(ahora, |l| {
+            let tarea = uno(l.conexion, id)?;
+            if tarea.padre.is_some() {
+                return Err(ya_es_subtarea(&tarea));
+            }
+            for suya in [vec![tarea], hijas(l.conexion, id)?].concat() {
+                if suya.estado == Estado::Proceso {
+                    curso::soltar(l, suya.id)?;
+                }
+            }
+            cambiar(l, id, &[("es_nota", &true)])
+        })
+    }
+
+    /// Que salga también en Notas sin dejar de ser una tarea.
+    pub fn mostrar_en_notas(&mut self, id: Id, ahora: &Momento) -> Resultado<Deshacer> {
+        self.solo(ahora, |l| cambiar(l, id, &[("en_notas", &true)]))
+    }
+
+    /// Borra la tarea o la nota, con sus subtareas.
+    pub fn borrar(&mut self, id: Id, ahora: &Momento) -> Resultado<Deshacer> {
+        self.solo(ahora, |l| {
+            let elemento = uno(l.conexion, id)?;
+            if elemento.padre.is_some() {
+                sincronia::quitar_linea(l, &elemento)?;
+            }
+            for hija in hijas(l.conexion, id)? {
+                cambiar(l, hija.id, &[("borrado", &true)])?;
+            }
+            cambiar(l, id, &[("borrado", &true)])
+        })
+    }
+
+    /// Quita las que quedaron sin título ni texto, al salir de la pantalla.
+    /// `salvo` es la que se va a abrir: una nota nueva nace vacía.
+    pub fn borrar_vacias(&mut self, salvo: Option<Id>, ahora: &Momento) -> Resultado<()> {
+        let vacias = varios(
+            &self.conexion,
+            "titulo = '' AND trim(texto, char(9, 10, 13, 32)) = '' AND NOT EXISTS (
+                SELECT 1 FROM elementos hija WHERE hija.padre = elementos.id AND hija.borrado = 0)",
+            [],
+        )?;
+        for vacia in vacias.iter().filter(|e| Some(e.id) != salvo) {
+            self.borrar(vacia.id, ahora)?;
+        }
+        Ok(())
+    }
+
+    /// Las notas que contienen ese texto, sin distinguir tildes ni mayúsculas.
+    /// Primero las que lo tienen en el título.
+    pub fn buscar_notas(&self, texto: &str) -> Resultado<Vec<Hallazgo>> {
+        let busca = plegar(texto.trim());
+        if busca.is_empty() {
+            return Ok(Vec::new());
+        }
+        let elementos = self.elementos()?;
+        let mut halladas: Vec<Hallazgo> = reglas::notas(&elementos)
+            .filter_map(|nota| {
+                let en_titulo = plegar(&nota.titulo).contains(&busca);
+                let fragmento = super::casillas::fragmento(&nota.texto, &busca, en_titulo)?;
+                Some(Hallazgo {
+                    id: nota.id,
+                    titulo: nota.titulo.clone(),
+                    en_titulo,
+                    fragmento,
+                })
+            })
+            .collect();
+        halladas.sort_by_key(|hallazgo| !hallazgo.en_titulo);
+        Ok(halladas)
+    }
+
+    /// Un cambio que solo devuelve cómo deshacerlo.
+    pub(crate) fn solo(
+        &mut self,
+        ahora: &Momento,
+        cambio: impl FnOnce(&mut Libreta) -> Resultado<()>,
+    ) -> Resultado<Deshacer> {
+        self.anotar(ahora, cambio).map(|((), deshacer)| deshacer)
+    }
+}
+
+fn ya_es_subtarea(tarea: &Elemento) -> Error {
+    Error::Invalido(format!(
+        "“{}” ya es una subtarea: no lleva otras adentro",
+        tarea.titulo
+    ))
+}
+
+/// Si la fila existe y no está borrada.
+pub(super) fn existe(conexion: &Connection, id: Id) -> Resultado<bool> {
+    let fila = conexion
+        .prepare_cached("SELECT 1 FROM elementos WHERE id = ?1 AND borrado = 0")?
+        .query_row([id], |_| Ok(()))
+        .optional()?;
+    Ok(fila.is_some())
+}

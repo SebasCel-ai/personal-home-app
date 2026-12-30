@@ -1,0 +1,17 @@
+import { Mono, Pantalla, Titulo } from "../componentes.slint";
+import { DatosHome } from "home_datos.slint";
+
+export component PantallaHome inherits Pantalla {
+    HorizontalLayout {
+        height: 44px;
+        spacing: 12px;
+        Titulo { text: DatosHome.dia; }
+        Mono {
+            text: DatosHome.reloj;
+            font-size: 13px;
+            horizontal-stretch: 1;
+            accessible-role: text;
+        }
+    }
+    Rectangle { }
+}

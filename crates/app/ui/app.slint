@@ -1,141 +1,68 @@
 import { Tema } from "tema.slint";
-import { AvisoError, Boton, Texto } from "componentes.slint";
-import { PantallaHoy } from "pantallas/hoy.slint";
-import { PantallaHabitos } from "pantallas/habitos.slint";
+import { Texto } from "componentes.slint";
+import { Navegacion, Seccion } from "navegacion.slint";
+import { Lateral } from "lateral.slint";
+import { Aviso } from "aviso.slint";
+import { PantallaHome } from "pantallas/home.slint";
+import { PantallaPomodoro } from "pantallas/pomodoro.slint";
+import { PantallaTareas } from "pantallas/tareas.slint";
+import { PantallaProyectos } from "pantallas/proyectos.slint";
 import { PantallaNotas } from "pantallas/notas.slint";
+import { PantallaRutinas } from "pantallas/rutinas.slint";
 import { PantallaAjustes } from "pantallas/ajustes.slint";
-import { EstadoBloqueo } from "bloqueo.slint";
-import { HabitosLateral } from "habitos_lateral.slint";
+import { DatosPomodoro } from "pantallas/pomodoro_datos.slint";
 
-// Lo que Rust necesita ver de cada pantalla. Cada pantalla amplía solo su
-// línea; los comentarios intermedios evitan conflictos al unir ramas.
-export { Tema }
-// Hoy
-export { DatosHoy, FaseHoy, PanelHoy, TareaVista } from "pantallas/hoy.slint";
-// Hábitos
-export { ArchivadoVista, DatosHabitos, DiaVista, EstadoPunto, HabitoVista } from "pantallas/habitos.slint";
-// Notas
-export {
-    BloqueVista, CambioTexto, ClaseBloque, ClaseFila, DatosNotas, FilaNota, FocoNotas
-} from "pantallas/notas.slint";
-// Ajustes
-export { DatosAjustes, PendienteVista, SitioVista } from "pantallas/ajustes.slint";
-// Bloqueo
-export { DatosBloqueo, VentanaBloqueo } from "bloqueo.slint";
-
-export enum Seccion { hoy, habitos, notas, ajustes }
-
-component EnlaceLateral inherits Boton {
-    height: 44px;
-    alineacion: left;
-    marcable: true;
-    letra: Tema.letra-menu;
-}
+// Todo lo que Rust ve de las pantallas. Slint permite un solo `export *` por
+// archivo, así que cada `_datos.slint` exporta también el siguiente: para
+// agregar algo a una pantalla no hace falta tocar este archivo.
+export * from "pantallas/home_datos.slint";
+export { Navegacion, Seccion }
+export { DatosAviso } from "aviso.slint";
+export { DatosLateral, RutinaLateral } from "lateral.slint";
+export { VentanaBloqueo } from "bloqueo.slint";
 
 export component VentanaPrincipal inherits Window {
-    in-out property <Seccion> seccion: Seccion.hoy;
-    in-out property <string> error;
-    // Avisa a Rust para que vuelva a leer los datos.
-    callback seccion-cambiada();
+    // Por debajo de esto, Home no cabe en tres columnas.
+    property <bool> angosta: root.width < 1080px;
     // La ventana ya se cerró: última ocasión para guardar.
     callback cerrando();
-
-    function ir(destino: Seccion) {
-        root.seccion = destino;
-        root.seccion-cambiada();
-    }
 
     title: "Moon";
     icon: @image-url("../iconos/moon.svg");
     background: Tema.fondo;
     default-font-family: Tema.letra;
-    default-font-size: Tema.letra-normal;
+    default-font-size: Tema.cuerpo;
     preferred-width: 1280px;
     preferred-height: 844px;
-    min-width: 720px;
+    min-width: 600px;
     min-height: 480px;
 
-    HorizontalLayout {
-        // Con posición propia, su ancho no depende del de la barra.
+    lateral := Lateral {
         x: 0px;
-        y: 0px;
-        width: 100%;
         height: 100%;
+        angosto: root.angosta;
+    }
 
-        Rectangle {
-            // 300 px en una ventana normal; cede sitio en una angosta.
-            width: clamp(root.width * 0.234, 200px, 300px);
-            background: Tema.lateral;
+    contenido := Rectangle {
+        x: lateral.width;
+        width: root.width - self.x;
+        height: 100%;
+        clip: true;
 
-            VerticalLayout {
-                // El texto queda a 32 px: cada enlace trae 8 de aire.
-                padding: 24px;
-                padding-top: Tema.margen-alto;
-                padding-bottom: Tema.margen-alto - 12px;
+        if Navegacion.seccion == Seccion.home: PantallaHome { angosta: root.angosta; }
+        if Navegacion.seccion == Seccion.tareas: PantallaTareas { angosta: root.angosta; }
+        if Navegacion.seccion == Seccion.proyectos: PantallaProyectos { angosta: root.angosta; }
+        if Navegacion.seccion == Seccion.notas: PantallaNotas { angosta: root.angosta; }
+        if Navegacion.seccion == Seccion.rutinas: PantallaRutinas { angosta: root.angosta; }
+        if Navegacion.seccion == Seccion.ajustes: PantallaAjustes { angosta: root.angosta; }
+    }
 
-                EnlaceLateral {
-                    texto: "Hoy";
-                    elegido: root.seccion == Seccion.hoy;
-                    pulsado => { root.ir(Seccion.hoy); }
-                }
-                EnlaceLateral {
-                    texto: "Hábitos";
-                    elegido: root.seccion == Seccion.habitos;
-                    pulsado => { root.ir(Seccion.habitos); }
-                }
-                EnlaceLateral {
-                    texto: "Notas";
-                    elegido: root.seccion == Seccion.notas;
-                    pulsado => { root.ir(Seccion.notas); }
-                }
-                EnlaceLateral {
-                    texto: "Ajustes";
-                    elegido: root.seccion == Seccion.ajustes;
-                    pulsado => { root.ir(Seccion.ajustes); }
-                }
-                HabitosLateral {
-                    // Con una ventana baja cede su sitio.
-                    min-height: 0px;
-                    vertical-stretch: 1;
-                }
-                HorizontalLayout {
-                    padding: Tema.espacio;
-                    padding-top: 28px;
-                    padding-bottom: 0px;
-                    EstadoBloqueo { }
-                }
-            }
-        }
+    if DatosPomodoro.abierto: PantallaPomodoro { }
 
-        contenido := Rectangle {
-            horizontal-stretch: 1;
-
-            if root.seccion == Seccion.hoy: PantallaHoy {
-                width: 100%;
-                height: 100%;
-            }
-            if root.seccion == Seccion.habitos: PantallaHabitos {
-                width: 100%;
-                height: 100%;
-            }
-            if root.seccion == Seccion.notas: PantallaNotas {
-                width: 100%;
-                height: 100%;
-            }
-            if root.seccion == Seccion.ajustes: PantallaAjustes {
-                width: 100%;
-                height: 100%;
-            }
-
-            if root.error != "": AvisoError {
-                x: Tema.margen;
-                y: parent.height - self.height - Tema.espacio * 3;
-                width: parent.width - 2 * Tema.margen;
-                height: self.preferred-height;
-                mensaje: root.error;
-                cerrado => { root.error = ""; }
-            }
-        }
+    Aviso {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 26px;
+        tope: root.width - 40px;
     }
 }
 
@@ -147,22 +74,26 @@ export component VentanaFallo inherits Window {
     icon: @image-url("../iconos/moon.svg");
     background: Tema.fondo;
     default-font-family: Tema.letra;
+    default-font-size: Tema.cuerpo;
     preferred-width: 480px;
     preferred-height: 200px;
 
     VerticalLayout {
-        padding: Tema.margen;
-        spacing: Tema.espacio * 2;
+        padding: 40px;
+        spacing: 16px;
         alignment: center;
 
         Texto {
             text: "Moon no pudo abrir tus datos.";
-            font-size: Tema.letra-grande;
-            font-weight: 500;
+            color: Tema.texto-fuerte;
+            font-size: 20px;
+            font-weight: 600;
+            accessible-role: text;
         }
         Texto {
             text: root.mensaje;
             wrap: word-wrap;
+            accessible-role: text;
         }
     }
 }

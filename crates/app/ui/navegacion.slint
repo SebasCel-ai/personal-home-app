@@ -1,0 +1,9 @@
+export enum Seccion { home, tareas, proyectos, notas, rutinas, ajustes }
+
+// Rust decide qué se ve; las pantallas solo lo piden.
+export global Navegacion {
+    in property <Seccion> seccion: Seccion.home;
+    callback ir(seccion: Seccion);
+    // Va a la pantalla con ese elemento abierto.
+    callback abrir(seccion: Seccion, id: string);
+}

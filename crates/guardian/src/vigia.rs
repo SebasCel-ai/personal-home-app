@@ -12,7 +12,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chrono::NaiveDate;
 use nucleo::Momento;
 use windows::Win32::{
     Foundation::{HWND, LPARAM, WPARAM},
@@ -297,7 +296,7 @@ impl Vigia {
     /// mirar aunque nadie avise.
     fn revisar(&mut self) -> Duration {
         let ahora = Instant::now();
-        let dia = Momento::ahora().dia;
+        let momento = Momento::ahora();
         if OTRA_AL_FRENTE.take() {
             self.cambio_de_ventana = ahora;
         }
@@ -305,7 +304,7 @@ impl Vigia {
         self.enfocar(ahora);
 
         let Some(objetivo) = &mut self.objetivo else {
-            self.publicar(None, None, None, dia, ahora);
+            self.publicar(None, None, None, &momento, ahora);
             return if recien_cambiada {
                 REVISION_CORTA
             } else {
@@ -359,7 +358,7 @@ impl Vigia {
             let area = area_a_tapar(ventana.cliente(), area_barra, area_pagina);
             (dominio.to_owned(), privada, area)
         });
-        self.publicar(Some(ventana), actual, salud, dia, ahora);
+        self.publicar(Some(ventana), actual, salud, &momento, ahora);
         espera
     }
 
@@ -407,17 +406,21 @@ impl Vigia {
         navegador: Option<Ventana>,
         actual: Option<(String, bool, Area)>,
         salud: Option<Salud>,
-        dia: NaiveDate,
+        momento: &Momento,
         ahora: Instant,
     ) {
         let mut compartido = tomar(&self.compartido);
+        let dia = momento.dia;
         // Primero se cierra lo medido hasta ahora: puede agotar el cupo.
         compartido.medicion.avanzar(None, dia, ahora);
         let sin_contar = compartido.medicion.cupo_sin_entregar(dia) + compartido.cupo_en_camino;
 
         let mut cubierta = None;
         if let (Some(navegador), Some((dominio, privada, area))) = (navegador, actual) {
-            match compartido.politica.decidir(&dominio, privada, sin_contar) {
+            match compartido
+                .politica
+                .decidir(&dominio, privada, sin_contar, momento.hora)
+            {
                 Decision::Cerrado { sitio, motivo } => {
                     cubierta = Some(Cubierta {
                         navegador,

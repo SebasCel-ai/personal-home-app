@@ -1,0 +1,9 @@
+// Sigue la cadena de `app.slint`: esta línea no se toca.
+export * from "pomodoro_datos.slint";
+
+// Lo que Home comparte con Rust.
+export global DatosHome {
+    // El día que se mira, como "Lunes 28".
+    in property <string> dia;
+    in property <string> reloj;
+}

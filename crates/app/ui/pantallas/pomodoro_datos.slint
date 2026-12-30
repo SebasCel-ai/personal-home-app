@@ -1,0 +1,8 @@
+// Sigue la cadena de `app.slint`: esta línea no se toca.
+export * from "tareas_datos.slint";
+
+// Lo que el pomodoro comparte con Rust.
+export global DatosPomodoro {
+    // Cubre toda la ventana, también el lateral.
+    in-out property <bool> abierto;
+}

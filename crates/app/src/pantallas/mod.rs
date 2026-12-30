@@ -1,28 +1,29 @@
-//! Un módulo por pantalla, con el mismo nombre que su archivo `.slint`.
+//! Una pantalla por módulo. Cada una registra sus datos y sus acciones.
 
 mod ajustes;
-mod habitos;
-mod hoy;
+mod home;
 mod notas;
-#[cfg(test)]
-mod recorrido;
+mod pomodoro;
+mod proyectos;
+mod rutinas;
+mod tareas;
 
-use slint::{ModelRc, VecModel};
+use nucleo::Id;
+use slint::SharedString;
 
 use crate::{VentanaPrincipal, contexto::Contexto};
 
 pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
-    // Primero Notas: guarda lo escrito y cambia tareas antes de que otros lean.
+    home::conectar(ctx, ventana);
+    pomodoro::conectar(ctx, ventana);
+    tareas::conectar(ctx, ventana);
     notas::conectar(ctx, ventana);
-    hoy::conectar(ctx, ventana);
-    habitos::conectar(ctx, ventana);
+    proyectos::conectar(ctx, ventana);
+    rutinas::conectar(ctx, ventana);
     ajustes::conectar(ctx, ventana);
-
-    let ctx = ctx.clone();
-    ventana.on_seccion_cambiada(move || ctx.refrescar());
 }
 
-/// Convierte un iterador en un modelo de Slint.
-fn modelo<T: Clone + 'static>(filas: impl IntoIterator<Item = T>) -> ModelRc<T> {
-    ModelRc::new(VecModel::from_iter(filas))
+/// El id como lo recibe Slint: vacío si no hay.
+fn texto(id: Option<Id>) -> SharedString {
+    id.map(|id| id.to_string()).unwrap_or_default().into()
 }

@@ -5,42 +5,54 @@ import "../fuentes/geist-pixel/GeistPixel-Square.ttf";
 import "../fuentes/jetbrains-mono/JetBrainsMono-Regular.ttf";
 import "../fuentes/jetbrains-mono/JetBrainsMono-Medium.ttf";
 
+// Los colores del diseño aprobado. Los que usa un solo dibujo van con él.
 export global Tema {
     out property <string> letra: "Geist";
+    // Para números, horas y fechas cortas.
+    out property <string> letra-mono: "JetBrains Mono";
+    // Solo para el nombre de la app.
+    out property <string> letra-pixel: "Geist Pixel";
+    out property <length> cuerpo: 13px;
 
     out property <color> fondo: #000000;
-    out property <color> lateral: #0E0E0D;
-    out property <color> panel: #181817;
-    out property <color> linea: #30302E;
-    out property <color> texto: #F2F2F0;
-    out property <color> texto-suave: #B4B4B0;
-    // Solo para el punto de lo que toca ahora.
-    out property <color> acento: #FF4438;
+    out property <color> texto: #D4D4D4;
+    out property <color> texto-fuerte: #FFFFFF;
+    out property <color> texto-claro: #EDEDED;
+    out property <color> texto-medio: #A6A6A6;
+    out property <color> texto-suave: #8D8D8D;
+    // Lo que se lee en un campo vacío.
+    out property <color> pista: #777777;
 
-    out property <length> letra-chica: 16px;
-    out property <length> letra-normal: 17px;
-    // Filas de una lista y texto de las notas.
-    out property <length> letra-cuerpo: 18px;
-    out property <length> letra-grande: 20px;
-    out property <length> letra-menu: 22px;
-    out property <length> letra-seccion: 27px;
-    out property <length> letra-titulo: 34px;
+    out property <color> acento: #3D56C6;
+    out property <color> luz: #6C8CFF;
+    out property <color> luz-clara: #9DB1FF;
+    out property <color> borde-luz: #8FA6FF;
+    out property <color> fondo-acento: #1A2142;
 
-    out property <length> espacio: 8px;
-    out property <length> margen: 40px;
-    out property <length> margen-alto: 36px;
-    // Entre los bloques de una pantalla.
-    out property <length> bloque: 36px;
-    out property <length> radio: 14px;
-    out property <length> radio-panel: 20px;
-    // Cerca de 62 caracteres por línea.
-    out property <length> ancho-lectura: 560px;
+    // Solo para lo que quedó de ayer.
+    out property <color> ayer: #FF7A70;
+    out property <color> borde-ayer: #7A2C26;
+
+    // Botones y marcas encendidos.
+    out property <color> principal: #F2F2F2;
+    out property <color> linea: #1A1A1A;
+    out property <color> borde: #333333;
+    out property <color> borde-boton: #3A3A3A;
+    out property <color> borde-panel: #1C1C1C;
 }
 
-// Slint apaga las animaciones si Windows las tiene desactivadas.
+// Ninguna animación pasa de 400 ms ni impide tocar. Slint las apaga si Windows
+// las tiene desactivadas.
 export global Movimiento {
+    // Cambio de pantalla.
+    out property <duration> pantalla: 120ms;
+    // Color y borde al pasar el ratón.
     out property <duration> rapido: 160ms;
-    out property <duration> medio: 240ms;
-    out property <duration> lento: 400ms;
+    // Lo que aparece, se corre o se cierra.
+    out property <duration> medio: 200ms;
+    // Lo que entra desde un lado o cambia de tamaño.
+    out property <duration> lento: 260ms;
+    // El pomodoro que crece desde la luna.
+    out property <duration> crece: 400ms;
     out property <easing> curva: cubic-bezier(0.2, 0.8, 0.2, 1);
 }

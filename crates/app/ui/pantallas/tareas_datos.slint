@@ -1,0 +1,8 @@
+// Sigue la cadena de `app.slint`: esta línea no se toca.
+export * from "proyectos_datos.slint";
+
+// Lo que Tareas comparte con Rust.
+export global DatosTareas {
+    // El id de la tarea con la ficha abierta, o nada.
+    in-out property <string> abierta;
+}

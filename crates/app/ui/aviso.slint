@@ -1,0 +1,60 @@
+import { Movimiento, Tema } from "tema.slint";
+import { Pulsable, Texto } from "componentes.slint";
+
+export global DatosAviso {
+    in property <string> texto;
+    // "Deshacer", "Ver" o nada.
+    in property <string> accion;
+    in property <bool> visto;
+    callback tocar-accion();
+}
+
+// El aviso de abajo. Se conserva su texto mientras se va.
+export component Aviso inherits Rectangle {
+    // Lo más ancho que puede ser.
+    in property <length> tope;
+
+    property <length> ancho-accion: DatosAviso.accion != "" ? accion.preferred-width + 14px : 0px;
+    property <length> cabe: root.tope - 38px - root.ancho-accion;
+
+    width: 38px + mensaje.width + root.ancho-accion;
+    height: max(42px, mensaje.height + 22px);
+    border-width: 1px;
+    border-color: Tema.borde;
+    border-radius: 21px;
+    background: #161616;
+    drop-shadow-offset-y: 16px;
+    drop-shadow-blur: 40px;
+    drop-shadow-color: black;
+    opacity: DatosAviso.visto ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: Movimiento.medio; easing: Movimiento.curva; }
+
+    mensaje := Texto {
+        x: 19px;
+        width: min(self.preferred-width, root.cabe);
+        height: self.preferred-height;
+        text: DatosAviso.texto;
+        color: Tema.texto-fuerte;
+        wrap: word-wrap;
+        accessible-role: text;
+        accessible-live-region: polite;
+    }
+    accion := Pulsable {
+        x: root.width - self.width - 19px;
+        width: self.preferred-width;
+        height: 40px;
+        preferred-width: etiqueta.preferred-width;
+        visible: DatosAviso.accion != "";
+        activo: DatosAviso.visto && DatosAviso.accion != "";
+        radio: 4px;
+        nombre: DatosAviso.accion;
+        pulsado => { DatosAviso.tocar-accion(); }
+
+        etiqueta := Texto {
+            text: DatosAviso.accion;
+            color: Tema.luz;
+            font-weight: 600;
+        }
+    }
+}

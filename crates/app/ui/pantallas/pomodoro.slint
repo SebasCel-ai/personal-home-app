@@ -1,0 +1,8 @@
+import { Tema } from "../tema.slint";
+
+// Cubre la app entera mientras `DatosPomodoro.abierto`.
+export component PantallaPomodoro inherits Rectangle {
+    background: Tema.fondo;
+    // Nada de lo que tapa recibe el ratón.
+    TouchArea { }
+}

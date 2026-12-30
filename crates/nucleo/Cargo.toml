@@ -7,6 +7,6 @@ publish.workspace = true
 
 [dependencies]
 chrono.workspace = true
-rusqlite.workspace = true
+rusqlite = { workspace = true, features = ["fallible_uint"] }
 thiserror.workspace = true
 uuid.workspace = true

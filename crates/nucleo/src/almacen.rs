@@ -3,7 +3,10 @@ use std::{collections::HashSet, path::Path, time::Duration};
 use chrono::Utc;
 use rusqlite::{Connection, TransactionBehavior};
 
-use crate::{Error, Resultado, ajustes, dia, habitos, notas, sitios, tareas};
+use crate::{
+    Error, Resultado, ajustes, anteriores, bloqueo, carpetas, elementos, pomodoro, proyectos,
+    rutinas,
+};
 
 /// Un cambio de esquema. Ya publicado, no se edita: se agrega otro.
 ///
@@ -12,15 +15,30 @@ use crate::{Error, Resultado, ajustes, dia, habitos, notas, sitios, tareas};
 pub(crate) struct Migracion {
     pub nombre: &'static str,
     pub sql: &'static str,
+    /// Lo que no cabe en SQL. Va después y solo usa consultas propias: el resto
+    /// del código puede esperar columnas que aún no existen.
+    pub paso: Option<fn(&Connection) -> Resultado<()>>,
 }
 
-const AREAS: [&[Migracion]; 6] = [
-    tareas::MIGRACIONES,
-    dia::MIGRACIONES,
-    habitos::MIGRACIONES,
-    notas::MIGRACIONES,
+impl Migracion {
+    pub const fn sql(nombre: &'static str, sql: &'static str) -> Self {
+        Self {
+            nombre,
+            sql,
+            paso: None,
+        }
+    }
+}
+
+const AREAS: [&[Migracion]; 8] = [
+    anteriores::MIGRACIONES,
     ajustes::MIGRACIONES,
-    sitios::MIGRACIONES,
+    bloqueo::MIGRACIONES,
+    rutinas::MIGRACIONES,
+    pomodoro::MIGRACIONES,
+    proyectos::MIGRACIONES,
+    carpetas::MIGRACIONES,
+    elementos::MIGRACIONES,
 ];
 
 /// La base de datos. Cada área agrega sus operaciones en su `datos.rs`.
@@ -61,9 +79,14 @@ fn migrar(conexion: &mut Connection) -> Resultado<()> {
         .prepare("SELECT nombre FROM migraciones")?
         .query_map([], |fila| fila.get(0))?
         .collect::<Result<_, _>>()?;
+    let mut cambio = false;
     for migracion in AREAS.into_iter().flatten() {
         if !aplicadas.remove(migracion.nombre) {
             tx.execute_batch(migracion.sql)?;
+            if let Some(paso) = migracion.paso {
+                paso(&tx)?;
+            }
+            cambio = true;
             tx.execute(
                 "INSERT INTO migraciones (nombre, aplicada_en) VALUES (?1, ?2)",
                 (migracion.nombre, Utc::now()),
@@ -72,6 +95,9 @@ fn migrar(conexion: &mut Connection) -> Resultado<()> {
     }
     if !aplicadas.is_empty() {
         return Err(Error::DatosMasNuevos);
+    }
+    if cambio {
+        elementos::reparar(&tx)?;
     }
     tx.commit()?;
     Ok(())

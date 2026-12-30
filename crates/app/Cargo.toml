@@ -11,9 +11,7 @@ chrono.workspace = true
 directories.workspace = true
 guardian.workspace = true
 nucleo.workspace = true
-rfd = { version = "0.18.0", default-features = false }
 slint.workspace = true
-webbrowser = "1.2.9"
 
 [build-dependencies]
 slint-build.workspace = true

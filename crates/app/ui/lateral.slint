@@ -1,0 +1,296 @@
+import { Movimiento, Tema } from "tema.slint";
+import { Icono, Iconos } from "iconos.slint";
+import { Consejo, Marca, Mono, Pulsable, Texto } from "componentes.slint";
+import { Navegacion, Seccion } from "navegacion.slint";
+
+export struct RutinaLateral {
+    id: string,
+    nombre: string,
+    inicial: string,
+    // Vacía si no tiene.
+    hora: string,
+    hecha: bool,
+    // Se puede empezar ya: no tiene hora ni está en proceso.
+    empezable: bool,
+    // Los puntos de las últimas seis semanas, como trazos.
+    libres: string,
+    faltas: string,
+    hechas: string,
+    // El aro de hoy mientras está sin hacer.
+    aro: string,
+}
+
+export global DatosLateral {
+    in property <[RutinaLateral]> rutinas;
+    callback marcar(id: string, hecha: bool);
+    callback empezar(id: string);
+}
+
+struct Entrada {
+    seccion: Seccion,
+    nombre: string,
+    icono: string,
+}
+
+global Menu {
+    out property <[Entrada]> entradas: [
+        { seccion: Seccion.home, nombre: "Home", icono: Iconos.home },
+        { seccion: Seccion.tareas, nombre: "Tareas", icono: Iconos.tareas },
+        { seccion: Seccion.proyectos, nombre: "Proyectos", icono: Iconos.proyectos },
+        { seccion: Seccion.notas, nombre: "Notas", icono: Iconos.notas },
+        { seccion: Seccion.rutinas, nombre: "Rutinas", icono: Iconos.rutinas },
+        { seccion: Seccion.ajustes, nombre: "Ajustes", icono: Iconos.ajustes },
+    ];
+}
+
+component Luna inherits Image {
+    source: @image-url("../iconos/moon.svg");
+    width: 24px;
+    height: 24px;
+}
+
+component Enlace inherits Pulsable {
+    in property <Entrada> entrada;
+    property <bool> aqui: Navegacion.seccion == root.entrada.seccion;
+    property <color> tinta: root.aqui ? Tema.texto-fuerte : root.encima ? Tema.texto-claro : Tema.texto-suave;
+
+    nombre: root.entrada.nombre;
+    height: 34px;
+    border-radius: 8px;
+    radio: 8px;
+    background: root.aqui ? #161616 : root.encima ? #111111 : transparent;
+    pulsado => { Navegacion.ir(root.entrada.seccion); }
+    animate background, tinta { duration: Movimiento.rapido; }
+
+    Icono {
+        x: 10px;
+        commands: root.entrada.icono;
+        color: root.tinta;
+    }
+    Texto {
+        x: 38px;
+        width: parent.width - 48px;
+        text: root.entrada.nombre;
+        color: root.tinta;
+    }
+}
+
+component EnlaceAngosto inherits Pulsable {
+    in property <Entrada> entrada;
+    property <bool> aqui: Navegacion.seccion == root.entrada.seccion;
+
+    nombre: root.entrada.nombre;
+    width: 40px;
+    height: 36px;
+    border-radius: 9px;
+    radio: 9px;
+    background: root.aqui ? #1A1A1A : root.encima ? #141414 : transparent;
+    pulsado => { Navegacion.ir(root.entrada.seccion); }
+
+    Icono {
+        width: 17px;
+        commands: root.entrada.icono;
+        color: root.aqui || root.encima ? Tema.texto-fuerte : Tema.texto-suave;
+    }
+    Tooltip { Consejo { texto: root.entrada.nombre; } }
+}
+
+component Puntos inherits Path {
+    in property <brush> color;
+    x: 0px;
+    y: 0px;
+    width: 172px;
+    height: 34px;
+    viewbox-width: 172;
+    viewbox-height: 34;
+    fill: self.color;
+}
+
+component Rutina inherits Rectangle {
+    in property <RutinaLateral> rutina;
+
+    height: 66px;
+
+    HorizontalLayout {
+        x: 10px;
+        y: 0px;
+        width: parent.width - 20px;
+        height: 32px;
+        spacing: 8px;
+
+        Pulsable {
+            horizontal-stretch: 1;
+            nombre: root.rutina.nombre;
+            pulsado => { Navegacion.abrir(Seccion.rutinas, root.rutina.id); }
+            Texto {
+                width: parent.width;
+                text: root.rutina.nombre;
+                color: root.rutina.hecha ? Tema.texto-suave : Tema.texto-claro;
+            }
+        }
+        if root.rutina.hora != "": Mono {
+            text: root.rutina.hora;
+            accessible-role: text;
+        }
+        if root.rutina.empezable: VerticalLayout {
+            alignment: center;
+            empezar := Pulsable {
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                radio: 12px;
+                background: self.encima ? #242424 : transparent;
+                nombre: "Hacer ahora: " + root.rutina.nombre;
+                pulsado => { DatosLateral.empezar(root.rutina.id); }
+                Path {
+                    width: 9px;
+                    height: 10px;
+                    viewbox-width: 9;
+                    viewbox-height: 10;
+                    commands: Iconos.empezar;
+                    fill: empezar.encima ? Tema.texto-fuerte : Tema.texto-suave;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Marca {
+                puesta: root.rutina.hecha;
+                nombre: (root.rutina.hecha ? "Desmarcar " : "Marcar ") + root.rutina.nombre;
+                pulsado => { DatosLateral.marcar(root.rutina.id, !root.rutina.hecha); }
+            }
+        }
+    }
+
+    Rectangle {
+        x: 10px;
+        y: 32px;
+        width: 172px;
+        height: 34px;
+        accessible-role: image;
+        accessible-label: root.rutina.nombre + ", últimas seis semanas";
+
+        Puntos { commands: root.rutina.libres; color: #303030; }
+        Puntos { commands: root.rutina.faltas; color: #2A2A2A; }
+        Puntos { commands: root.rutina.hechas; color: Tema.texto; }
+        Puntos { commands: root.rutina.aro; color: Tema.texto-claro; }
+    }
+}
+
+component RutinaAngosta inherits Pulsable {
+    in property <RutinaLateral> rutina;
+
+    nombre: (root.rutina.hecha ? "Desmarcar " : "Marcar ") + root.rutina.nombre;
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    radio: 16px;
+    border-width: 1.5px;
+    border-color: root.rutina.hecha ? Tema.texto-claro : root.encima ? Tema.texto-fuerte : #5A5A5A;
+    background: root.rutina.hecha ? Tema.texto-claro : transparent;
+    pulsado => { DatosLateral.marcar(root.rutina.id, !root.rutina.hecha); }
+
+    Texto {
+        text: root.rutina.inicial;
+        color: root.rutina.hecha ? Tema.fondo : Tema.texto;
+        font-weight: 500;
+    }
+    Tooltip { Consejo { texto: root.rutina.nombre; } }
+}
+
+export component Lateral inherits Rectangle {
+    in property <bool> angosto;
+    property <bool> con-rutinas: Navegacion.seccion != Seccion.rutinas;
+
+    width: root.angosto ? 64px : 222px;
+
+    Rectangle {
+        x: parent.width - self.width;
+        width: 1px;
+        background: Tema.linea;
+    }
+
+    if !root.angosto: Rectangle {
+        Luna { x: 24px; y: 22px; }
+        Texto {
+            x: 60px;
+            y: 18px;
+            height: 32px;
+            text: "Moon";
+            color: Tema.texto-fuerte;
+            font-family: Tema.letra-pixel;
+            font-size: 17px;
+        }
+        VerticalLayout {
+            x: 14px;
+            y: 66px;
+            width: parent.width - 29px;
+            height: self.preferred-height;
+            spacing: 2px;
+            for entrada in Menu.entradas: Enlace { entrada: entrada; }
+        }
+        if root.con-rutinas: Texto {
+            x: 24px;
+            y: 310px;
+            height: 19px;
+            text: "Rutinas";
+            color: Tema.texto-claro;
+            font-weight: 500;
+            accessible-role: text;
+        }
+        if root.con-rutinas: Flickable {
+            x: 14px;
+            y: 337px;
+            width: parent.width - 29px;
+            height: max(0px, parent.height - self.y - 26px);
+            content-width: self.width;
+            content-height: lista.preferred-height;
+            mouse-drag-pan-enabled: false;
+
+            lista := VerticalLayout {
+                y: 0px;
+                width: 100%;
+                height: self.preferred-height;
+                spacing: 14px;
+                for rutina in DatosLateral.rutinas: Rutina { rutina: rutina; }
+            }
+        }
+    }
+
+    if root.angosto: VerticalLayout {
+        x: 0px;
+        y: 22px;
+        width: parent.width - 1px;
+        height: self.preferred-height;
+
+        HorizontalLayout {
+            alignment: center;
+            padding-bottom: 20px;
+            Luna { }
+        }
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                spacing: 4px;
+                for entrada in Menu.entradas: EnlaceAngosto { entrada: entrada; }
+            }
+        }
+        if root.con-rutinas: HorizontalLayout {
+            alignment: center;
+            padding-top: 22px;
+            Rectangle {
+                width: 32px;
+                Rectangle {
+                    y: 0px;
+                    height: 1px;
+                    background: #1E1E1E;
+                }
+                VerticalLayout {
+                    padding-top: 21px;
+                    spacing: 12px;
+                    for rutina in DatosLateral.rutinas: RutinaAngosta { rutina: rutina; }
+                }
+            }
+        }
+    }
+}

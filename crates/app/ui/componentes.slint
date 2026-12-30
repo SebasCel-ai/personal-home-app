@@ -1,47 +1,47 @@
 import { Movimiento, Tema } from "tema.slint";
+import { Icono, Iconos } from "iconos.slint";
 
-// Marca lo que toca ahora. Uno por pantalla como máximo.
-export component PuntoAhora inherits Rectangle {
-    width: 11px;
-    height: 11px;
-    border-radius: 5.5px;
-    background: Tema.acento;
-}
+// Texto
 
+// 13 px con el renglón de 1,45 del diseño: Geist trae 1,3 de fábrica.
 export component Texto inherits Text {
     color: Tema.texto;
-    font-size: Tema.letra-normal;
+    font-size: Tema.cuerpo;
+    line-height-factor: 1.1154;
     vertical-alignment: center;
     overflow: elide;
 }
 
-export component TextoSuave inherits Texto {
+// Números, horas y fechas cortas.
+export component Mono inherits Text {
     color: Tema.texto-suave;
+    font-family: Tema.letra-mono;
+    font-size: 12px;
+    vertical-alignment: center;
 }
 
-export component Subtitulo inherits TextoSuave {
-    font-weight: 500;
+// El nombre de la pantalla.
+export component Titulo inherits Texto {
+    color: Tema.texto-fuerte;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.4px;
+    horizontal-stretch: 0;
+    accessible-role: text;
 }
 
-// Texto menor: estados, fechas y notas al margen.
-export component Detalle inherits TextoSuave {
-    font-size: Tema.letra-chica;
-}
+// Lo que se toca
 
-// El borde que muestra dónde está el teclado.
-export component Foco inherits Rectangle {
-    in property <bool> visto;
-    border-width: 2px;
-    border-color: self.visto ? Tema.texto : transparent;
-}
-
-// Lo que se pulsa con el ratón, con Espacio o con Entrar.
+// Se pulsa con el ratón, con Espacio o con Entrar. El borde del teclado solo se
+// ve al llegar con Tab. `radio` es el de su propia esquina.
 export component Pulsable inherits Rectangle {
     // Lo que dice un lector de pantalla.
     in property <string> nombre;
     in property <bool> activo: true;
+    in property <length> radio;
     out property <bool> enfocado: foco.has-focus;
-    out property <bool> encima: zona.has-hover;
+    out property <bool> encima: zona.has-hover && root.activo;
+    out property <bool> apretado: zona.pressed;
     callback pulsado();
     forward-focus: foco;
 
@@ -64,6 +64,15 @@ export component Pulsable inherits Rectangle {
             reject
         }
     }
+    if foco.has-focus: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        border-width: 2px;
+        border-color: Tema.texto-claro;
+        border-radius: root.radio + 4px;
+    }
     zona := TouchArea {
         enabled: root.activo;
         mouse-cursor: pointer;
@@ -72,105 +81,310 @@ export component Pulsable inherits Rectangle {
     @children
 }
 
-// Una acción de solo texto, con `margen` de aire a cada lado.
-export component Accion inherits Pulsable {
-    in property <string> texto;
-    // Para opciones que quedan marcadas, como las de un grupo.
-    in property <bool> marcable: false;
-    in property <bool> elegido: false;
-    in property <TextHorizontalAlignment> alineacion: center;
-    in property <length> letra: Tema.letra-chica;
-    in property <length> margen: 10px;
-    in property <int> peso: root.marcable ? (root.elegido ? 600 : 400) : 500;
+// El círculo para marcar algo como hecho.
+export component Marca inherits Pulsable {
+    in property <bool> puesta;
+    in property <length> lado: 18px;
+    property <brush> tinta: root.puesta ? Tema.fondo : root.encima ? Tema.texto-suave : transparent;
 
-    nombre: root.texto;
-    height: 36px;
-    preferred-width: etiqueta.preferred-width + 2 * root.margen;
-    min-width: self.preferred-width;
-    horizontal-stretch: 0;
-    opacity: root.activo ? 1 : 0.45;
-    animate opacity { duration: Movimiento.medio; easing: Movimiento.curva; }
+    width: root.lado;
+    height: root.lado;
+    radio: root.lado / 2;
+    border-radius: root.lado / 2;
+    border-width: 1.5px;
+    border-color: root.puesta ? Tema.texto-claro : root.encima ? Tema.texto-fuerte : #6A6A6A;
+    background: root.puesta ? Tema.texto-claro : transparent;
+    opacity: root.activo ? 1 : 0.35;
+    accessible-checkable: true;
+    accessible-checked: root.puesta;
+    animate background, border-color, tinta { duration: Movimiento.rapido; }
 
-    accessible-checkable: root.marcable;
-    accessible-checked: root.elegido;
-
-    Foco {
-        border-radius: 10px;
-        visto: root.enfocado;
-    }
-
-    etiqueta := Texto {
-        x: root.margen;
-        width: parent.width - 2 * root.margen;
-        text: root.texto;
-        color: root.encima || root.elegido || (!root.marcable && root.enfocado) ? Tema.texto : Tema.texto-suave;
-        font-size: root.letra;
-        font-weight: root.peso;
-        horizontal-alignment: root.alineacion;
-        accessible-role: none;
-        animate color { duration: Movimiento.rapido; easing: Movimiento.curva; }
+    Icono {
+        width: 10px;
+        caja-ancho: 10;
+        grosor: 1.8;
+        commands: Iconos.hecho;
+        color: root.tinta;
     }
 }
 
-// La misma acción, al tamaño del texto normal.
-export component Boton inherits Accion {
-    height: 40px;
-    letra: Tema.letra-normal;
-    margen: 8px;
+// Un botón de 24 px con solo un ícono, que va como hijo.
+export component Chico inherits Pulsable {
+    out property <color> tinta: root.encima ? Tema.texto-fuerte : Tema.texto-suave;
+
+    width: 24px;
+    height: 24px;
+    radio: 12px;
+    border-radius: 12px;
+    background: root.encima ? #242424 : transparent;
 }
 
-// La acción principal: una por pantalla.
-export component BotonPrincipal inherits Pulsable {
+// Un botón redondo con borde. El ícono va como hijo.
+export component Redondo inherits Pulsable {
+    in property <length> lado: 40px;
+
+    width: root.lado;
+    height: root.lado;
+    radio: root.lado / 2;
+    border-radius: root.lado / 2;
+    border-width: 1px;
+    border-color: root.encima ? Tema.texto-suave : Tema.borde-boton;
+}
+
+// El botón blanco con el más.
+export component BotonMas inherits Pulsable {
+    in property <length> lado: 40px;
+
+    width: root.lado;
+    height: root.lado;
+    radio: root.lado / 2;
+    border-radius: root.lado / 2;
+    background: Tema.principal;
+
+    Icono {
+        width: root.lado >= 40px ? 16px : 14px;
+        caja-ancho: 14;
+        grosor: 1.8;
+        commands: Iconos.mas;
+        color: Tema.fondo;
+    }
+}
+
+// La acción principal.
+export component Primario inherits Pulsable {
     in property <string> texto;
-    // A cada lado del texto.
-    in property <length> aire: 28px;
+    in property <length> alto: 40px;
+    in property <length> aire: 20px;
+    in property <length> letra: Tema.cuerpo;
 
     nombre: root.texto;
-    height: 56px;
+    height: root.alto;
     preferred-width: etiqueta.preferred-width + 2 * root.aire;
     min-width: self.preferred-width;
     horizontal-stretch: 0;
-
-    Foco {
-        x: -4px;
-        y: -4px;
-        width: parent.width + 8px;
-        height: parent.height + 8px;
-        border-radius: 32px;
-        visto: root.enfocado;
-    }
+    radio: root.alto / 2;
 
     Rectangle {
-        border-radius: 28px;
-        background: root.encima ? Tema.texto-suave : Tema.texto;
-        animate background { duration: Movimiento.rapido; easing: Movimiento.curva; }
+        width: parent.width * (root.apretado ? 0.97 : 1);
+        height: parent.height * (root.apretado ? 0.97 : 1);
+        border-radius: self.height / 2;
+        background: root.encima ? Tema.texto-fuerte : Tema.principal;
+        animate width, height, background { duration: Movimiento.rapido; }
 
         etiqueta := Texto {
-            x: 16px;
-            width: parent.width - 32px;
             text: root.texto;
             color: Tema.fondo;
-            font-size: Tema.letra-cuerpo;
+            font-size: root.letra;
             font-weight: 600;
-            horizontal-alignment: center;
             accessible-role: none;
         }
     }
 }
 
+export component Secundario inherits Pulsable {
+    in property <string> texto;
+
+    nombre: root.texto;
+    height: 44px;
+    preferred-width: etiqueta.preferred-width + 38px;
+    min-width: self.preferred-width;
+    horizontal-stretch: 0;
+    radio: 22px;
+    border-radius: 22px;
+    border-width: 1px;
+    border-color: root.encima ? Tema.texto-suave : Tema.borde-boton;
+
+    etiqueta := Texto {
+        text: root.texto;
+        color: Tema.texto-claro;
+        font-weight: 500;
+        accessible-role: none;
+    }
+}
+
+// Una opción de un grupo: la elegida queda en blanco.
+export component Opcion inherits Pulsable {
+    in property <string> texto;
+    in property <bool> elegida;
+
+    nombre: root.texto;
+    height: 30px;
+    preferred-width: max(30px, etiqueta.preferred-width + 24px);
+    min-width: self.preferred-width;
+    horizontal-stretch: 0;
+    radio: 15px;
+    border-radius: 15px;
+    border-width: 1px;
+    border-color: root.elegida ? Tema.principal : root.encima ? #6A6A6A : #2A2A2A;
+    background: root.elegida ? Tema.principal : transparent;
+    opacity: root.activo ? 1 : 0.35;
+    accessible-checkable: true;
+    accessible-checked: root.elegida;
+
+    etiqueta := Texto {
+        text: root.texto;
+        color: root.elegida ? Tema.fondo : root.encima ? Tema.texto-fuerte : Tema.texto-medio;
+        font-size: 12px;
+        font-weight: root.elegida ? 500 : 400;
+        accessible-role: none;
+    }
+}
+
+// Los puntos de la fricción, de uno a tres.
+export component Friccion inherits HorizontalLayout {
+    in property <int> nivel;
+    in property <brush> color;
+    in property <length> punto: 5px;
+
+    height: root.punto;
+    spacing: 7px - root.punto;
+    for _ in root.nivel: Rectangle {
+        width: root.punto;
+        height: root.punto;
+        border-radius: root.punto / 2;
+        background: root.color;
+    }
+}
+
+// Una propiedad de una tarea: su valor o, si está vacía, lo que falta poner.
+export component Pastilla inherits Pulsable {
+    in property <string> texto;
+    // Con borde punteado: todavía no tiene valor.
+    in property <bool> vacia;
+    // Su menú está abierto.
+    in property <bool> abierta;
+    // En una caja de 15 × 13, como los de carpeta y proyecto.
+    in property <string> icono;
+    // Los puntos de la fricción.
+    in property <int> puntos;
+    property <color> tinta: root.abierta || (root.vacia && root.encima) ? Tema.texto-fuerte
+        : root.vacia ? #9A9A9A : Tema.texto-claro;
+
+    nombre: root.texto;
+    height: 28px;
+    preferred-width: fila.preferred-width;
+    min-width: self.preferred-width;
+    horizontal-stretch: 0;
+    radio: 14px;
+    border-radius: 14px;
+    border-width: root.punteada ? 0px : 1px;
+    border-color: root.abierta ? Tema.borde-luz : root.encima ? #6A6A6A : #262626;
+    background: root.vacia ? transparent : #1B1B1B;
+
+    property <bool> punteada: root.vacia && !root.abierta;
+
+    if root.punteada: Path {
+        property <float> w: root.width / 1px;
+        width: root.width;
+        height: root.height;
+        viewbox-width: self.w;
+        viewbox-height: 28;
+        commands: "M14 .5H" + (self.w - 14) + "a13.5 13.5 0 0 1 0 27H14a13.5 13.5 0 0 1 0-27z";
+        stroke: root.encima ? #6A6A6A : Tema.borde;
+        stroke-width: 1px;
+        stroke-dash-array: [3px, 3px];
+    }
+
+    fila := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 7px;
+        if root.puntos > 0: VerticalLayout {
+            alignment: center;
+            Friccion { nivel: root.puntos; color: root.tinta; }
+        }
+        if root.icono != "": VerticalLayout {
+            alignment: center;
+            Icono {
+                width: 12px;
+                caja-ancho: 15;
+                caja-alto: 13;
+                grosor: 1.5;
+                commands: root.icono;
+                color: root.tinta;
+            }
+        }
+        Texto {
+            text: root.texto;
+            color: root.tinta;
+            font-size: 12px;
+            overflow: clip;
+            accessible-role: none;
+        }
+    }
+}
+
+// El nombre de un proyecto o una carpeta. La grande se puede tocar.
+export component Etiqueta inherits Pulsable {
+    in property <string> texto;
+    in property <string> icono: Iconos.proyecto;
+    in property <bool> grande;
+    property <color> tinta: root.grande ? Tema.texto-claro : #C4C4C4;
+
+    activo: root.grande;
+    nombre: root.texto;
+    accessible-role: root.grande ? button : text;
+    height: root.grande ? 26px : 21px;
+    max-width: root.grande ? 260px : 150px;
+    preferred-width: min(self.max-width, fila.preferred-width);
+    min-width: 0px;
+    horizontal-stretch: 0;
+    radio: self.height / 2;
+    border-radius: self.height / 2;
+    border-width: 1px;
+    border-color: root.encima ? #6A6A6A : #2C2C2C;
+    background: #1B1B1B;
+
+    fila := HorizontalLayout {
+        padding-left: root.grande ? 11px : 9px;
+        padding-right: root.grande ? 13px : 10px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Icono {
+                width: 12px;
+                caja-ancho: 15;
+                caja-alto: 13;
+                grosor: 1.5;
+                commands: root.icono;
+                color: root.tinta;
+            }
+        }
+        Texto {
+            horizontal-stretch: 1;
+            text: root.texto;
+            color: root.tinta;
+            font-size: root.grande ? 12px : 11px;
+            font-weight: root.grande ? 500 : 400;
+            accessible-role: none;
+        }
+    }
+}
+
+// Texto que se escribe
+
+// Una línea sin marco: el borde, si lleva, lo pone quien lo usa.
 export component Campo inherits Rectangle {
     in property <string> pista;
-    in property <brush> fondo: Tema.panel;
-    // El borde cuando no se está escribiendo.
-    in property <color> borde: transparent;
-    in property <length> margen: 14px;
+    // Lo que dice un lector de pantalla. Sin él se lee la pista.
+    in property <string> nombre;
+    in property <length> letra: Tema.cuerpo;
+    in property <int> peso: 400;
+    in property <length> entre-letras: 0px;
+    in property <color> tinta: Tema.texto;
+    in property <string> familia: Tema.letra;
     in-out property <string> texto <=> entrada.text;
-    callback cambiado();
+    out property <bool> enfocado: entrada.has-focus;
+    // Cada vez que se escribe.
+    callback cambiado(texto: string);
+    // Con Entrar.
     callback aceptado(texto: string);
     // Con Escape.
     callback cancelado();
-    // Con la flecha hacia abajo.
-    callback bajar();
+    // Las demás teclas, antes que el campo. Devuelve si ya la atendió.
+    callback tecla(evento: KeyEvent) -> bool;
+    // Perdió el foco.
+    callback dejado();
     forward-focus: entrada;
 
     // Deja el texto elegido, para reemplazarlo al escribir.
@@ -179,175 +393,292 @@ export component Campo inherits Rectangle {
         entrada.select-all();
     }
 
-    height: 48px;
     horizontal-stretch: 1;
-    border-radius: Tema.radio;
-    border-width: entrada.has-focus ? 2px : 1px;
-    border-color: entrada.has-focus ? Tema.texto : root.borde;
-    background: root.fondo;
-    animate border-color { duration: Movimiento.rapido; easing: Movimiento.curva; }
+    min-height: entrada.preferred-height;
+    clip: true;
 
-    if entrada.text == "": TextoSuave {
-        x: root.margen;
-        width: parent.width - 2 * root.margen;
+    if entrada.text == "": Texto {
+        x: 0px;
+        width: parent.width;
         text: root.pista;
+        color: Tema.pista;
+        font-size: root.letra;
+        font-weight: root.peso;
+        font-family: root.familia;
+        letter-spacing: root.entre-letras;
         accessible-role: none;
     }
 
+    entrada := TextInput {
+        x: 0px;
+        width: max(parent.width, self.preferred-width + 2px);
+        height: 100%;
+        color: root.tinta;
+        font-size: root.letra;
+        font-weight: root.peso;
+        font-family: root.familia;
+        letter-spacing: root.entre-letras;
+        selection-background-color: Tema.acento;
+        selection-foreground-color: Tema.texto-fuerte;
+        vertical-alignment: center;
+        single-line: true;
+        accessible-role: text-input;
+        accessible-label: root.nombre != "" ? root.nombre : root.pista;
+        accessible-placeholder-text: root.pista;
+        // Un texto largo se corre para que el cursor quede a la vista.
+        cursor-position-changed(punto) => {
+            if (punto.x + self.x < 0px) {
+                self.x = -punto.x;
+            } else if (punto.x + self.x > parent.width - 2px) {
+                self.x = parent.width - punto.x - 2px;
+            }
+        }
+        edited => { root.cambiado(self.text); }
+        accepted => { root.aceptado(self.text); }
+        changed has-focus => {
+            if (!self.has-focus) {
+                root.dejado();
+            }
+        }
+        key-pressed(evento) => {
+            if (root.tecla(evento)) {
+                return accept;
+            }
+            if (evento.text == Key.Escape) {
+                root.cancelado();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+// Menús que salen de un botón
+
+export struct OpcionMenu {
+    id: string,
+    nombre: string,
+    elegida: bool,
+    // A la derecha: cuántas hay.
+    cuenta: string,
+    // Los de la fricción.
+    puntos: int,
+    // En una caja de 15 × 13.
+    icono: string,
+}
+
+// El fondo de un menú o de una ventana chica. Crece desde el botón que lo abrió.
+export component Globo inherits Rectangle {
+    in property <length> aire: 6px;
+    // La esquina de donde sale.
+    in property <bool> desde-derecha;
+    property <float> abierto: 0;
+
+    init => { self.abierto = 1; }
+    animate abierto { duration: Movimiento.rapido; easing: Movimiento.curva; }
+
     Rectangle {
-        x: root.margen;
-        width: parent.width - 2 * root.margen;
+        x: root.desde-derecha ? parent.width - self.width : 0px;
+        y: 0px;
+        width: parent.width * (0.92 + 0.08 * root.abierto);
+        height: parent.height * (0.92 + 0.08 * root.abierto);
+        opacity: root.abierto;
         clip: true;
-
-        entrada := TextInput {
-            x: 0px;
-            width: max(parent.width, self.preferred-width + 2px);
-            height: 100%;
-            color: Tema.texto;
-            font-size: Tema.letra-normal;
-            selection-background-color: Tema.linea;
-            selection-foreground-color: Tema.texto;
-            vertical-alignment: center;
-            single-line: true;
-            accessible-role: text-input;
-            accessible-label: root.pista;
-            // Un texto largo se corre para que el cursor quede a la vista.
-            cursor-position-changed(punto) => {
-                if (punto.x + self.x < 0px) {
-                    self.x = -punto.x;
-                } else if (punto.x + self.x > parent.width - 2px) {
-                    self.x = parent.width - punto.x - 2px;
-                }
-            }
-            edited => { root.cambiado(); }
-            accepted => { root.aceptado(self.text); }
-            key-pressed(evento) => {
-                if (evento.text == Key.DownArrow) {
-                    root.bajar();
-                    return accept;
-                }
-                if (evento.text == Key.Escape) {
-                    root.cancelado();
-                }
-                reject
-            }
-        }
-    }
-}
-
-// Barra de desplazamiento delgada. Solo se ve si hay más contenido.
-export component Barra inherits Rectangle {
-    in property <length> visible-alto;
-    in property <length> total;
-    in-out property <length> desplazado;
-
-    property <length> sobra: max(1px, root.total - root.visible-alto);
-    property <length> pulgar: max(24px, root.height * (root.visible-alto / max(1px, root.total)));
-    property <length> recorrido: max(1px, root.height - root.pulgar);
-    property <bool> tomada: arrastre.has-hover || arrastre.pressed;
-
-    width: 12px;
-    visible: root.total > root.visible-alto + 1px;
-
-    Rectangle {
-        x: parent.width - self.width;
-        y: root.recorrido * clamp(-root.desplazado / root.sobra, 0, 1);
-        width: root.tomada ? 6px : 3px;
-        height: root.pulgar;
-        border-radius: self.width / 2;
-        background: root.tomada ? Tema.texto-suave : Tema.linea;
-        animate width, background { duration: Movimiento.rapido; easing: Movimiento.curva; }
-    }
-
-    arrastre := TouchArea {
-        property <length> inicio;
-        pointer-event(evento) => {
-            if (evento.kind == PointerEventKind.down) {
-                self.inicio = root.desplazado;
-            }
-        }
-        moved => {
-            if (self.pressed) {
-                root.desplazado = clamp(
-                    self.inicio - (self.mouse-y - self.pressed-y) * (root.sobra / root.recorrido),
-                    -root.sobra, 0px);
-            }
-        }
-    }
-}
-
-// Contenido que se desplaza. `barra` aleja la barra del borde derecho.
-export component Desplazable inherits Rectangle {
-    in property <length> barra: 0px;
-    in-out property <length> contenido-y <=> vista.content-y;
-    out property <length> alto-contenido: vista.content-height;
-
-    min-height: 40px;
-    horizontal-stretch: 1;
-    vertical-stretch: 1;
-
-    vista := Flickable {
-        width: 100%;
-        height: 100%;
-        mouse-drag-pan-enabled: false;
-        content-width: self.width;
-        @children
-    }
-
-    Barra {
-        x: root.width - self.width + root.barra;
-        height: 100%;
-        visible-alto: vista.height;
-        total: vista.content-height;
-        desplazado <=> vista.content-y;
-    }
-}
-
-// Una pantalla que se desplaza entera, con sus márgenes.
-export component Pantalla inherits Rectangle {
-    Desplazable {
-        barra: -4px;
+        border-width: 1px;
+        border-color: #363636;
+        border-radius: 14px;
+        background: #151515;
 
         VerticalLayout {
-            // Nada se encoge: si no cabe, se desplaza.
-            min-height: self.preferred-height;
-            padding: Tema.margen;
-            padding-top: Tema.margen-alto;
-            padding-bottom: Tema.margen-alto;
-            spacing: Tema.bloque;
-            alignment: start;
+            x: root.desde-derecha ? parent.width - self.width : 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            padding: root.aire + 1px;
             @children
         }
     }
 }
 
-// Los errores al guardar se ven aquí hasta que la persona los cierra.
-export component AvisoError inherits Rectangle {
-    in property <string> mensaje;
-    callback cerrado();
+component FilaMenu inherits Rectangle {
+    in property <OpcionMenu> opcion;
+    // La que se elige con Entrar.
+    in property <bool> senalada;
+    out property <bool> encima: zona.has-hover;
+    callback pulsado();
+    property <bool> clara: root.opcion.elegida || root.encima || root.senalada;
 
-    background: Tema.panel;
-    border-radius: Tema.radio-panel;
+    height: 34px;
+    border-radius: 9px;
+    background: root.opcion.elegida ? Tema.fondo-acento : root.clara ? #222222 : transparent;
+    accessible-role: list-item;
+    accessible-label: root.opcion.nombre;
+    accessible-item-selected: root.opcion.elegida;
+    accessible-action-default => { root.pulsado(); }
 
+    zona := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pulsado(); }
+    }
     HorizontalLayout {
-        padding: 18px;
-        padding-left: 24px;
-        spacing: Tema.espacio * 2;
-
-        Texto {
-            text: root.mensaje;
-            wrap: word-wrap;
-            horizontal-stretch: 1;
-            accessible-role: text;
-            accessible-live-region: assertive;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        if root.opcion.icono != "": HorizontalLayout {
+            padding-right: 9px;
+            VerticalLayout {
+                alignment: center;
+                Icono {
+                    width: 13px;
+                    caja-ancho: 15;
+                    caja-alto: 13;
+                    commands: root.opcion.icono;
+                    color: Tema.texto-suave;
+                }
+            }
         }
-
-        VerticalLayout {
+        Texto {
+            horizontal-stretch: 1;
+            text: root.opcion.nombre;
+            color: root.clara ? Tema.texto-fuerte : #B8B8B8;
+        }
+        if root.opcion.puntos > 0: VerticalLayout {
             alignment: center;
-            Boton {
-                texto: "Entendido";
-                pulsado => { root.cerrado(); }
+            Friccion { nivel: root.opcion.puntos; color: Tema.luz; }
+        }
+        if root.opcion.cuenta != "": Mono {
+            text: root.opcion.cuenta;
+            font-size: 11px;
+        }
+    }
+}
+
+// Va dentro del botón que lo abre, y ocupa su lugar: el menú sale debajo. Se
+// cierra al elegir, al tocar fuera o con Escape.
+export component Menu inherits Rectangle {
+    in property <string> nombre;
+    in property <[OpcionMenu]> opciones;
+    in property <length> ancho: 200px;
+    // Entre el botón y el menú.
+    in property <length> separa: 6px;
+    // Se alinea con el borde derecho del botón.
+    in property <bool> desde-derecha;
+    out property <bool> abierto: ventana.is-open;
+    callback elegida(id: string);
+    property <int> senalada: -1;
+
+    public function abrir() {
+        root.senalada = -1;
+        ventana.show();
+    }
+
+    ventana := PopupWindow {
+        x: root.desde-derecha ? root.width - root.ancho : 0px;
+        y: root.height + root.separa;
+        width: root.ancho;
+        height: 14px + root.opciones.length * 34px;
+        close-policy: close-on-click-outside;
+        forward-focus: teclas;
+
+        Globo {
+            desde-derecha: root.desde-derecha;
+            accessible-role: list;
+            accessible-label: root.nombre;
+
+            teclas := FocusScope {
+                key-pressed(evento) => {
+                    if (evento.text == Key.DownArrow) {
+                        root.senalada = min(root.senalada + 1, root.opciones.length - 1);
+                        return accept;
+                    }
+                    if (evento.text == Key.UpArrow) {
+                        root.senalada = max(root.senalada - 1, 0);
+                        return accept;
+                    }
+                    if ((evento.text == Key.Return || evento.text == " ") && root.senalada >= 0) {
+                        ventana.close();
+                        root.elegida(root.opciones[root.senalada].id);
+                        return accept;
+                    }
+                    reject
+                }
+
+                VerticalLayout {
+                    for opcion[i] in root.opciones: FilaMenu {
+                        opcion: opcion;
+                        senalada: i == root.senalada;
+                        pulsado => {
+                            ventana.close();
+                            root.elegida(opcion.id);
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+// Dónde va cada cosa
+
+// El recuadro de cada parte de una pantalla.
+export component Panel inherits Rectangle {
+    border-width: 1px;
+    border-color: Tema.borde-panel;
+    border-radius: 14px;
+    background: @linear-gradient(180deg, #0D0D0D 0%, #080808 100%);
+    inner-shadow-offset-y: 1px;
+    inner-shadow-color: rgba(255, 255, 255, 0.03);
+}
+
+// Lo que dice algo que solo tiene ícono, al dejar el ratón encima.
+export component Consejo inherits Rectangle {
+    in property <string> texto;
+
+    border-width: 1px;
+    border-color: Tema.borde;
+    border-radius: 8px;
+    background: #161616;
+
+    HorizontalLayout {
+        padding: 5px;
+        padding-left: 10px;
+        padding-right: 10px;
+        Texto {
+            text: root.texto;
+            color: Tema.texto-fuerte;
+            font-size: 12px;
+        }
+    }
+}
+
+// Una pantalla: sus márgenes y la entrada, muy corta. `separa` es el espacio
+// entre la cabecera y lo demás.
+export component Pantalla inherits Rectangle {
+    // La ventana es angosta y el lateral queda en íconos.
+    in property <bool> angosta;
+    in property <length> separa: 14px;
+    property <float> vista: 0;
+
+    init => { self.vista = 1; }
+    opacity: root.vista;
+    animate vista { duration: Movimiento.pantalla; }
+
+    VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 16px;
+        padding-bottom: 18px;
+        spacing: root.separa;
+        @children
+    }
+}
+
+// El nombre de la pantalla y, a su derecha, lo que se le agregue.
+export component Cabecera inherits HorizontalLayout {
+    in property <string> titulo;
+
+    height: 46px;
+    spacing: 14px;
+    Titulo { text: root.titulo; }
+    @children
 }

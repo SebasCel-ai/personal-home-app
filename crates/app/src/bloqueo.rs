@@ -7,7 +7,7 @@ use std::{
 };
 
 use guardian::{Cubierta, Guardian, Motivo, Politica, Salud, Uso, Ventana};
-use nucleo::{Almacen, Momento, tareas::reglas};
+use nucleo::{Almacen, Estado, Momento, elementos::reglas};
 use slint::{
     CloseRequestResponse, ComponentHandle, PhysicalPosition, PhysicalSize,
     winit_030::{
@@ -16,7 +16,7 @@ use slint::{
     },
 };
 
-use crate::{DatosBloqueo, Seccion, VentanaBloqueo, VentanaPrincipal, contexto::Contexto};
+use crate::{Seccion, VentanaBloqueo, VentanaPrincipal, contexto::Contexto};
 
 thread_local! {
     /// La próxima ventana que se cree no le quita el foco al navegador.
@@ -36,6 +36,7 @@ struct Bloqueo {
     mostrada: RefCell<Option<Cubierta>>,
     /// Lo medido que todavía no se pudo guardar.
     por_guardar: RefCell<Vec<Uso>>,
+    salud: Cell<Salud>,
 }
 
 /// Va antes de crear cualquier ventana.
@@ -52,11 +53,10 @@ pub fn preparar() -> Result<(), slint::PlatformError> {
 }
 
 pub fn conectar(ctx: &Contexto, principal: &VentanaPrincipal) -> Result<(), slint::PlatformError> {
-    let datos = principal.global::<DatosBloqueo>();
     let guardian = match Guardian::iniciar(avisar) {
         Ok(guardian) => guardian,
         Err(_) => {
-            datos.set_estado("El bloqueo no pudo iniciar. Lo demás funciona igual.".into());
+            ctx.avisar("El bloqueo no pudo iniciar. Lo demás funciona igual.");
             return Ok(());
         }
     };
@@ -69,6 +69,7 @@ pub fn conectar(ctx: &Contexto, principal: &VentanaPrincipal) -> Result<(), slin
         creada: Cell::default(),
         mostrada: RefCell::default(),
         por_guardar: RefCell::default(),
+        salud: Cell::default(),
     });
     ACTUAL.set(Rc::downgrade(&bloqueo));
 
@@ -111,32 +112,67 @@ impl Bloqueo {
         let guardado = guardar(&mut por_guardar, almacen, ahora);
 
         // Si no se pudo guardar, igual cuenta para el cupo.
-        let sin_guardar = por_guardar
+        let sin_guardar: u32 = por_guardar
             .iter()
             .filter(|uso| uso.con_cupo && uso.dia == ahora.dia)
             .map(|uso| uso.segundos)
             .sum();
-        let ajustes = almacen.ajustes()?;
-        let registro = almacen.registro_de_hoy(ahora)?;
-        self.guardian
-            .aplicar(Politica::para(&ajustes, &registro, sin_guardar));
 
-        let tareas = almacen.tareas()?;
-        let tarea = reglas::siguiente(&tareas).map_or("", |t| t.titulo.as_str());
-        self.ventana.set_tarea(tarea.into());
+        almacen.anotar_dia_visto(ahora)?;
+        let bloqueo = almacen.bloqueo(ahora.dia)?;
+        let segundos = almacen.segundos_instagram(ahora.dia)?;
+        self.guardian
+            .aplicar(Politica::para(&bloqueo, segundos + sin_guardar));
+        self.decir_que_sigue(almacen, ahora)?;
         guardado
+    }
+
+    /// Lo que está en proceso y su siguiente paso.
+    fn decir_que_sigue(&self, almacen: &Almacen, ahora: &Momento) -> nucleo::Resultado<()> {
+        let elementos = almacen.elementos()?;
+        let en_proceso = almacen.en_proceso(ahora)?;
+        let (tarea, sigue, boton) = match self.ctx.elegida(&en_proceso) {
+            Some(una) if una.es_rutina => {
+                let rutinas = almacen.rutinas()?;
+                let rutina = rutinas.into_iter().find(|r| r.id == una.id);
+                let nombre = rutina.map(|r| r.nombre).unwrap_or_default();
+                (nombre, String::new(), "Volver a la tarea")
+            }
+            Some(una) => {
+                let suya = elementos.iter().find(|e| e.id == una.id);
+                let pasos = reglas::subtareas(&elementos, una.id);
+                let paso = pasos.iter().find(|p| p.estado != Estado::Hecha);
+                (
+                    suya.map(|e| e.titulo.clone()).unwrap_or_default(),
+                    paso.map(|p| format!("Sigue: {}", p.titulo))
+                        .unwrap_or_default(),
+                    "Volver a la tarea",
+                )
+            }
+            None => {
+                // Falta la lista para elegir una aquí mismo.
+                let quedan = reglas::tareas(&elementos)
+                    .any(|e| e.estado != Estado::Hecha && e.para_hoy(ahora.dia));
+                let dice = if quedan {
+                    "¿Con cuál sigues?"
+                } else {
+                    "Por hoy, todo listo"
+                };
+                (dice.into(), String::new(), "Abrir Moon")
+            }
+        };
+        self.ventana.set_tarea(tarea.into());
+        self.ventana.set_sigue(sigue.into());
+        self.ventana.set_boton(boton.into());
+        Ok(())
     }
 
     fn actualizar(&self) {
         let estado = self.guardian.estado();
-        if let Some(principal) = self.principal.upgrade() {
-            let texto = match estado.salud {
-                Salud::Activo => "Bloqueo activo",
-                Salud::SinBarra => {
-                    "Bloqueo en pausa: no se pudo leer la dirección del navegador. Lo demás funciona igual."
-                }
-            };
-            principal.global::<DatosBloqueo>().set_estado(texto.into());
+        // Solo al cambiar, para no repetir el aviso.
+        if self.salud.replace(estado.salud) != estado.salud && estado.salud == Salud::SinBarra {
+            self.ctx
+                .avisar("El bloqueo está en pausa: no se pudo leer la dirección del navegador");
         }
         match estado.cubierta {
             Some(cubierta) => self.mostrar(cubierta),
@@ -149,10 +185,8 @@ impl Bloqueo {
         let motivo_nuevo = anterior.as_ref().map(|a| (&a.sitio, a.motivo))
             != Some((&cubierta.sitio, cubierta.motivo));
         if motivo_nuevo {
-            self.ventana.set_sitio(nombre(&cubierta.sitio).into());
-            self.ventana.set_motivo(explicar(cubierta.motivo).into());
             self.ventana
-                .set_animar(guardian::ventana::animaciones_activas());
+                .set_dice(explicar(&cubierta.sitio, cubierta.motivo).into());
             // Guarda ya los minutos usados y la tarea que toca queda al día.
             self.ctx.refrescar();
         }
@@ -161,7 +195,6 @@ impl Bloqueo {
         } else if !self.creada.replace(true) {
             self.crear(&cubierta);
         }
-        self.ventana.set_presente(true);
     }
 
     /// Crea la ventana en su sitio, sin activarla. Windows la entrega después.
@@ -200,17 +233,15 @@ impl Bloqueo {
         if let Some(ventana) = self.colocable.get() {
             ventana.ocultar();
         }
-        self.ventana.set_presente(false);
         self.mostrada.take();
     }
 
-    /// Lleva a la tarea que toca, en Hoy.
+    /// Lleva a la tarea en proceso, en Home.
     fn volver(&self) {
         let Some(principal) = self.principal.upgrade() else {
             return;
         };
-        principal.set_seccion(Seccion::Hoy);
-        principal.invoke_seccion_cambiada();
+        self.ctx.ir(Seccion::Home, None);
         if let Some(ventana) = numero(principal.window()) {
             ventana.traer_al_frente();
         }
@@ -253,15 +284,14 @@ fn nombre(sitio: &str) -> &str {
     }
 }
 
-fn explicar(motivo: Motivo) -> String {
+fn explicar(sitio: &str, motivo: Motivo) -> String {
+    let nombre = nombre(sitio);
     match motivo {
-        Motivo::Siempre => "Lo elegiste como siempre bloqueado.".into(),
-        Motivo::DiaAbierto => "Se abre cuando cierras el día.".into(),
-        Motivo::CupoAgotado { minutos: 0 } => "No le diste minutos en Ajustes.".into(),
-        Motivo::CupoAgotado { minutos: 1 } => "Ya usaste el minuto de hoy.".into(),
-        Motivo::CupoAgotado { minutos } => format!("Ya usaste los {minutos} minutos de hoy."),
+        Motivo::Siempre => format!("{nombre} está bloqueado"),
+        Motivo::AunNoAbre { abre } => format!("{nombre} abre a las {abre}:00"),
+        Motivo::CupoAgotado { minutos } => format!("Ya usaste los {minutos} minutos de hoy"),
         Motivo::VentanaPrivada => {
-            "En una ventana privada no se mide el tiempo. Ábrelo en una ventana normal.".into()
+            "En una ventana privada no se mide el tiempo. Ábrelo en una ventana normal".into()
         }
     }
 }
