@@ -6,6 +6,7 @@ mod captura;
 mod contexto;
 mod formato;
 mod lateral;
+mod marco;
 mod modelos;
 mod movimiento;
 mod pantallas;
@@ -79,7 +80,8 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let pulso = Timer::default();
     pulso.start(TimerMode::Repeated, PULSO, move || ctx.refrescar());
-    ventana.run()?;
+    marco::mostrar(&ventana)?;
+    slint::run_event_loop()?;
     ventana.invoke_cerrando();
     Ok(())
 }

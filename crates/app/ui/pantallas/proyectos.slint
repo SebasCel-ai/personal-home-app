@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono } from "../iconos.slint";
 import { BotonMas, Cabecera, Campo, Chico, Consejo, Marca, Mono, Panel, Pantalla, Pulsable, Texto } from "../componentes.slint";
+import { ZonaVentana } from "../marco.slint";
 import { Navegacion, Seccion } from "../navegacion.slint";
 import { DatosTareas } from "tareas_datos.slint";
 import { Escribe } from "tareas_selector.slint";
@@ -475,6 +476,7 @@ export component PantallaProyectos inherits Rectangle {
 
         // Tocar donde no hay nada deja de escribir.
         TouchArea { clicked => { teclas.focus(); } }
+        ZonaVentana { tocada => { teclas.focus(); } }
         Pantalla {
             angosta: root.angosta;
             Cabecera {

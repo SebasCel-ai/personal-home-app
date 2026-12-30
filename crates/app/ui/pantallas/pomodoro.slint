@@ -2,6 +2,7 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
 import { Marca, Mono, Primario, Pulsable, Redondo, Texto } from "../componentes.slint";
+import { BotonesVentana, ZonaVentana } from "../marco.slint";
 import { DatosPomodoro, FasePomodoro, PasoPomodoro, TareaPomodoro } from "pomodoro_datos.slint";
 import { Cuadros, Latidos, Luna, TintaLuna } from "pomodoro_luna.slint";
 
@@ -369,6 +370,13 @@ export component PantallaPomodoro inherits Rectangle {
                     }
                     accept
                 }
+            }
+
+            // Desde aquí también se mueve y se minimiza la ventana.
+            ZonaVentana { height: 76px; }
+            BotonesVentana {
+                x: 20px;
+                y: 34px;
             }
 
             if !root.angosta: HorizontalLayout {

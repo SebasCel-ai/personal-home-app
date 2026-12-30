@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
 import { Cabecera, Campo, Chico, Consejo, Mono, Panel, Pantalla, Pastilla, Pulsable, Texto } from "../componentes.slint";
+import { ZonaVentana } from "../marco.slint";
 import { DatosRutinas, DiaRutina, DiaTabla, FilaRutina } from "rutinas_datos.slint";
 import { BotonDia, HoraRutina } from "rutinas_campos.slint";
 import { NuevaRutina } from "rutinas_nueva.slint";
@@ -366,6 +367,7 @@ export component PantallaRutinas inherits Rectangle {
 
         // Tocar donde no hay nada deja de escribir.
         TouchArea { clicked => { teclas.focus(); } }
+        ZonaVentana { tocada => { teclas.focus(); } }
         Pantalla {
             Cabecera {
                 titulo: "Rutinas";

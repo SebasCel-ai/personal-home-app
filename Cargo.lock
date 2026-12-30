@@ -2609,6 +2609,7 @@ dependencies = [
  "png",
  "slint",
  "slint-build",
+ "windows",
  "winresource",
 ]
 

@@ -1,0 +1,127 @@
+// La ventana no tiene la franja de Windows: de aquí se mueve y se cierra. Lo que
+// hace cada cosa está en `marco.rs`.
+import { Movimiento, Tema } from "tema.slint";
+import { Icono, Iconos } from "iconos.slint";
+import { Pulsable } from "componentes.slint";
+
+export global Marco {
+    in property <bool> maximizada;
+    callback mover();
+    callback menu();
+    callback minimizar();
+    callback maximizar();
+    callback cerrar();
+    // Dónde está ahora el botón de maximizar. Windows lo necesita para mostrar
+    // ahí sus acomodos. Sin ancho, no hay.
+    callback esta-maximizar(x: length, y: length, ancho: length, alto: length);
+}
+
+// La franja vacía de arriba. Va detrás de los botones y los campos: solo recibe
+// lo que nadie más quiere.
+export component ZonaVentana inherits TouchArea {
+    // Un toque sin arrastrar.
+    callback tocada();
+    property <bool> movida;
+
+    x: 0px;
+    y: 0px;
+    width: 100%;
+    height: 62px;
+
+    pointer-event(evento) => {
+        if (evento.kind == PointerEventKind.down) {
+            root.movida = false;
+        } else if (evento.kind == PointerEventKind.up && evento.button == PointerEventButton.right) {
+            Marco.menu();
+        }
+    }
+    moved => {
+        if (self.pressed && !root.movida
+            && (abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px)) {
+            root.movida = true;
+            Marco.mover();
+        }
+    }
+    clicked => {
+        if (!root.movida) {
+            root.tocada();
+        }
+    }
+    double-clicked => { Marco.maximizar(); }
+}
+
+component BotonVentana inherits Pulsable {
+    in property <string> dibujo;
+
+    border-radius: 7px;
+    radio: 7px;
+    background: root.encima ? #1C1C1C : transparent;
+    animate background { duration: Movimiento.rapido; }
+
+    Icono {
+        width: 12px;
+        caja-ancho: 10;
+        grosor: 1;
+        dibujo: root.dibujo;
+        tinta: root.encima ? Tema.texto-fuerte : Tema.texto-suave;
+    }
+}
+
+// Minimizar, maximizar y cerrar. Mide 84 × 28, o 72 × 28 si `asoman`.
+export component BotonesVentana inherits Rectangle {
+    // Solo se ven con el ratón encima o al llegar con el teclado.
+    in property <bool> asoman;
+    // Falso si algo cubre estos y hay otros a la vista.
+    in property <bool> activos: true;
+    property <bool> a-la-vista: !root.asoman || zona.has-hover
+        || minimizar.encima || maximizar.encima || cerrar.encima
+        || minimizar.enfocado || maximizar.enfocado || cerrar.enfocado;
+    property <length> max-x: maximizar.absolute-position.x;
+    property <length> max-y: maximizar.absolute-position.y;
+
+    width: root.asoman ? 72px : 84px;
+    height: 28px;
+
+    function avisar() {
+        if (root.activos) {
+            Marco.esta-maximizar(
+                root.max-x, root.max-y, root.a-la-vista ? maximizar.width : 0px, maximizar.height);
+        }
+    }
+    init => { root.avisar(); }
+    changed activos => { root.avisar(); }
+    changed a-la-vista => { root.avisar(); }
+    changed max-x => { root.avisar(); }
+    changed max-y => { root.avisar(); }
+
+    zona := TouchArea { }
+    Rectangle {
+        opacity: root.a-la-vista ? 1 : 0;
+        border-width: root.asoman ? 1px : 0px;
+        border-color: Tema.borde;
+        border-radius: 8px;
+        // Tapa la luna mientras están.
+        background: root.asoman ? #0D0D0D : transparent;
+        animate opacity { duration: Movimiento.rapido; }
+
+        HorizontalLayout {
+            minimizar := BotonVentana {
+                nombre: "Minimizar";
+                dibujo: "M2 5h6";
+                pulsado => { Marco.minimizar(); }
+            }
+            maximizar := BotonVentana {
+                nombre: Marco.maximizada ? "Restaurar" : "Maximizar";
+                dibujo: Marco.maximizada
+                    ? "M2.8 3.8h2.6a.8.8 0 0 1 .8.8v2.6a.8.8 0 0 1-.8.8H2.8a.8.8 0 0 1-.8-.8V4.6a.8.8 0 0 1 .8-.8zM4 2h3.2a.8.8 0 0 1 .8.8V6"
+                    : "M3 2h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z";
+                pulsado => { Marco.maximizar(); }
+            }
+            cerrar := BotonVentana {
+                nombre: "Cerrar";
+                dibujo: Iconos.cerrar;
+                pulsado => { Marco.cerrar(); }
+            }
+        }
+    }
+}

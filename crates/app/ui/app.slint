@@ -3,6 +3,7 @@ import { Texto } from "componentes.slint";
 import { Navegacion, Seccion } from "navegacion.slint";
 import { Lateral } from "lateral.slint";
 import { Aviso } from "aviso.slint";
+import { BotonesVentana, Marco, ZonaVentana } from "marco.slint";
 import { Fantasma } from "arrastre.slint";
 import { PantallaHome } from "pantallas/home.slint";
 import { PantallaPomodoro } from "pantallas/pomodoro.slint";
@@ -21,6 +22,7 @@ import { DatosPomodoro } from "pantallas/pomodoro_datos.slint";
 // agregar algo a una pantalla no hace falta tocar este archivo.
 export * from "pantallas/home_datos.slint";
 export { Navegacion, Seccion }
+export { Marco }
 export { Pulso } from "pantallas/pomodoro_luna.slint";
 export { DatosAviso } from "aviso.slint";
 export { DatosLateral, RutinaLateral } from "lateral.slint";
@@ -41,6 +43,8 @@ export component VentanaPrincipal inherits Window {
     preferred-height: 844px;
     min-width: 600px;
     min-height: 480px;
+
+    ZonaVentana { }
 
     lateral := Lateral {
         x: 0px;
@@ -65,6 +69,14 @@ export component VentanaPrincipal inherits Window {
     // Se abren sobre cualquier pantalla.
     if DatosFicha.presente: FichaTarea { }
     if DatosNueva.abierta: NuevaTarea { }
+
+    // A lo ancho, en la fila del nombre; en angosto, sobre la luna.
+    BotonesVentana {
+        x: root.angosta ? 4px : 123px;
+        y: 20px;
+        asoman: root.angosta;
+        activos: !DatosPomodoro.abierto;
+    }
 
     if DatosPomodoro.abierto: PantallaPomodoro { }
 

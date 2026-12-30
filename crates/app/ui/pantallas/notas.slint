@@ -1,4 +1,5 @@
 import { BotonMas, Cabecera, Pantalla } from "../componentes.slint";
+import { ZonaVentana } from "../marco.slint";
 import { DatosNotas, PideNotas } from "notas_datos.slint";
 import { FantasmaNota, ListaNotas, PasaNota } from "notas_lista.slint";
 import { HojaNota } from "notas_hoja.slint";
@@ -44,6 +45,7 @@ export component PantallaNotas inherits Rectangle {
             }
 
             TouchArea { clicked => { DatosNotas.pide = PideNotas.pantalla; } }
+            ZonaVentana { tocada => { DatosNotas.pide = PideNotas.pantalla; } }
             Pantalla {
                 angosta: root.angosta;
                 Cabecera {

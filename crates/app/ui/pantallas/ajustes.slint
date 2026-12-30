@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
 import { Cabecera, Campo, Chico, Consejo, Mono, Panel, Pantalla, Primario, Redondo, Texto } from "../componentes.slint";
+import { ZonaVentana } from "../marco.slint";
 import { DatosAjustes, SitioAjustes } from "ajustes_datos.slint";
 import { OpcionJusta } from "rutinas_campos.slint";
 
@@ -364,6 +365,7 @@ export component PantallaAjustes inherits Rectangle {
 
         // Tocar donde no hay nada deja de escribir.
         TouchArea { clicked => { teclas.focus(); } }
+        ZonaVentana { tocada => { teclas.focus(); } }
         Pantalla {
             Cabecera { titulo: "Ajustes"; }
             hoja := ScrollView {
