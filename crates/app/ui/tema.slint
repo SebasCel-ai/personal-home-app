@@ -56,6 +56,8 @@ export global Movimiento {
     out property <duration> medio: 200ms;
     // Lo que entra desde un lado o cambia de tamaño.
     out property <duration> lento: 260ms;
+    // Cada latido de lo que quedó de ayer. Son tres y luego se queda quieto.
+    out property <duration> latido: 1300ms;
     // El pomodoro que crece desde la luna.
     out property <duration> crece: 400ms;
     out property <easing> curva: cubic-bezier(0.2, 0.8, 0.2, 1);

@@ -361,6 +361,34 @@ export component Etiqueta inherits Pulsable {
     }
 }
 
+// El latido de lo que quedó de ayer, al aparecer. Va detrás de su tarjeta y del
+// mismo tamaño. La tarjeta pone `borde` en el suyo.
+export component Latido inherits Rectangle {
+    in property <length> radio: 12px;
+    out property <color> borde: Tema.borde-ayer.mix(#FF6A5E, 1 - root.fuerza);
+    property <float> vuelta: 0;
+    property <float> sube: 1 - abs(1 - 2 * mod(root.vuelta, 1));
+    // Entra y sale suave, como en el diseño.
+    property <float> fuerza: root.sube * root.sube * (3 - 2 * root.sube);
+
+    init => { self.vuelta = 3; }
+    animate vuelta { duration: 3 * Movimiento.latido; easing: linear; }
+
+    if root.fuerza > 0: Rectangle {
+        border-radius: root.radio;
+        background: Tema.fondo;
+        drop-shadow-blur: 26px * root.fuerza;
+        drop-shadow-color: rgba(255, 90, 77, 0.28 * root.fuerza);
+    }
+    if root.fuerza > 0: Rectangle {
+        width: parent.width + 8px * root.fuerza;
+        height: parent.height + 8px * root.fuerza;
+        border-radius: root.radio + 4px * root.fuerza;
+        border-width: 4px * root.fuerza;
+        border-color: rgba(255, 90, 77, 0.16 * root.fuerza);
+    }
+}
+
 // Texto que se escribe
 
 // Una línea sin marco: el borde, si lleva, lo pone quien lo usa.
