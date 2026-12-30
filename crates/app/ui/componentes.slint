@@ -197,6 +197,7 @@ export component Secundario inherits Pulsable {
     border-color: root.encima ? Tema.texto-suave : Tema.borde-boton;
 
     etiqueta := Texto {
+        y: (parent.height - self.height) / 2 - 1.4px;
         text: root.texto;
         color: Tema.texto-claro;
         font-weight: 500;
