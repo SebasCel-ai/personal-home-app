@@ -3,7 +3,7 @@ import { Icono, Iconos } from "iconos.slint";
 
 // Texto
 
-// 13 px con el renglón de 1,45 del diseño: Geist trae 1,3 de fábrica.
+// Con el renglón de 1,45 del diseño: Geist trae 1,3 de fábrica.
 export component Texto inherits Text {
     color: Tema.texto;
     font-size: Tema.cuerpo;
@@ -91,7 +91,8 @@ export component Marca inherits Pulsable {
     height: root.lado;
     radio: root.lado / 2;
     border-radius: root.lado / 2;
-    border-width: 1.5px;
+    // Los navegadores redondean el borde hacia abajo al píxel de la pantalla.
+    border-width: Math.floor(1.5px / 1phx) * 1phx;
     border-color: root.puesta ? Tema.texto-claro : root.encima ? Tema.texto-fuerte : #6A6A6A;
     background: root.puesta ? Tema.texto-claro : transparent;
     opacity: root.activo ? 1 : 0.35;
@@ -103,8 +104,8 @@ export component Marca inherits Pulsable {
         width: 10px;
         caja-ancho: 10;
         grosor: 1.8;
-        commands: Iconos.hecho;
-        color: root.tinta;
+        dibujo: Iconos.hecho;
+        tinta: root.tinta;
     }
 }
 
@@ -145,8 +146,8 @@ export component BotonMas inherits Pulsable {
         width: root.lado >= 40px ? 16px : 14px;
         caja-ancho: 14;
         grosor: 1.8;
-        commands: Iconos.mas;
-        color: Tema.fondo;
+        dibujo: Iconos.mas;
+        tinta: Tema.fondo;
     }
 }
 
@@ -300,8 +301,8 @@ export component Pastilla inherits Pulsable {
                 caja-ancho: 15;
                 caja-alto: 13;
                 grosor: 1.5;
-                commands: root.icono;
-                color: root.tinta;
+                dibujo: root.icono;
+                tinta: root.tinta;
             }
         }
         Texto {
@@ -323,7 +324,6 @@ export component Etiqueta inherits Pulsable {
 
     activo: root.grande;
     nombre: root.texto;
-    accessible-role: root.grande ? button : text;
     height: root.grande ? 26px : 21px;
     max-width: root.grande ? 260px : 150px;
     preferred-width: min(self.max-width, fila.preferred-width);
@@ -346,8 +346,8 @@ export component Etiqueta inherits Pulsable {
                 caja-ancho: 15;
                 caja-alto: 13;
                 grosor: 1.5;
-                commands: root.icono;
-                color: root.tinta;
+                dibujo: root.icono;
+                tinta: root.tinta;
             }
         }
         Texto {
@@ -532,8 +532,8 @@ component FilaMenu inherits Rectangle {
                     width: 13px;
                     caja-ancho: 15;
                     caja-alto: 13;
-                    commands: root.opcion.icono;
-                    color: Tema.texto-suave;
+                    dibujo: root.opcion.icono;
+                    tinta: Tema.texto-suave;
                 }
             }
         }
@@ -572,6 +572,12 @@ export component Menu inherits Rectangle {
         ventana.show();
     }
 
+    // Recibe el id antes de cerrar: al cerrarse, las filas dejan de existir.
+    function elegir(id: string) {
+        ventana.close();
+        root.elegida(id);
+    }
+
     ventana := PopupWindow {
         x: root.desde-derecha ? root.width - root.ancho : 0px;
         y: root.height + root.separa;
@@ -596,8 +602,7 @@ export component Menu inherits Rectangle {
                         return accept;
                     }
                     if ((evento.text == Key.Return || evento.text == " ") && root.senalada >= 0) {
-                        ventana.close();
-                        root.elegida(root.opciones[root.senalada].id);
+                        root.elegir(root.opciones[root.senalada].id);
                         return accept;
                     }
                     reject
@@ -608,8 +613,7 @@ export component Menu inherits Rectangle {
                         opcion: opcion;
                         senalada: i == root.senalada;
                         pulsado => {
-                            ventana.close();
-                            root.elegida(opcion.id);
+                            root.elegir(opcion.id);
                         }
                     }
                 }

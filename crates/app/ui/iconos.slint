@@ -24,20 +24,30 @@ export global Iconos {
 }
 
 // Un ícono de línea. `caja` es el tamaño en que está dibujado.
-export component Icono inherits Path {
+export component Icono inherits Rectangle {
+    in property <string> dibujo;
     in property <float> caja-ancho: 16;
-    in property <float> caja-alto: self.caja-ancho;
+    in property <float> caja-alto: root.caja-ancho;
     // En unidades de la caja, como en el SVG.
     in property <float> grosor: 1.4;
-    in property <brush> color;
+    in property <brush> tinta;
+    property <length> trazo: root.grosor * (root.width / root.caja-ancho);
 
     width: 16px;
-    height: self.width * (self.caja-alto / self.caja-ancho);
-    viewbox-width: self.caja-ancho;
-    viewbox-height: self.caja-alto;
-    stroke: self.color;
-    stroke-width: self.grosor * (self.width / self.caja-ancho);
-    stroke-line-cap: round;
-    stroke-line-join: round;
+    height: root.width * (root.caja-alto / root.caja-ancho);
     accessible-role: none;
+
+    // Slint encoge el dibujo para que el trazo quepa en el elemento; en un SVG
+    // el trazo no cambia el tamaño.
+    Path {
+        width: root.width + root.trazo;
+        height: root.height + root.trazo;
+        viewbox-width: root.caja-ancho;
+        viewbox-height: root.caja-alto;
+        commands: root.dibujo;
+        stroke: root.tinta;
+        stroke-width: root.trazo;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
 }

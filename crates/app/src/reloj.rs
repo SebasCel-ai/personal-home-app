@@ -22,5 +22,6 @@ pub fn ahora() -> Momento {
                 fingida - Local::now().naive_local()
             })
     });
-    Momento::desde(Local::now() + *CORRE)
+    let corre = *CORRE;
+    Momento::desde(Local::now() + corre)
 }

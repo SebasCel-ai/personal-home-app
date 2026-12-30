@@ -11,6 +11,8 @@ chrono.workspace = true
 directories.workspace = true
 guardian.workspace = true
 nucleo.workspace = true
+# Solo para las capturas al desarrollar; Slint ya la trae.
+png = "0.18.1"
 slint.workspace = true
 
 [build-dependencies]

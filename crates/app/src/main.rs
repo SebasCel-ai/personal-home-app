@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bloqueo;
+#[cfg(debug_assertions)]
+mod captura;
 mod contexto;
 mod formato;
 mod lateral;
@@ -40,6 +42,9 @@ fn main() -> Result<(), slint::PlatformError> {
     pantallas::conectar(&ctx, &ventana);
     bloqueo::conectar(&ctx, &ventana)?;
     ctx.refrescar();
+
+    #[cfg(debug_assertions)]
+    captura::preparar(&ventana);
 
     let pulso = Timer::default();
     pulso.start(TimerMode::Repeated, PULSO, move || ctx.refrescar());

@@ -3,14 +3,20 @@ import { DatosHome } from "home_datos.slint";
 
 export component PantallaHome inherits Pantalla {
     HorizontalLayout {
-        height: 44px;
+        // En angosto los días bajan a otra fila y queda el alto del campo.
+        height: root.angosta ? 40px : 44px;
         spacing: 12px;
         Titulo { text: DatosHome.dia; }
-        Mono {
-            text: DatosHome.reloj;
-            font-size: 13px;
+        Rectangle {
             horizontal-stretch: 1;
-            accessible-role: text;
+            // Sobre la misma línea que el día.
+            Mono {
+                x: 0px;
+                y: (parent.height - self.height) / 2 + 2px;
+                text: DatosHome.reloj;
+                font-size: 13px;
+                accessible-role: text;
+            }
         }
     }
     Rectangle { }

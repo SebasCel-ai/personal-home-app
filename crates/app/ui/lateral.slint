@@ -64,11 +64,12 @@ component Enlace inherits Pulsable {
 
     Icono {
         x: 10px;
-        commands: root.entrada.icono;
-        color: root.tinta;
+        dibujo: root.entrada.icono;
+        tinta: root.tinta;
     }
     Texto {
         x: 38px;
+        y: (parent.height - self.height) / 2 - Tema.sube;
         width: parent.width - 48px;
         text: root.entrada.nombre;
         color: root.tinta;
@@ -89,8 +90,8 @@ component EnlaceAngosto inherits Pulsable {
 
     Icono {
         width: 17px;
-        commands: root.entrada.icono;
-        color: root.aqui || root.encima ? Tema.texto-fuerte : Tema.texto-suave;
+        dibujo: root.entrada.icono;
+        tinta: root.aqui || root.encima ? Tema.texto-fuerte : Tema.texto-suave;
     }
     Tooltip { Consejo { texto: root.entrada.nombre; } }
 }
@@ -123,14 +124,20 @@ component Rutina inherits Rectangle {
             nombre: root.rutina.nombre;
             pulsado => { Navegacion.abrir(Seccion.rutinas, root.rutina.id); }
             Texto {
+                y: (parent.height - self.height) / 2 - 2px;
                 width: parent.width;
                 text: root.rutina.nombre;
                 color: root.rutina.hecha ? Tema.texto-suave : Tema.texto-claro;
             }
         }
-        if root.rutina.hora != "": Mono {
-            text: root.rutina.hora;
-            accessible-role: text;
+        if root.rutina.hora != "": Rectangle {
+            horizontal-stretch: 0;
+            width: hora.preferred-width;
+            hora := Mono {
+                y: (parent.height - self.height) / 2 - Tema.sube;
+                text: root.rutina.hora;
+                accessible-role: text;
+            }
         }
         if root.rutina.empezable: VerticalLayout {
             alignment: center;
@@ -185,12 +192,14 @@ component RutinaAngosta inherits Pulsable {
     height: 32px;
     border-radius: 16px;
     radio: 16px;
-    border-width: 1.5px;
+    // Los navegadores redondean el borde hacia abajo al píxel de la pantalla.
+    border-width: Math.floor(1.5px / 1phx) * 1phx;
     border-color: root.rutina.hecha ? Tema.texto-claro : root.encima ? Tema.texto-fuerte : #5A5A5A;
     background: root.rutina.hecha ? Tema.texto-claro : transparent;
     pulsado => { DatosLateral.marcar(root.rutina.id, !root.rutina.hecha); }
 
     Texto {
+        y: (parent.height - self.height) / 2 - Tema.sube;
         text: root.rutina.inicial;
         color: root.rutina.hecha ? Tema.fondo : Tema.texto;
         font-weight: 500;
@@ -231,7 +240,7 @@ export component Lateral inherits Rectangle {
         }
         if root.con-rutinas: Texto {
             x: 24px;
-            y: 310px;
+            y: 308.5px;
             height: 19px;
             text: "Rutinas";
             color: Tema.texto-claro;

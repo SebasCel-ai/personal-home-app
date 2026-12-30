@@ -14,6 +14,10 @@ export global Tema {
     out property <string> letra-pixel: "Geist Pixel";
     out property <length> cuerpo: 13px;
 
+    // A 13 px, el navegador redondea la línea base hacia arriba y Slint hacia
+    // abajo. Con esto un texto centrado queda como en las capturas.
+    out property <length> sube: 0.6px;
+
     out property <color> fondo: #000000;
     out property <color> texto: #D4D4D4;
     out property <color> texto-fuerte: #FFFFFF;

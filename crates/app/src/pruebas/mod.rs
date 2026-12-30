@@ -1,13 +1,17 @@
 //! La ventana completa, con ratón y teclado, dibujada en memoria.
 
-use std::{cell::Cell, rc::Rc, time::Duration};
+// Sin edición, como build.rs, para probar lo mismo que ve la app.
+#[allow(deprecated)]
+mod componentes;
+
+use std::{cell::Cell, fs::File, ops::Deref, rc::Rc, time::Duration};
 
 use nucleo::{Almacen, Detalles, DiasSemana, Id};
 use slint::{
-    ComponentHandle, LogicalPosition, Model, PhysicalSize, SharedString,
+    ComponentHandle, LogicalPosition, Model, PhysicalSize, Rgb8Pixel, SharedString,
     platform::{
         Key, Platform, PointerEventButton, WindowAdapter, WindowEvent,
-        software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType},
+        software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
         update_timers_and_animations,
     },
 };
@@ -32,60 +36,71 @@ impl Platform for EnMemoria {
     }
 }
 
-/// La app abierta con datos en memoria.
-pub struct App {
+/// Donde se dibuja una ventana y se le mandan el ratón y el teclado.
+pub struct Mesa {
     pantalla: Rc<MinimalSoftwareWindow>,
     reloj: Rc<Cell<Duration>>,
-    pub ventana: VentanaPrincipal,
-    pub ctx: Contexto,
 }
 
-impl App {
-    /// `llenar` pone los datos antes de abrir.
-    pub fn abrir(ancho: u32, llenar: impl FnOnce(&mut Almacen)) -> Self {
+impl Mesa {
+    /// Va antes de crear la ventana. Cada prueba corre en su hilo, y la
+    /// plataforma es de cada hilo.
+    pub fn nueva() -> Self {
         let pantalla = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
         let reloj = Rc::new(Cell::new(Duration::ZERO));
-        // Cada prueba corre en su hilo, y la plataforma es de cada hilo.
         slint::platform::set_platform(Box::new(EnMemoria {
             ventana: pantalla.clone(),
             reloj: reloj.clone(),
         }))
         .unwrap();
+        Self { pantalla, reloj }
+    }
 
-        let mut almacen = Almacen::en_memoria().unwrap();
-        llenar(&mut almacen);
-        let ventana = VentanaPrincipal::new().unwrap();
-        let ctx = Contexto::nuevo(almacen, &ventana);
-        lateral::conectar(&ctx, &ventana);
-        pantallas::conectar(&ctx, &ventana);
-        ctx.refrescar();
-        ventana.show().unwrap();
-        pantalla.set_size(PhysicalSize::new(ancho, 844));
-        let app = Self {
-            pantalla,
-            reloj,
-            ventana,
-            ctx,
-        };
-        app.evento(WindowEvent::WindowActiveChanged(true));
-        app
+    /// Va después de mostrar la ventana.
+    pub fn abrir(&self, tamano: PhysicalSize) {
+        self.pantalla.set_size(tamano);
+        self.evento(WindowEvent::WindowActiveChanged(true));
     }
 
     /// Avanza el reloj de a poco y dibuja, para que acaben las animaciones.
     pub fn pasar(&self, tiempo: Duration) {
-        let tamano = self.pantalla.size();
-        let puntos = (tamano.width * tamano.height) as usize;
-        let mut imagen = vec![PremultipliedRgbaColor::default(); puntos];
         let hasta = self.reloj.get() + tiempo;
         while self.reloj.get() < hasta {
             let paso = Duration::from_millis(200);
             self.reloj.set(hasta.min(self.reloj.get() + paso));
             update_timers_and_animations();
-            self.pantalla.request_redraw();
-            self.pantalla.draw_if_needed(|dibujo| {
-                dibujo.render(&mut imagen, tamano.width as usize);
-            });
+            self.dibujar();
         }
+    }
+
+    fn dibujar(&self) -> Vec<Rgb8Pixel> {
+        let tamano = self.pantalla.size();
+        let puntos = (tamano.width * tamano.height) as usize;
+        let mut imagen = vec![Rgb8Pixel::default(); puntos];
+        self.pantalla.request_redraw();
+        self.pantalla.draw_if_needed(|dibujo| {
+            dibujo.render(&mut imagen, tamano.width as usize);
+        });
+        imagen
+    }
+
+    /// Guarda cómo se ve en la carpeta de MOON_CAPTURAS, si se pidió.
+    pub fn guardar(&self, nombre: &str) {
+        let Some(carpeta) = std::env::var_os("MOON_CAPTURAS") else {
+            return;
+        };
+        let ruta = std::path::Path::new(&carpeta).join(format!("{nombre}.png"));
+        let tamano = self.pantalla.size();
+        let archivo = File::create(ruta).unwrap();
+        let mut png = png::Encoder::new(archivo, tamano.width, tamano.height);
+        png.set_color(png::ColorType::Rgb);
+        let puntos: Vec<u8> = self
+            .dibujar()
+            .iter()
+            .flat_map(|p| [p.r, p.g, p.b])
+            .collect();
+        let mut hoja = png.write_header().unwrap();
+        hoja.write_image_data(&puntos).unwrap();
     }
 
     pub fn evento(&self, evento: WindowEvent) {
@@ -105,6 +120,38 @@ impl App {
         self.evento(WindowEvent::PointerMoved { position });
         self.evento(WindowEvent::PointerPressed { position, button });
         self.evento(WindowEvent::PointerReleased { position, button });
+    }
+}
+
+/// La app abierta con datos en memoria.
+pub struct App {
+    mesa: Mesa,
+    pub ventana: VentanaPrincipal,
+    pub ctx: Contexto,
+}
+
+impl Deref for App {
+    type Target = Mesa;
+
+    fn deref(&self) -> &Mesa {
+        &self.mesa
+    }
+}
+
+impl App {
+    /// `llenar` pone los datos antes de abrir.
+    pub fn abrir(ancho: u32, llenar: impl FnOnce(&mut Almacen)) -> Self {
+        let mesa = Mesa::nueva();
+        let mut almacen = Almacen::en_memoria().unwrap();
+        llenar(&mut almacen);
+        let ventana = VentanaPrincipal::new().unwrap();
+        let ctx = Contexto::nuevo(almacen, &ventana);
+        lateral::conectar(&ctx, &ventana);
+        pantallas::conectar(&ctx, &ventana);
+        ctx.refrescar();
+        ventana.show().unwrap();
+        mesa.abrir(PhysicalSize::new(ancho, 844));
+        Self { mesa, ventana, ctx }
     }
 
     fn seccion(&self) -> Seccion {
