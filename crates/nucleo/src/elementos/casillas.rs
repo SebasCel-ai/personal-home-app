@@ -105,7 +105,7 @@ pub(crate) fn titulo_limpio(texto: &str) -> String {
 }
 
 /// Quita `#`, `**`, `==`, `~~`, `` ` `` y deja solo el texto de los enlaces.
-fn pelar(texto: &str) -> String {
+pub fn pelar(texto: &str) -> String {
     let sin_titulo = texto.trim_start_matches('#');
     let texto = if sin_titulo.len() < texto.len() && sin_titulo.starts_with(' ') {
         sin_titulo
