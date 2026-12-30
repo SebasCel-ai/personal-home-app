@@ -1,8 +1,68 @@
 // Sigue la cadena de `app.slint`: esta línea no se toca.
 export * from "notas_datos.slint";
 
+export struct CajaProyecto {
+    id: string,
+    nombre: string,
+    descripcion: string,
+    // "3/5", o nada sin tareas.
+    cuenta: string,
+    // La próxima fecha de lo que falta.
+    proxima: string,
+    vencida: bool,
+}
+
+export struct TareaProyecto {
+    id: string,
+    titulo: string,
+    hecha: bool,
+    // De sus subtareas.
+    cuenta: string,
+    fecha: string,
+    vencida: bool,
+    // Queda para después de la tarea que la contiene.
+    pasada: bool,
+    // Desde arriba, contando desde 0. Su sitio en el modelo no cambia.
+    lugar: int,
+}
+
+export struct NotaProyecto {
+    id: string,
+    titulo: string,
+}
+
+// Quién debe recibir el teclado en cuanto se dibuje.
+export enum PideProyectos { nada, nuevo, descripcion }
+
 // Lo que Proyectos comparte con Rust.
 export global DatosProyectos {
     // El id del proyecto que se mira, o nada para verlos todos.
-    in-out property <string> abierto;
+    in property <string> abierto;
+    in-out property <PideProyectos> pide;
+
+    // Todos los proyectos.
+    in property <[CajaProyecto]> cajas;
+    callback abrir(id: string);
+    callback nuevo();
+    // Se le está poniendo nombre a uno nuevo.
+    in property <bool> creando;
+    in-out property <string> nombre-nuevo;
+    // Lo crea y lo abre. Sin nombre, no hace nada.
+    callback terminar-nuevo();
+
+    // El que se mira.
+    in-out property <string> nombre;
+    in-out property <string> descripcion;
+    callback titular(texto: string);
+    callback describir(texto: string);
+    callback borrar();
+    in property <string> cuenta;
+    in property <[TareaProyecto]> tareas;
+    callback marcar(id: string);
+    in-out property <string> tarea-nueva;
+    callback crear-tarea(titulo: string);
+    in property <[NotaProyecto]> notas;
+    callback crear-nota();
+
+    callback escapar();
 }
