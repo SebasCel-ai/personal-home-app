@@ -33,6 +33,9 @@ component Prende inherits Pulsable {
         drop-shadow-color: root.encendido ? rgba(108, 140, 255, 0.38) : transparent;
         animate background, border-color, drop-shadow-color { duration: Movimiento.medio; }
         Icono {
+            // El navegador lo dibuja desde un pixel entero.
+            x: (parent.width - self.width) / 2 + 0.5px;
+            y: (parent.height - self.height) / 2 - 0.5px;
             width: 17px * root.tamano;
             dibujo: Iconos.tareas;
             tinta: root.tinta;
