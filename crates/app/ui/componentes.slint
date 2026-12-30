@@ -365,13 +365,23 @@ export component Etiqueta inherits Pulsable {
 // mismo tamaño. La tarjeta pone `borde` en el suyo.
 export component Latido inherits Rectangle {
     in property <length> radio: 12px;
+    in property <bool> activo: true;
     out property <color> borde: Tema.borde-ayer.mix(#FF6A5E, 1 - root.fuerza);
     property <float> vuelta: 0;
     property <float> sube: 1 - abs(1 - 2 * mod(root.vuelta, 1));
     // Entra y sale suave, como en el diseño.
     property <float> fuerza: root.sube * root.sube * (3 - 2 * root.sube);
 
-    init => { self.vuelta = 3; }
+    init => {
+        if (self.activo) {
+            self.vuelta = 3;
+        }
+    }
+    changed activo => {
+        if (self.activo && self.vuelta == 0) {
+            self.vuelta = 3;
+        }
+    }
     animate vuelta { duration: 3 * Movimiento.latido; easing: linear; }
 
     if root.fuerza > 0: Rectangle {
