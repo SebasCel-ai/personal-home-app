@@ -1,0 +1,387 @@
+// El editor de notas. Rust decide el texto y dónde va cada letra; aquí se
+// pinta, y un TextInput sin texto recibe el teclado.
+//
+// La hoja mide lo que mide su texto y no se desplaza sola: va dentro de un
+// ScrollView, que le dice qué parte se ve (`visible-desde` y `visible-alto`) y
+// atiende `mostrar` con `Editores.desplazar`. El ejemplo `prueba` lo hace.
+
+export enum TonoEditor {
+    texto,
+    signo,
+    titulo,
+    negrita,
+    resaltado,
+    apagado,
+    codigo-en-linea,
+    enlace,
+    cita,
+    cabecera,
+    codigo,
+    comentario,
+    cadena,
+    palabra,
+    lista,
+    lenguaje,
+    encima,
+}
+
+export enum FiguraEditor {
+    resaltado,
+    codigo-en-linea,
+    codigo,
+    barra-de-cita,
+    division,
+    borde-de-fila,
+    borde-de-cabecera,
+    vineta,
+    subrayado,
+    subrayado-encima,
+    tachado,
+    seleccion,
+}
+
+export struct LetrasEditor {
+    x: length,
+    y: length,
+    ancho: length,
+    alto: length,
+    texto: string,
+    codigo: bool,
+    tamano: length,
+    peso: int,
+    cursiva: bool,
+    espaciado: length,
+    tono: TonoEditor,
+}
+
+export struct RectanguloEditor {
+    figura: FiguraEditor,
+    x: length,
+    y: length,
+    ancho: length,
+    alto: length,
+}
+
+export struct MarcaEditor {
+    x: length,
+    y: length,
+    hecha: bool,
+    encima: bool,
+}
+
+export struct HojaEditor {
+    alto: length,
+    vacia: bool,
+    // El puntero está sobre algo que se pulsa.
+    mano: bool,
+    arrastrando: bool,
+    // Hay texto elegido: el cursor no se ve.
+    eligiendo: bool,
+    cursor-x: length,
+    cursor-y: length,
+    cursor-alto: length,
+    cursor-tamano: length,
+    // Para los lectores de pantalla.
+    linea: string,
+    // Cambia cada vez que el cursor se mueve.
+    turno: int,
+    mostrar-y: length,
+    mostrar-alto: length,
+    fondos: [RectanguloEditor],
+    letras: [LetrasEditor],
+    marcas: [MarcaEditor],
+}
+
+export enum AccionEditor {
+    ninguna,
+    hecha,
+    copiar,
+    cortar,
+    pegar,
+}
+
+export struct ClicEditor {
+    enfocar: bool,
+    copiar: string,
+}
+
+export global TemaEditor {
+    in-out property <string> letra: "Geist";
+    in-out property <string> letra-codigo: "JetBrains Mono";
+
+    public pure function color(tono: TonoEditor, texto: color) -> color {
+        if (tono == TonoEditor.texto) { return texto; }
+        if (tono == TonoEditor.signo) { return #666666; }
+        if (tono == TonoEditor.titulo || tono == TonoEditor.palabra || tono == TonoEditor.encima) { return #FFFFFF; }
+        if (tono == TonoEditor.negrita) { return #F2F2F2; }
+        if (tono == TonoEditor.resaltado) { return #E6EAFF; }
+        if (tono == TonoEditor.apagado || tono == TonoEditor.lista) { return #8D8D8D; }
+        if (tono == TonoEditor.codigo-en-linea) { return #DADADA; }
+        if (tono == TonoEditor.enlace) { return #9DB1FF; }
+        if (tono == TonoEditor.cita) { return #A6A6A6; }
+        if (tono == TonoEditor.cabecera) { return #EDEDED; }
+        if (tono == TonoEditor.codigo) { return #CFCFCF; }
+        if (tono == TonoEditor.comentario) { return #707070; }
+        if (tono == TonoEditor.cadena) { return #A9B8F5; }
+        return #777777;
+    }
+
+    public pure function fondo(figura: FiguraEditor) -> color {
+        if (figura == FiguraEditor.resaltado) { return #5470EB4D; }
+        if (figura == FiguraEditor.codigo-en-linea) { return #1C1C1C; }
+        if (figura == FiguraEditor.codigo) { return #0A0A0A; }
+        if (figura == FiguraEditor.barra-de-cita) { return #3D56C6; }
+        if (figura == FiguraEditor.division) { return #262626; }
+        if (figura == FiguraEditor.borde-de-fila) { return #1E1E1E; }
+        if (figura == FiguraEditor.borde-de-cabecera) { return #333333; }
+        if (figura == FiguraEditor.vineta) { return #7C7C7C; }
+        if (figura == FiguraEditor.subrayado) { return #9DB1FF59; }
+        if (figura == FiguraEditor.subrayado-encima) { return #9DB1FF; }
+        if (figura == FiguraEditor.tachado) { return #8D8D8D; }
+        return #6C8CFF52;
+    }
+
+    public pure function radio(figura: FiguraEditor) -> length {
+        if (figura == FiguraEditor.resaltado) { return 4px; }
+        if (figura == FiguraEditor.codigo-en-linea) { return 5px; }
+        if (figura == FiguraEditor.codigo) { return 10px; }
+        if (figura == FiguraEditor.vineta) { return 2.5px; }
+        return 0px;
+    }
+}
+
+export global Editores {
+    in property <[HojaEditor]> hojas;
+
+    callback medidas(cual: int, enfocada: bool, ancho: length, desde: length, alto: length);
+    callback foco(cual: int, enfocada: bool);
+    callback tecla(cual: int, texto: string, control: bool, mayus: bool, alt: bool, pagina: length) -> AccionEditor;
+    callback recibir(cual: int, texto: string);
+    pure callback seleccionado(cual: int) -> string;
+    callback borrar-seleccion(cual: int);
+    callback pulsar(cual: int, x: length, y: length, control: bool, mayus: bool) -> ClicEditor;
+    callback mover(cual: int, x: length, y: length);
+    callback soltar(cual: int);
+    callback salir(cual: int);
+
+    // Cuánto debe desplazarse el contenido para que se vea lo que pide
+    // `mostrar`. `inicio` es dónde empieza la hoja dentro del contenido.
+    public pure function desplazar(contenido-y: length, visible: length, total: length, inicio: length, y: length, alto: length) -> length {
+        // La ventana aún no tiene tamaño.
+        if (visible <= 0px) {
+            return contenido-y;
+        }
+        if (contenido-y + inicio + y + alto > visible - 12px) {
+            return min(0px, max(visible - total, visible - 40px - inicio - y - alto));
+        }
+        if (contenido-y + inicio + y < 0px) {
+            return min(0px, 12px - inicio - y);
+        }
+        return contenido-y;
+    }
+}
+
+export component Editor inherits Rectangle {
+    // Cuál de las hojas de `Editores` muestra.
+    in property <int> cual;
+    in property <string> rotulo: "Nota";
+    in property <string> pista: "Escribe aquí";
+    in property <color> color-texto: #C4C4C4;
+    in property <length> tamano: 15px;
+    // Qué parte de la hoja se ve, contando desde su borde de arriba.
+    in property <length> visible-desde: 0px;
+    in property <length> visible-alto: root.height;
+    out property <bool> enfocado: entrada.has-focus;
+    // El cursor se movió: hay que desplazar para que se vea.
+    callback mostrar(y: length, alto: length);
+
+    public function enfocar() {
+        entrada.focus();
+    }
+
+    property <HojaEditor> hoja: Editores.hojas[root.cual];
+    property <int> turno: root.hoja.turno;
+    property <bool> encendido: true;
+    // Un borde fino ocupa pixeles enteros, como en el diseño.
+    property <length> fino: max(1phx, floor(1px / 1phx) * 1phx);
+
+    function medir() {
+        Editores.medidas(root.cual, entrada.has-focus, root.width, root.visible-desde, root.visible-alto);
+    }
+
+    function copiar(texto: string) {
+        entrada.text = texto;
+        entrada.select-all();
+        entrada.copy();
+        entrada.text = "";
+    }
+
+    forward-focus: entrada;
+    min-height: root.hoja.alto;
+    preferred-height: root.hoja.alto;
+    horizontal-stretch: 1;
+
+    init => { root.medir(); }
+    changed width => { root.medir(); }
+    changed visible-desde => { root.medir(); }
+    changed visible-alto => { root.medir(); }
+    changed cual => { root.medir(); }
+    changed turno => {
+        root.encendido = true;
+        parpadeo.restart();
+        root.mostrar(root.hoja.mostrar-y, root.hoja.mostrar-alto);
+    }
+
+    parpadeo := Timer {
+        interval: 530ms;
+        running: entrada.has-focus;
+        triggered => { root.encendido = !root.encendido; }
+    }
+
+    // El borde de la hoja: el arrastre sigue aunque el ratón esté quieto fuera.
+    Timer {
+        interval: 50ms;
+        running: raton.pressed && root.hoja.arrastrando
+            && (raton.mouse-y < root.visible-desde || raton.mouse-y > root.visible-desde + root.visible-alto);
+        triggered => { Editores.mover(root.cual, raton.mouse-x, raton.mouse-y); }
+    }
+
+    for r in root.hoja.fondos: Rectangle {
+        x: r.x;
+        y: r.y;
+        width: r.ancho;
+        height: r.alto;
+        background: TemaEditor.fondo(r.figura);
+        border-radius: TemaEditor.radio(r.figura);
+        border-width: r.figura == FiguraEditor.codigo ? root.fino : 0px;
+        border-color: #222222;
+    }
+
+    for l in root.hoja.letras: Text {
+        x: l.x;
+        y: l.y;
+        // La cursiva inclinada se sale un poco de su ancho.
+        width: l.ancho + 6px;
+        height: l.alto + 2px;
+        text: l.texto;
+        wrap: no-wrap;
+        font-family: l.codigo ? TemaEditor.letra-codigo : TemaEditor.letra;
+        font-size: l.tamano;
+        font-weight: l.peso;
+        font-italic: l.cursiva;
+        letter-spacing: l.espaciado;
+        color: TemaEditor.color(l.tono, root.color-texto);
+        accessible-role: none;
+    }
+
+    for m in root.hoja.marcas: Rectangle {
+        x: m.x;
+        y: m.y;
+        width: 16px;
+        height: 16px;
+        border-width: floor(1.5px / 1phx) * 1phx;
+        border-radius: 5px;
+        border-color: m.encima && !m.hecha ? #FFFFFF : m.hecha ? #EDEDED : #6A6A6A;
+        background: m.hecha ? #EDEDED : transparent;
+
+        if m.hecha: Path {
+            // Slint encoge el trazo para que quepa su grueso: 10 px más 1,8.
+            x: 2.1px;
+            y: 2.1px;
+            width: 11.8px;
+            height: 11.8px;
+            viewbox-width: 10;
+            viewbox-height: 10;
+            commands: "M2 5.3l2 2L8 3";
+            stroke: #000000;
+            stroke-width: 1.8px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+    }
+
+    if root.hoja.vacia && entrada.preedit-text == "": Text {
+        x: 0px;
+        y: (root.tamano * 1.72 - self.preferred-height) / 2;
+        text: root.pista;
+        font-family: TemaEditor.letra;
+        font-size: root.tamano;
+        color: #6F6F6F;
+        accessible-role: none;
+    }
+
+    // Solo muestra lo que un método de escritura está componiendo.
+    entrada := TextInput {
+        x: root.hoja.cursor-x;
+        y: root.hoja.cursor-y;
+        width: max(1px, root.width - self.x);
+        height: max(1px, root.hoja.cursor-alto);
+        single-line: false;
+        text-cursor-width: 0px;
+        font-family: TemaEditor.letra;
+        font-size: root.hoja.cursor-tamano;
+        color: root.color-texto;
+        accessible-role: text-input;
+        accessible-label: root.rotulo;
+        accessible-value: root.hoja.linea;
+
+        changed has-focus => { Editores.foco(root.cual, self.has-focus); }
+        edited => {
+            Editores.recibir(root.cual, self.text);
+            self.text = "";
+        }
+        key-pressed(evento) => {
+            accion = Editores.tecla(
+                root.cual, evento.text, evento.modifiers.control, evento.modifiers.shift,
+                evento.modifiers.alt || evento.modifiers.meta, root.visible-alto);
+            if (accion == AccionEditor.copiar || accion == AccionEditor.cortar) {
+                root.copiar(Editores.seleccionado(root.cual));
+            }
+            if (accion == AccionEditor.cortar) {
+                Editores.borrar-seleccion(root.cual);
+            }
+            if (accion == AccionEditor.pegar) {
+                self.paste();
+            }
+            return accion == AccionEditor.ninguna ? reject : accept;
+        }
+    }
+
+    property <AccionEditor> accion;
+
+    if entrada.has-focus && root.encendido && !root.hoja.eligiendo: Rectangle {
+        x: root.hoja.cursor-x;
+        y: root.hoja.cursor-y;
+        width: root.fino;
+        height: root.hoja.cursor-alto;
+        background: #8FA6FF;
+    }
+
+    raton := TouchArea {
+        mouse-cursor: root.hoja.mano ? pointer : text;
+        pointer-event(evento) => {
+            if (evento.button == PointerEventButton.left && evento.kind == PointerEventKind.down) {
+                root.clic = Editores.pulsar(
+                    root.cual, self.mouse-x, self.mouse-y,
+                    evento.modifiers.control, evento.modifiers.shift);
+                if (root.clic.enfocar) {
+                    entrada.focus();
+                }
+                if (root.clic.copiar != "") {
+                    root.copiar(root.clic.copiar);
+                }
+            } else if (evento.kind == PointerEventKind.up || evento.kind == PointerEventKind.cancel) {
+                Editores.soltar(root.cual);
+            } else if (evento.kind == PointerEventKind.move) {
+                Editores.mover(root.cual, self.mouse-x, self.mouse-y);
+            }
+        }
+        changed has-hover => {
+            if (!self.has-hover) {
+                Editores.salir(root.cual);
+            }
+        }
+    }
+
+    property <ClicEditor> clic;
+}

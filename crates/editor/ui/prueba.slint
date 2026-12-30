@@ -1,0 +1,53 @@
+// Ventana para probar el editor solo.
+import { ScrollView } from "std-widgets.slint";
+import { AccionEditor, ClicEditor, Editor, Editores, FiguraEditor, HojaEditor, LetrasEditor, MarcaEditor, RectanguloEditor, TemaEditor, TonoEditor } from "editor.slint";
+
+export { AccionEditor, ClicEditor, Editor, Editores, FiguraEditor, HojaEditor, LetrasEditor, MarcaEditor, RectanguloEditor, TemaEditor, TonoEditor }
+
+export component VentanaPrueba inherits Window {
+    title: "Prueba del editor";
+    background: #0B0B0B;
+    preferred-width: 760px;
+    preferred-height: 844px;
+    in property <string> aviso;
+    out property <bool> enfocado: hoja.enfocado;
+    in property <length> hoja-x: 20px;
+    in property <length> hoja-y: 20px;
+    in property <length> ancho: min(640px, root.width - 40px);
+    in property <bool> en-captura;
+    in-out property <length> contenido-y <=> zona.content-y;
+
+    public function enfocar() {
+        hoja.enfocar();
+    }
+
+    zona := ScrollView {
+        width: 100%;
+        height: root.en-captura ? parent.height : parent.height - 24px;
+        y: 0px;
+        vertical-scrollbar-policy: root.en-captura ? always-off : as-needed;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, hoja.preferred-height + root.hoja-y + 20px);
+
+        hoja := Editor {
+            x: root.hoja-x;
+            y: root.hoja-y;
+            width: root.ancho;
+            height: max(self.preferred-height, zona.visible-height - root.hoja-y - 20px);
+            visible-desde: -zona.content-y - self.y;
+            visible-alto: zona.visible-height;
+            mostrar(y, alto) => {
+                zona.content-y = Editores.desplazar(
+                    zona.content-y, zona.visible-height, zona.content-height, self.y, y, alto);
+            }
+        }
+    }
+
+    Text {
+        x: 20px;
+        y: parent.height - 22px;
+        text: root.aviso;
+        color: #8D8D8D;
+        font-size: 12px;
+    }
+}
