@@ -1,2 +1,34 @@
+export struct SitioAjustes {
+    nombre: string,
+    dominio: string,
+    // Los fijos no se pueden quitar.
+    fijo: bool,
+    // Hasta cuándo sigue bloqueado, si se está quitando.
+    hasta: string,
+}
+
 // Lo que Ajustes comparte con Rust. Es la última de la cadena de `app.slint`.
-export global DatosAjustes { }
+export global DatosAjustes {
+    in property <[SitioAjustes]> sitios;
+    in-out property <string> sitio-nuevo;
+    callback bloquear();
+    // Lo deja de bloquear o, si ya se estaba quitando, lo conserva.
+    callback alternar-sitio(dominio: string);
+
+    // Instagram, con lo que se está cambiando. Vale al guardarlo.
+    in property <int> minutos: 20;
+    in property <int> abre: 19;
+    in property <int> tope-minutos: 30;
+    in property <int> tope-abre: 12;
+    in property <string> dice;
+    in property <bool> hay-cambio;
+    callback cambiar-instagram(minutos: int, abre: int);
+    callback guardar-instagram();
+
+    in property <int> en-proceso: 3;
+    callback poner-en-proceso(cuantas: int);
+
+    in property <int> trabajo: 25;
+    in property <int> descanso: 5;
+    callback poner-pomodoro(trabajo: int, descanso: int);
+}

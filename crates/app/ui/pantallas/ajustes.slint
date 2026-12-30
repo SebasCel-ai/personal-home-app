@@ -1,6 +1,394 @@
-import { Cabecera, Pantalla } from "../componentes.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Icono, Iconos } from "../iconos.slint";
+import { Cabecera, Campo, Chico, Consejo, Mono, Panel, Pantalla, Primario, Redondo, Texto } from "../componentes.slint";
+import { DatosAjustes, SitioAjustes } from "ajustes_datos.slint";
+import { OpcionJusta } from "rutinas_campos.slint";
 
-export component PantallaAjustes inherits Pantalla {
-    Cabecera { titulo: "Ajustes"; }
-    Rectangle { }
+component TituloAjuste inherits VerticalLayout {
+    in property <string> texto;
+
+    padding-bottom: 14px;
+    Texto {
+        height: 21.75px;
+        text: root.texto;
+        color: Tema.texto-fuerte;
+        font-size: 15px;
+        font-weight: 600;
+        accessible-role: text;
+    }
+}
+
+// Separa dos temas del mismo recuadro.
+component Corte inherits VerticalLayout {
+    in property <length> antes;
+    in property <length> despues;
+
+    padding-top: root.antes;
+    padding-bottom: root.despues;
+    Rectangle {
+        height: 1px;
+        background: Tema.borde-panel;
+    }
+}
+
+// El nombre de un ajuste y, a su derecha, con qué se cambia.
+component FilaAjuste inherits HorizontalLayout {
+    in property <string> texto;
+
+    height: 54px;
+    spacing: 16px;
+    Texto {
+        horizontal-stretch: 1;
+        // Sube un poco: el navegador redondea el renglón hacia abajo.
+        height: 53.56px;
+        text: root.texto;
+        font-size: 14px;
+        accessible-role: text;
+    }
+    @children
+}
+
+component Paso inherits Redondo {
+    in property <string> signo;
+
+    lado: 34px;
+    opacity: root.activo ? 1 : 0.3;
+    Texto {
+        x: (parent.width - self.width) / 2 + 0.4px;
+        y: (parent.height - self.height) / 2 - Tema.sube;
+        text: root.signo;
+        font-size: 14px;
+        accessible-role: none;
+    }
+}
+
+component Contador inherits FilaAjuste {
+    in property <string> valor;
+    in property <length> baja;
+    in property <string> nombre-menos;
+    in property <string> nombre-mas;
+    in property <bool> puede-menos;
+    in property <bool> puede-mas;
+    callback menos();
+    callback mas();
+
+    VerticalLayout {
+        horizontal-stretch: 0;
+        alignment: center;
+        HorizontalLayout {
+            spacing: 10px;
+            Paso {
+                signo: "−";
+                nombre: root.nombre-menos;
+                activo: root.puede-menos;
+                pulsado => { root.menos(); }
+            }
+            Mono {
+                width: 72px;
+                height: 34px - 2 * Tema.sube + 2 * root.baja;
+                horizontal-alignment: center;
+                text: root.valor;
+                color: Tema.texto-fuerte;
+                font-size: 17px;
+                accessible-role: text;
+            }
+            Paso {
+                signo: "+";
+                nombre: root.nombre-mas;
+                activo: root.puede-mas;
+                pulsado => { root.mas(); }
+            }
+        }
+    }
+}
+
+component Sitio inherits Rectangle {
+    in property <SitioAjustes> sitio;
+
+    // Slint redondea hacia arriba el ancho de cada texto.
+    width: fila.width - 1px;
+    height: 36px;
+    border-width: 1px;
+    border-color: zona.has-hover ? #6A6A6A : #262626;
+    border-radius: 17px;
+    background: #1B1B1B;
+
+    zona := TouchArea { }
+    fila := HorizontalLayout {
+        x: 0px;
+        width: self.preferred-width;
+        padding-left: 15px;
+        padding-right: root.sitio.fijo ? 15px : 7px;
+        spacing: 7px;
+        Texto {
+            height: 34px - 2 * Tema.sube;
+            // Un dominio puede ser larguísimo.
+            max-width: 260px;
+            text: root.sitio.nombre;
+            color: Tema.texto-claro;
+            accessible-role: text;
+        }
+        if root.sitio.hasta != "": Texto {
+            height: 34px - 2 * Tema.sube;
+            text: root.sitio.hasta;
+            color: Tema.texto-suave;
+            overflow: clip;
+            accessible-role: text;
+        }
+        if !root.sitio.fijo: VerticalLayout {
+            alignment: center;
+            quitar := Chico {
+                width: 20px;
+                height: 20px;
+                radio: 10px;
+                border-radius: 10px;
+                nombre: (root.sitio.hasta != "" ? "Seguir bloqueando " : "Dejar de bloquear ") + root.sitio.nombre;
+                pulsado => { DatosAjustes.alternar-sitio(root.sitio.dominio); }
+                Icono {
+                    width: 8px;
+                    caja-ancho: 10;
+                    grosor: 1.6;
+                    dibujo: root.sitio.hasta != "" ? Iconos.hecho : Iconos.cerrar;
+                    tinta: parent.tinta;
+                }
+                Tooltip { Consejo { texto: quitar.nombre; } }
+            }
+        }
+    }
+}
+
+component OtroSitio inherits Rectangle {
+    width: 128px;
+    height: 34px;
+    border-radius: 17px;
+    border-width: campo.enfocado ? 1px : 0px;
+    border-color: #4C63C8;
+
+    if !campo.enfocado: Path {
+        // Slint encoge el dibujo lo que ocupa el trazo.
+        width: 129px;
+        height: 35px;
+        viewbox-width: 128;
+        viewbox-height: 34;
+        commands: "M17 .5H111a16.5 16.5 0 0 1 0 33H17a16.5 16.5 0 0 1 0-33z";
+        stroke: Tema.borde;
+        stroke-width: 1px;
+        stroke-dash-array: [3px, 3px];
+    }
+    campo := Campo {
+        x: 15px;
+        y: -Tema.sube;
+        width: 98px;
+        height: 100%;
+        pista: "+ Otro sitio";
+        nombre: "Bloquear otro sitio";
+        tinta: Tema.texto-fuerte;
+        texto <=> DatosAjustes.sitio-nuevo;
+        aceptado => { DatosAjustes.bloquear(); }
+    }
+}
+
+component PanelBloqueo inherits Panel {
+    in property <bool> angosta;
+
+    height: caja.preferred-height;
+    accessible-role: groupbox;
+    accessible-label: "Bloqueo";
+
+    caja := VerticalLayout {
+        padding-left: 29px;
+        padding-right: 29px;
+        padding-top: root.angosta ? 21px : 25px;
+        padding-bottom: root.angosta ? 13px : 21px;
+
+        TituloAjuste { texto: "Siempre bloqueados"; }
+        FlexboxLayout {
+            spacing: 8px;
+            cross-axis-line-alignment: start;
+            for sitio in DatosAjustes.sitios: Sitio { sitio: sitio; }
+            OtroSitio { }
+        }
+
+        Corte {
+            antes: root.angosta ? 18px : 26px;
+            despues: root.angosta ? 20px : 24px;
+        }
+        TituloAjuste { texto: "Instagram"; }
+        Contador {
+            texto: "Tiempo al día";
+            valor: DatosAjustes.minutos + " min";
+            nombre-menos: "Menos tiempo";
+            nombre-mas: "Más tiempo";
+            puede-menos: DatosAjustes.minutos > 5;
+            puede-mas: DatosAjustes.minutos < DatosAjustes.tope-minutos;
+            menos => { DatosAjustes.cambiar-instagram(DatosAjustes.minutos - 5, DatosAjustes.abre); }
+            mas => { DatosAjustes.cambiar-instagram(DatosAjustes.minutos + 5, DatosAjustes.abre); }
+        }
+        // Un punto por minuto de los 30 posibles, en una caja de 540 × 14.
+        minutos := Rectangle {
+            property <length> parte: self.width / 540;
+            height: 10px + 14 * self.parte;
+            accessible-role: image;
+            accessible-label: DatosAjustes.minutos + " de 30 minutos";
+            for i in 30: Rectangle {
+                x: (5 + i * 18) * minutos.parte;
+                y: 2px + 3 * minutos.parte;
+                width: 8 * minutos.parte;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: i < DatosAjustes.minutos ? Tema.luz : #262626;
+                animate background { duration: Movimiento.rapido; }
+            }
+        }
+        Contador {
+            texto: "Se abre desde";
+            baja: 1px;
+            valor: DatosAjustes.abre + ":00";
+            nombre-menos: "Más temprano";
+            nombre-mas: "Más tarde";
+            puede-menos: DatosAjustes.abre > DatosAjustes.tope-abre;
+            puede-mas: DatosAjustes.abre < 23;
+            menos => { DatosAjustes.cambiar-instagram(DatosAjustes.minutos, DatosAjustes.abre - 1); }
+            mas => { DatosAjustes.cambiar-instagram(DatosAjustes.minutos, DatosAjustes.abre + 1); }
+        }
+        VerticalLayout {
+            padding-top: 8px;
+            HorizontalLayout {
+                min-height: 44px;
+                spacing: 20px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    padding-bottom: 2px;
+                    Texto {
+                        text: DatosAjustes.dice;
+                        color: Tema.texto-suave;
+                        line-height-factor: 1.1538;
+                        wrap: word-wrap;
+                        accessible-role: text;
+                        accessible-live-region: polite;
+                    }
+                }
+                if DatosAjustes.hay-cambio: VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    Primario {
+                        texto: "Guardar";
+                        pulsado => { DatosAjustes.guardar-instagram(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component PanelTareas inherits Panel {
+    in property <bool> angosta;
+
+    height: caja.preferred-height;
+    accessible-role: groupbox;
+    accessible-label: "Tareas y pomodoro";
+
+    caja := VerticalLayout {
+        padding-left: 29px;
+        padding-right: 29px;
+        padding-top: root.angosta ? 21px : 25px;
+        padding-bottom: root.angosta ? 13px : 21px;
+
+        TituloAjuste { texto: "Tareas"; }
+        FilaAjuste {
+            texto: "En proceso a la vez";
+            VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 6px;
+                    for i in 5: OpcionJusta {
+                        texto: i + 1;
+                        elegida: DatosAjustes.en-proceso == i + 1;
+                        pulsado => { DatosAjustes.poner-en-proceso(i + 1); }
+                    }
+                }
+            }
+        }
+
+        Corte {
+            antes: 14px;
+            despues: root.angosta ? 20px : 24px;
+        }
+        TituloAjuste { texto: "Pomodoro"; }
+        HorizontalLayout {
+            padding-bottom: 8px;
+            spacing: 6px;
+            alignment: start;
+            for par in [
+                { trabajo: 15, descanso: 5 },
+                { trabajo: 25, descanso: 5 },
+                { trabajo: 50, descanso: 10 },
+                { trabajo: 90, descanso: 10 },
+            ]: OpcionJusta {
+                texto: par.trabajo + " y " + par.descanso;
+                elegida: DatosAjustes.trabajo == par.trabajo && DatosAjustes.descanso == par.descanso;
+                pulsado => { DatosAjustes.poner-pomodoro(par.trabajo, par.descanso); }
+            }
+        }
+        Contador {
+            texto: "Trabajo";
+            valor: DatosAjustes.trabajo + " min";
+            nombre-menos: "Menos trabajo";
+            nombre-mas: "Más trabajo";
+            puede-menos: DatosAjustes.trabajo > 10;
+            puede-mas: DatosAjustes.trabajo < 90;
+            menos => { DatosAjustes.poner-pomodoro(DatosAjustes.trabajo - 5, DatosAjustes.descanso); }
+            mas => { DatosAjustes.poner-pomodoro(DatosAjustes.trabajo + 5, DatosAjustes.descanso); }
+        }
+        Contador {
+            texto: "Descanso";
+            valor: DatosAjustes.descanso + " min";
+            nombre-menos: "Menos descanso";
+            nombre-mas: "Más descanso";
+            puede-menos: DatosAjustes.descanso > 5;
+            puede-mas: DatosAjustes.descanso < 30;
+            menos => { DatosAjustes.poner-pomodoro(DatosAjustes.trabajo, DatosAjustes.descanso - 5); }
+            mas => { DatosAjustes.poner-pomodoro(DatosAjustes.trabajo, DatosAjustes.descanso + 5); }
+        }
+    }
+}
+
+export component PantallaAjustes inherits Rectangle {
+    in property <bool> angosta;
+
+    teclas := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+
+        // Tocar donde no hay nada deja de escribir.
+        TouchArea { clicked => { teclas.focus(); } }
+        Pantalla {
+            Cabecera { titulo: "Ajustes"; }
+            hoja := ScrollView {
+                // Lado a lado o, si no caben, uno debajo del otro.
+                property <length> primero: root.angosta ? self.width : (self.width - 10px) * 1.15 / 2.15;
+
+                vertical-scrollbar-policy: always-off;
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, root.angosta
+                    ? bloqueo.height + 10px + tareas.height : max(bloqueo.height, tareas.height));
+
+                bloqueo := PanelBloqueo {
+                    x: 0px;
+                    y: 0px;
+                    width: hoja.primero;
+                    angosta: root.angosta;
+                }
+                tareas := PanelTareas {
+                    x: root.angosta ? 0px : hoja.primero + 10px;
+                    y: root.angosta ? bloqueo.height + 10px : 0px;
+                    width: root.angosta ? hoja.width : hoja.width - hoja.primero - 10px;
+                    angosta: root.angosta;
+                }
+            }
+        }
+    }
 }
