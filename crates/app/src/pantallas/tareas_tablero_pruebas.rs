@@ -10,7 +10,9 @@ use slint::{
 };
 
 use super::tareas_pruebas::{con_ejemplo, crear, dia, elementos, escribir, leer, por_titulo};
-use crate::{BarraTareas, DatosTablero, DatosTareas, Seccion, TarjetaTareas, pruebas::App};
+use crate::{
+    Arrastre, BarraTareas, DatosTablero, DatosTareas, Seccion, TarjetaTareas, pruebas::App,
+};
 
 /// Dónde empieza el contenido, bajo el encabezado, a 1280.
 const ZONA: (f32, f32) = (242.0, 76.0);
@@ -115,7 +117,26 @@ fn una_rutina_del_lateral_no_va_dentro_de_una_tarea() {
     let rutina = (60.0, 353.0);
     let una = tarjeta(&app, "Una");
     let medio = (ZONA.0 + una.x + 60.0, ZONA.1 + una.y + 20.0);
-    tomar(&app, rutina, medio);
+    app.evento(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(rutina.0, rutina.1),
+    });
+    app.evento(WindowEvent::PointerPressed {
+        position: LogicalPosition::new(rutina.0, rutina.1),
+        button: PointerEventButton::Left,
+    });
+    for x in [10.0, 12.0] {
+        app.evento(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(rutina.0 + x, rutina.1),
+        });
+    }
+    // Lo que se lleva sigue al ratón desde el lateral.
+    let lleva = || app.ventana.global::<Arrastre>().get_origen();
+    let (antes, desde) = (lleva(), rutina.0 + 12.0);
+    app.evento(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(medio.0, medio.1),
+    });
+    assert!((lleva().x - antes.x - (medio.0 - desde)).abs() < 3.0);
+    assert!((lleva().y - antes.y - (medio.1 - rutina.1)).abs() < 3.0);
     assert!(tarjeta(&app, "Una").recibe);
     app.guardar("tareas-rutina-encima");
     soltar(&app, medio);

@@ -29,7 +29,7 @@ export global Arrastre {
     property <Caja> sitio;
     property <length> inicio-x;
     property <length> inicio-y;
-    property <bool> movido;
+    out property <bool> movido;
 
     public function tomar(id: string, nombre: string, roja: bool, x: length, y: length, ancho: length, alto: length) {
         root.nombre = nombre;
@@ -97,6 +97,16 @@ export component Llevable inherits DragArea {
         } else if (Arrastre.lleva == root.cosa) {
             // Se soltó donde no va.
             Arrastre.lleva = "";
+        }
+    }
+
+    // De dónde salió el ratón. Después lo siguen las pantallas.
+    DropArea {
+        enabled: root.dragging && !Arrastre.movido;
+        can-drop(evento) => {
+            Arrastre.mover(
+                self.absolute-position.x + evento.position.x, self.absolute-position.y + evento.position.y);
+            DragAction.none
         }
     }
 }
