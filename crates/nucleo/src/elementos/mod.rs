@@ -21,7 +21,7 @@ pub use curso::EnProceso;
 pub(crate) use curso::respetar_tope;
 pub use datos::Hallazgo;
 pub(crate) use datos::cambiar_de_grupo;
-pub(crate) use sincronia::reparar;
+pub(crate) use sincronia::{releer, reparar};
 
 pub(crate) const MIGRACIONES: &[Migracion] = &[Migracion {
     nombre: "elementos/0001_inicial",

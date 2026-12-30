@@ -335,3 +335,71 @@ fn siempre_cuadra() {
         }
     }
 }
+
+#[test]
+fn deshacer_conserva_lo_escrito_despues() {
+    let mut a = almacen();
+    let id = con_texto(&mut a, "Mercado", "Hoy\n- [ ] pan\n- [ ] leche");
+    let pan = hijas(&a, id)[0].id;
+
+    // Se marca, se escribe en otras líneas y en la misma, y se deshace.
+    let (_, cambio) = a.cambiar_estado(pan, Estado::Hecha, &hoy()).unwrap();
+    assert_eq!(texto(&a, id), "Hoy\n- [x] pan\n- [ ] leche");
+    a.guardar_texto(
+        id,
+        "Hoy sin falta\n- [x] pan integral\n- [ ] leche\n- [ ] café",
+        &hoy(),
+    )
+    .unwrap();
+    a.deshacer(&cambio, &hoy()).unwrap();
+    assert_eq!(
+        texto(&a, id),
+        "Hoy sin falta\n- [ ] pan integral\n- [ ] leche\n- [ ] café"
+    );
+    let quedan = hijas(&a, id);
+    let titulos: Vec<_> = quedan.iter().map(|h| h.titulo.as_str()).collect();
+    assert_eq!(titulos, ["pan integral", "leche", "café"]);
+    assert!(quedan.iter().all(|h| h.estado == Estado::Pendiente));
+    assert_eq!(quedan[0].id, pan);
+
+    // Lo mismo al borrar una subtarea: vuelve a su sitio.
+    let leche = quedan[1].id;
+    let cambio = a.borrar(leche, &hoy()).unwrap();
+    let escrito = "Título\n".to_owned() + &texto(&a, id) + "\nfin";
+    a.guardar_texto(id, &escrito, &hoy()).unwrap();
+    a.deshacer(&cambio, &hoy()).unwrap();
+    assert_eq!(
+        texto(&a, id),
+        "Título\nHoy sin falta\n- [ ] pan integral\n- [ ] leche\n- [ ] café\nfin"
+    );
+    let quedan = hijas(&a, id);
+    assert_eq!(quedan.len(), 3);
+    assert_eq!(quedan[1].id, leche);
+}
+
+#[test]
+fn deshacer_el_paso_a_nota_o_a_tarea_conserva_lo_escrito() {
+    let mut a = almacen();
+    let id = con_texto(&mut a, "Mudanza", "- [ ] cajas");
+    let cajas = hijas(&a, id)[0].id;
+    let cambio = a.volver_nota(id, &hoy()).unwrap();
+    a.guardar_texto(id, "- [x] cajas\n- [ ] camión", &hoy())
+        .unwrap();
+    a.renombrar(id, "Mudanza de enero", &hoy()).unwrap();
+    a.deshacer(&cambio, &hoy()).unwrap();
+    let tarea = a.elemento(id).unwrap();
+    assert!(!tarea.es_nota);
+    assert_eq!(tarea.titulo, "Mudanza de enero");
+    assert_eq!(tarea.texto, "- [x] cajas\n- [ ] camión");
+    let quedan = hijas(&a, id);
+    assert_eq!(quedan.len(), 2);
+    assert_eq!((quedan[0].id, quedan[0].estado), (cajas, Estado::Hecha));
+
+    let nota = a.crear_nota("Ideas", None, None, &hoy()).unwrap().0;
+    let cambio = a.volver_tarea(nota, Detalles::default(), &hoy()).unwrap();
+    a.guardar_texto(nota, "escrito", &hoy()).unwrap();
+    a.deshacer(&cambio, &hoy()).unwrap();
+    let nota = a.elemento(nota).unwrap();
+    assert!(nota.es_nota);
+    assert_eq!(nota.texto, "escrito");
+}

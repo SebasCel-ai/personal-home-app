@@ -13,6 +13,7 @@ mod error;
 mod id;
 mod momento;
 mod texto;
+mod unir;
 
 pub mod ajustes;
 pub mod bloqueo;

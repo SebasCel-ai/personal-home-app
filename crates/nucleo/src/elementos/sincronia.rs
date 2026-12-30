@@ -325,6 +325,15 @@ pub(super) fn quitar_linea(l: &mut Libreta, hija: &Elemento) -> Resultado<()> {
     Ok(())
 }
 
+/// Al deshacer un cambio se conserva lo que se escribió después: las subtareas
+/// vuelven a seguir al texto.
+pub(crate) fn releer(conexion: &Connection, id: Id, ahora: &Momento) -> Resultado<()> {
+    if super::datos::existe(conexion, id)? {
+        leer_casillas(&mut Libreta::nueva(conexion, ahora), id)?;
+    }
+    Ok(())
+}
+
 /// Crea las subtareas que falten en las tareas que llegan de una migración.
 pub(crate) fn reparar(conexion: &Connection) -> Resultado<()> {
     let ahora = Momento::ahora();
