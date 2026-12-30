@@ -23,7 +23,7 @@ En `app/ui` y `app/src`. Si una pantalla crece, usa archivos nuevos junto al suy
 | Proyectos | `pantallas/proyectos*.slint` | `pantallas/proyectos*.rs` | `proyectos/`; usa `elementos/` |
 | Rutinas | `pantallas/rutinas*.slint` | `pantallas/rutinas*.rs` | `rutinas/`, `rutinas.rs` |
 | Ajustes | `pantallas/ajustes*.slint` | `pantallas/ajustes*.rs` | `ajustes/` |
-| Bloqueo | `bloqueo.slint` | `bloqueo.rs`, y todo `crates/guardian` | `bloqueo/`, `uso/`, `bloqueo.rs` |
+| Bloqueo | `bloqueo.slint` | `bloqueo*.rs`, y todo `crates/guardian` | `bloqueo/`, `uso/`, `bloqueo.rs` |
 
 ### Archivos compartidos
 
@@ -191,18 +191,36 @@ En `elementos/casillas.rs` y `elementos/sincronia.rs`. El texto no lleva marcas 
 
 ## Bloqueo de sitios
 
-- Un hilo de `guardian` espera los avisos de Windows sobre la ventana al frente. Solo si es Helium, Chrome, Edge, Brave o Firefox lee su barra con UI Automation, al cambiar el título y una vez por segundo. No entra en el contenido de la página.
+- Un hilo de `guardian` mira las ventanas de navegador que están a la vista: Helium, Chrome, Edge, Brave o Firefox. Espera los avisos de Windows y lee cada barra con UI Automation, sin entrar en el contenido de la página.
+- Lee al cambiar el título, una vez por segundo la ventana al frente y cada cinco las demás. Mientras una ventana se mueve la sigue con los márgenes que ya conoce y lee unas 8 veces por segundo (`vigilada.rs`).
 - Helium es el navegador principal. Su programa se llama `chrome.exe`, como el de Chrome, y conserva los mismos controles, también con barra mínima, modo zen o pestañas verticales.
 - De la dirección se usa solo el dominio. La dirección y el título nunca salen de la memoria.
-- La app tapa la página con `VentanaBloqueo`, colocada justo encima del navegador y sin quitarle el foco. Pestañas y barra quedan libres para salir de ahí. Con Alt+Tab se llega a su botón.
+- La app tapa cada página con su propia `VentanaBloqueo`, justo encima de ese navegador y debajo de lo demás. Sigue tapada aunque se use otra app al lado. Las ventanas de tapa se guardan y se vuelven a usar.
+- Un clic en la tapa no la activa: el teclado sigue en el navegador, y las pestañas y la barra quedan libres para salir de ahí. Con Alt+Tab se llega a ella, y con Tab a sus botones.
+- La tapa se oculta con Windows y no con Slint, que al volver a mostrarla la activaría. `a-la-vista` detiene entonces la luna.
+- `nucleo::bloqueo::CORTAS` tiene las direcciones cortas que no son subdominios, como `youtu.be`.
 - Las ventanas privadas se bloquean igual, pero no se miden. Por eso Instagram no abre en ellas.
-- El tiempo cuenta con la pestaña al frente. Tras 2 minutos sin teclado ni ratón solo cuenta si algo mantiene la pantalla encendida, como un video. Un hueco de más de 5 segundos entre revisiones es una suspensión y no cuenta.
-- Si no se encuentra la barra, no se tapa nada y sale un aviso en la app.
-- Límites: las páginas instaladas como app no tienen barra. En pantalla completa algunos navegadores la ocultan y se conserva el último sitio leído.
+- El tiempo cuenta solo con esa ventana al frente. Tras 2 minutos sin teclado ni ratón solo cuenta si algo mantiene la pantalla encendida, como un video. Un hueco de más de 5 segundos entre revisiones es una suspensión y no cuenta.
+- Lo gastado se guarda cada 30 segundos, al tapar un sitio y al cerrar. Si Moon se cierra a la fuerza se pierden como mucho esos 30 segundos.
+- Si no se encuentra la barra, a los 4 segundos deja de tapar y sale un aviso en la app. En pantalla completa se conserva el último sitio leído y se tapa todo.
+- Con Moon cerrada no se bloquea nada.
+- Límites: las páginas instaladas como app y los videos flotantes no tienen barra. Con la vista dividida de Chromium cuenta solo el lado activo.
 - `Politica` en `guardian` decide qué sitios están cerrados según el bloqueo del día, la hora y el tiempo de Instagram ya usado.
 - La app anota el día más avanzado que ha visto. Con el reloj atrasado, una espera cuenta desde ese día. Adelantar el reloj no se puede detectar sin internet.
 
-Para probar sin mirar otros navegadores, abre uno con un perfil vacío y pasa su proceso:
+### Probar el bloqueo
+
+`vigia_pruebas.rs` usa un navegador falso, con los mismos controles, fuera de la pantalla. Además de las pruebas de siempre:
+
+```powershell
+cargo test -p guardian --release medir -- --ignored --nocapture   # cuánto procesador gasta
+$env:MOON_EXE = "target\debug\moon.exe"                           # la app real, escondida
+cargo test -p guardian con_la_app -- --ignored --nocapture        # con MOON_DB de prueba
+```
+
+Para ver la tapa, `MOON_BLOQUEO = "tiktok.com"` con las variables de «Comparar con el diseño»: la captura es de la tapa, sin la barra del navegador, así que los tamaños son `1280x762` y `640x762`.
+
+Para probar a mano sin mirar otros navegadores, abre uno con un perfil vacío y pasa su proceso:
 
 ```powershell
 $env:MOON_NAVEGADOR_PID = (Start-Process msedge "--user-data-dir=$env:TEMP\perfil-prueba" -PassThru).Id
@@ -215,7 +233,6 @@ $env:MOON_NAVEGADOR_PID = (Start-Process msedge "--user-data-dir=$env:TEMP\perfi
 ## Pendiente
 
 - Construir cada pantalla: por ahora solo tienen su título.
-- La ventana de bloqueo funciona, pero le falta el dibujo del diseño y la lista para elegir con cuál seguir.
 
 ## Trabajar en local
 
