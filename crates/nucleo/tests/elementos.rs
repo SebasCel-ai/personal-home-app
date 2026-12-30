@@ -262,6 +262,38 @@ fn buscar_encuentra_sin_tildes_y_sin_signos() {
 }
 
 #[test]
+fn buscar_corta_por_letras_aunque_haya_emojis_y_tildes_sueltas() {
+    let mut a = almacen();
+    let id = a.crear_nota("Viaje", None, None, &hoy()).unwrap().0;
+    let relleno = "🌙ñ ".repeat(20);
+    let texto = format!("{relleno}Cancio\u{301}n del NIÑO ==y== ~~el~~ `mar` {relleno}");
+    a.guardar_texto(id, &texto, &hoy()).unwrap();
+    let hallado = |a: &Almacen, busca: &str| {
+        let halladas = a.buscar_notas(busca).unwrap();
+        halladas.first().map(|h| h.fragmento.clone())
+    };
+    let luna = "🌙ñ ";
+    assert_eq!(
+        hallado(&a, "canción").unwrap(),
+        format!(
+            "…{}Cancio\u{301}n del NIÑO y el mar {}…",
+            luna.repeat(8),
+            luna.repeat(7)
+        )
+    );
+    assert_eq!(
+        hallado(&a, "nino y el").unwrap(),
+        hallado(&a, "Niño y EL").unwrap()
+    );
+    // Si está en el título, el comienzo del texto: 70 letras.
+    assert_eq!(
+        hallado(&a, "viaje").unwrap(),
+        format!("{relleno}Cancio\u{301}n d…")
+    );
+    assert_eq!(hallado(&a, "sol"), None);
+}
+
+#[test]
 fn borrar_un_proyecto_deja_sus_tareas() {
     let mut a = almacen();
     let moon = a.crear_proyecto("Moon", &hoy()).unwrap().0;

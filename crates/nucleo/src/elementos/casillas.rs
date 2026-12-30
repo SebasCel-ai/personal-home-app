@@ -17,11 +17,12 @@
 //! Lo que no encaja es una línea nueva o una borrada.
 
 use std::{
+    borrow::Cow,
     cmp::Reverse,
     collections::{BTreeMap, HashMap},
 };
 
-use crate::texto::plegar;
+use crate::texto::{plegar, plegar_letra};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Casilla {
@@ -388,56 +389,69 @@ fn parecido(uno: &[Par], otro: &[Par]) -> usize {
 /// Un trozo del texto sin signos de formato: alrededor de `busca`, que llega ya
 /// plegado, o del comienzo si está en el título. `None` si no está en ninguno.
 pub(crate) fn fragmento(texto: &str, busca: &str, en_titulo: bool) -> Option<String> {
-    let llano: Vec<char> = sin_signos(texto).chars().collect();
-    let mut plegado = String::new();
-    // De cada byte plegado, qué letra es.
-    let mut letras = Vec::new();
-    for (i, letra) in llano.iter().enumerate() {
-        plegado.push_str(&plegar(letra.encode_utf8(&mut [0; 4])));
-        letras.resize(plegado.len(), i);
-    }
-    let sitio = plegado.find(busca).map(|byte| letras[byte]);
-    if sitio.is_none() && !en_titulo {
-        return None;
-    }
-    let (desde, hasta) = match sitio {
-        Some(i) if !en_titulo => (i.saturating_sub(24), i + 48),
-        _ => (0, 70),
+    let llano = sin_signos(texto);
+    let (desde, hasta) = if en_titulo {
+        (0, 70)
+    } else {
+        let i = letra_en(&llano, plegar(&llano).find(busca)?);
+        (i.saturating_sub(24), i + 48)
     };
-    let corta: String = llano[desde..hasta.min(llano.len())].iter().collect();
+    let mut resto = llano.chars().skip(desde);
+    let corta: String = resto.by_ref().take(hasta - desde).collect();
     let antes = if desde > 0 { "…" } else { "" };
-    let despues = if llano.len() > hasta { "…" } else { "" };
+    let despues = if resto.next().is_some() { "…" } else { "" };
     Some(format!("{antes}{corta}{despues}"))
+}
+
+/// Qué letra de `llano` da ese byte de su texto plegado.
+fn letra_en(llano: &str, byte: usize) -> usize {
+    let mut plegado = String::with_capacity(llano.len());
+    llano
+        .chars()
+        .take_while(|letra| {
+            plegar_letra(*letra, &mut plegado);
+            plegado.len() <= byte
+        })
+        .count()
 }
 
 /// Todo en una línea, sin los signos de Markdown.
 fn sin_signos(texto: &str) -> String {
-    let lineas: Vec<String> = texto.lines().map(linea_llana).collect();
-    lineas
-        .join(" ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut llano = String::with_capacity(texto.len());
+    for linea in texto.lines().map(linea_llana) {
+        for palabra in linea.split_whitespace() {
+            if !llano.is_empty() {
+                llano.push(' ');
+            }
+            llano.push_str(palabra);
+        }
+    }
+    llano
 }
 
-fn linea_llana(linea: &str) -> String {
+fn linea_llana(linea: &str) -> Cow<'_, str> {
     let linea = linea.trim_start();
     let separa_tabla = linea.len() > 1
         && linea.starts_with('|')
         && linea.ends_with('|')
         && linea.chars().all(|c| matches!(c, '|' | '-' | ':' | ' '));
     if separa_tabla {
-        return String::new();
+        return Cow::Borrowed("");
     }
     if let Some(lenguaje) = linea.strip_prefix("```") {
         return lenguaje
             .trim_start_matches(|c: char| c.is_alphanumeric() || c == '_')
-            .to_owned();
+            .into();
     }
-    sin_vineta(linea)
+    let linea = sin_vineta(linea);
+    if !linea.contains(['=', '~', '`', '*', '|']) {
+        return linea.into();
+    }
+    linea
         .replace("==", "")
         .replace("~~", "")
         .replace(['`', '*', '|'], "")
+        .into()
 }
 
 /// Quita el comienzo de un título, una lista, una casilla o una cita.
