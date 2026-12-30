@@ -302,7 +302,11 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
     datos.set_tareas(ModelRc::from(proyectos.0.tareas.clone()));
     datos.set_notas(ModelRc::from(proyectos.0.notas.clone()));
 
-    // Salir con un nombre a medias también crea el proyecto.
+    // Salir con un nombre a medias también crea el proyecto, y cerrar la app.
+    let p = proyectos.clone();
+    ctx.al_cerrar(move || {
+        p.crear_nuevo();
+    });
     for seccion in [
         Seccion::Home,
         Seccion::Tareas,

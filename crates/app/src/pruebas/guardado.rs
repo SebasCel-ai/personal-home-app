@@ -6,7 +6,10 @@ use nucleo::{Elemento, Error, Estado, Id, elementos::reglas};
 use slint::ComponentHandle;
 
 use super::App;
-use crate::{DatosFicha, DatosTareas, Editores, Seccion, contexto::Escrito, papeles::FICHA, reloj};
+use crate::{
+    DatosFicha, DatosNotas, DatosProyectos, DatosRutinas, DatosTareas, Editores, Seccion,
+    contexto::Escrito, papeles::FICHA, reloj,
+};
 
 /// Con una tarea abierta en la ficha.
 fn con_ficha(texto: &str) -> (App, Id) {
@@ -69,6 +72,58 @@ fn cerrar_y_cambiar_de_pantalla_guardan_sin_esperar() {
     escribir(&app, "dos");
     app.ctx.ir(Seccion::Home, None);
     assert_eq!(en_la_base(&app, id).texto, "uno dos");
+}
+
+/// Lo que solo se guarda al dejar el campo.
+#[test]
+fn cerrar_sin_salir_del_campo_tambien_lo_guarda() {
+    let mut id = None;
+    let app = App::abrir(1280, |almacen| {
+        let ahora = reloj::ahora();
+        let todos = nucleo::DiasSemana::TODOS;
+        id = Some(almacen.crear_rutina("Leer", todos, None, &ahora).unwrap().0);
+    });
+    let rutina = || app.ctx.base(|almacen| almacen.rutinas().unwrap().remove(0));
+
+    // La hora de una rutina, con el nombre recién cambiado.
+    app.ctx.ir(Seccion::Rutinas, id);
+    let datos = app.ventana.global::<DatosRutinas>();
+    datos.invoke_titular("Leer más".into());
+    datos.invoke_poner_hora();
+    for tecla in "0730".chars() {
+        assert!(datos.invoke_tecla_hora(tecla.to_string().into()));
+    }
+    assert_eq!(rutina().hora, None);
+    assert!(app.ctx.puede_cerrar());
+    assert_eq!(rutina().hora, chrono::NaiveTime::from_hms_opt(7, 30, 0));
+    assert_eq!(rutina().nombre, "Leer más");
+
+    // El nombre de una carpeta.
+    app.ctx.ir(Seccion::Notas, None);
+    let datos = app.ventana.global::<DatosNotas>();
+    datos.invoke_nueva_carpeta("".into());
+    datos.set_nombre("Ideas".into());
+    assert!(app.ctx.puede_cerrar());
+    let carpetas = app.ctx.base(|almacen| almacen.carpetas().unwrap());
+    assert_eq!(carpetas[0].nombre, "Ideas");
+
+    // El de un proyecto nuevo, y el de uno que ya estaba con su descripción.
+    app.ctx.ir(Seccion::Proyectos, None);
+    let datos = app.ventana.global::<DatosProyectos>();
+    datos.invoke_nuevo();
+    datos.set_nombre_nuevo("Moon".into());
+    assert!(app.ctx.puede_cerrar());
+    let proyecto = || {
+        app.ctx
+            .base(|almacen| almacen.proyectos().unwrap().remove(0))
+    };
+    assert_eq!(proyecto().nombre, "Moon");
+    app.ctx.ir(Seccion::Proyectos, Some(proyecto().id));
+    datos.invoke_titular("Moon 2".into());
+    datos.invoke_describir("La app".into());
+    assert!(app.ctx.puede_cerrar());
+    let suyo = proyecto();
+    assert_eq!((&*suyo.nombre, &*suyo.descripcion), ("Moon 2", "La app"));
 }
 
 #[test]

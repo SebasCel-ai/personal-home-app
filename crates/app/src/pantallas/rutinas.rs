@@ -414,7 +414,9 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
     datos.set_sus_dias(ModelRc::from(rutinas.0.sus_dias.clone()));
     datos.set_dias_nuevos(ModelRc::from(rutinas.0.dias_nuevos.clone()));
 
-    // Salir con una hora a medias también la guarda.
+    // Salir con una hora a medias también la guarda, y cerrar la app.
+    let r = rutinas.clone();
+    ctx.al_cerrar(move || r.dejar_hora());
     for seccion in [
         Seccion::Home,
         Seccion::Tareas,

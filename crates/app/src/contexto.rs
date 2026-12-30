@@ -42,6 +42,8 @@ struct Interior {
     dura: Cell<Duration>,
     /// La ventana no está minimizada ni oculta.
     se_ve: Cell<bool>,
+    /// Lo que cada pantalla termina antes de cerrar.
+    cierres: RefCell<Vec<Rc<dyn Fn()>>>,
     por_guardar: RefCell<Vec<PorGuardar>>,
     /// Se guardó algo que las pantallas aún no muestran.
     atrasada: Cell<bool>,
@@ -82,6 +84,7 @@ impl Contexto {
             aviso: Timer::default(),
             dura: Cell::default(),
             se_ve: Cell::new(true),
+            cierres: RefCell::default(),
             por_guardar: RefCell::default(),
             atrasada: Cell::default(),
             aviso_de_cierre: Cell::default(),
@@ -99,6 +102,7 @@ impl Contexto {
             .on_tocar_accion(move || c.tocar_accion());
         let c = ctx.clone();
         ventana.on_cerrando(move || {
+            c.terminar_campos();
             c.guardar();
         });
         ctx
@@ -201,6 +205,19 @@ impl Contexto {
 
     // Lo que se está escribiendo
 
+    /// Registra cómo guardar un campo que solo se guarda al dejarlo, para no
+    /// perderlo si se cierra la app sin salir de él.
+    pub fn al_cerrar(&self, terminar: impl Fn() + 'static) {
+        self.0.cierres.borrow_mut().push(Rc::new(terminar));
+    }
+
+    fn terminar_campos(&self) {
+        let cierres = self.0.cierres.borrow().clone();
+        for terminar in cierres {
+            terminar();
+        }
+    }
+
     /// Guarda dentro de un momento, para no trabar la escritura. Lo último que
     /// llega de un mismo título o texto reemplaza a lo anterior. Toda lectura,
     /// cambio o refresco lo guarda antes, así que nadie ve la base atrasada.
@@ -282,6 +299,7 @@ impl Contexto {
     /// Si la app se puede cerrar. Con algo sin guardar lo dice y no la deja,
     /// salvo que se insista.
     pub fn puede_cerrar(&self) -> bool {
+        self.terminar_campos();
         if self.guardar() || self.0.aviso_de_cierre.replace(true) {
             return true;
         }

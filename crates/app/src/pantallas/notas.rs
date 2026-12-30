@@ -590,6 +590,8 @@ pub fn conectar(
     let n = notas.clone();
     ctx.al_llegar(Seccion::Notas, move |_, id| n.llegar(id));
     let n = notas.clone();
+    ctx.al_cerrar(move || n.terminar_nombre());
+    let n = notas.clone();
     ctx.al_refrescar(move |ventana, almacen, ahora| n.pintar(ventana, almacen, ahora));
     conectar_selectores(&notas);
 
