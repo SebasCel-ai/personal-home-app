@@ -429,6 +429,10 @@ fn llenar(d: &mut Datos, ahora: &Momento) -> Resultado<()> {
     let porque = "Dejar de perder el día y tener todo en un solo lugar.";
     d.nota("Por qué hago Moon", 0, None, Some(moon), porque)?;
 
+    // Instagram se acaba de aflojar: no se puede otra vez en dos semanas.
+    d.almacen.cambiar_instagram(15, 19, ahora)?;
+    d.almacen.cambiar_instagram(20, 19, ahora)?;
+
     let lectura = rutinas(d, ahora)?;
 
     // Los de los seis días anteriores no llevan nombre: solo se cuentan.
