@@ -1,0 +1,525 @@
+import { ScrollView } from "std-widgets.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Icono, Iconos } from "../iconos.slint";
+import { Campo, Chico, Consejo, Mono, Panel, Pulsable, Texto } from "../componentes.slint";
+import { DatosNotas, FilaNotas, HalladaNotas, PideNotas, QueFilaNotas } from "notas_datos.slint";
+
+export global DibujosNotas {
+    out property <string> nueva-carpeta: "M7.5 12h-5A1.5 1.5 0 0 1 1 10.5v-8A1.5 1.5 0 0 1 2.5 1H5l1.6 1.8h5.9A1.5 1.5 0 0 1 14 4.3V6M11.5 8v4M9.5 10h4";
+    out property <string> nueva-nota: "M11 6V4L8 1H3.5A1.5 1.5 0 0 0 2 2.5v8A1.5 1.5 0 0 0 3.5 12H6M10 8.5v4M8 10.5h4";
+    out property <string> borrar: "M2 3.5h10M5.5 3.5V2h3v1.5M3.3 3.5l.5 8.5h6.4l.5-8.5";
+    out property <string> buscar: "M9 9l3 3M10 5.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0z";
+}
+
+// La nota que se arrastra.
+export global LlevaNota {
+    out property <string> id;
+    out property <string> nombre;
+    out property <length> x;
+    out property <length> y;
+    out property <length> ancho;
+    property <length> sitio-x;
+    property <length> sitio-y;
+    property <length> inicio-x;
+    property <length> inicio-y;
+    property <bool> movida;
+
+    public function tomar(id: string, nombre: string, x: length, y: length, ancho: length) {
+        root.nombre = nombre;
+        root.sitio-x = x;
+        root.sitio-y = y;
+        root.x = x;
+        root.y = y;
+        root.ancho = ancho;
+        root.movida = false;
+        root.id = id;
+    }
+
+    // El ratón pasó por ahí, en coordenadas de la ventana.
+    public function mover(x: length, y: length) {
+        if (!root.movida) {
+            root.movida = true;
+            root.inicio-x = x;
+            root.inicio-y = y;
+        }
+        root.x = root.sitio-x + x - root.inicio-x;
+        root.y = root.sitio-y + y - root.inicio-y;
+    }
+
+    public function soltar() {
+        root.id = "";
+    }
+}
+
+// Por donde pasa una nota arrastrada. Con `recibe` se puede soltar ahí.
+export component PasaNota inherits DropArea {
+    in property <bool> recibe;
+    callback llega(id: string);
+    can-drop(evento) => {
+        LlevaNota.mover(
+            self.absolute-position.x + evento.position.x, self.absolute-position.y + evento.position.y);
+        root.recibe && DatosNotas.desempacar(evento.data) != "" ? DragAction.move : DragAction.none
+    }
+    dropped(evento) => {
+        LlevaNota.soltar();
+        root.llega(DatosNotas.desempacar(evento.data));
+        DragAction.move
+    }
+}
+
+// Las líneas que unen lo de una carpeta.
+component Ramas inherits Rectangle {
+    in property <int> nivel;
+
+    for i in root.nivel: Rectangle {
+        x: 11px + i * 22px;
+        width: 1px;
+        background: #222222;
+    }
+}
+
+component IconoCarpeta inherits Icono {
+    width: 15px;
+    caja-ancho: 15;
+    caja-alto: 13;
+    grosor: 1.3;
+    dibujo: Iconos.carpeta;
+}
+
+component BotonObra inherits Pulsable {
+    in property <string> dibujo;
+    in property <string> consejo;
+    in property <length> ancho: 13px;
+    in property <float> caja-ancho: 13;
+    in property <float> caja-alto: root.caja-ancho;
+    in property <float> grosor: 1.2;
+
+    width: 24px;
+    height: 34px;
+    radio: 12px;
+    border-radius: 12px;
+    background: root.encima ? #242424 : transparent;
+
+    Icono {
+        width: root.ancho;
+        caja-ancho: root.caja-ancho;
+        caja-alto: root.caja-alto;
+        grosor: root.grosor;
+        dibujo: root.dibujo;
+        tinta: root.encima ? Tema.texto-fuerte : Tema.texto-suave;
+    }
+    Tooltip { Consejo { texto: root.consejo; } }
+}
+
+component FilaCarpeta inherits PasaNota {
+    in property <FilaNotas> fila;
+    property <length> desde: root.fila.nivel * 22px;
+    property <bool> con-obra: rama.has-hover || nota.enfocado || quitar.enfocado;
+
+    recibe: true;
+    llega(id) => { DatosNotas.mover(id, root.fila.id); }
+
+    rama := TouchArea {
+        Chico {
+            x: root.desde;
+            width: 22px;
+            height: 34px;
+            radio: 11px;
+            border-radius: 11px;
+            nombre: (root.fila.abierta ? "Cerrar " : "Abrir ") + root.fila.nombre;
+            accessible-expandable: true;
+            accessible-expanded: root.fila.abierta;
+            pulsado => { DatosNotas.alternar-carpeta(root.fila.id); }
+            Icono {
+                width: 10px;
+                caja-ancho: 10;
+                grosor: 1.5;
+                dibujo: "M3.5 2L7 5 3.5 8";
+                tinta: parent.tinta;
+                transform-rotation: root.fila.abierta ? 90deg : 0deg;
+                animate transform-rotation { duration: Movimiento.rapido; }
+            }
+        }
+        nav := Rectangle {
+            property <color> tinta: zona.has-hover ? Tema.texto-claro : Tema.texto-suave;
+
+            x: root.desde + 22px;
+            width: parent.width - self.x;
+            border-radius: 8px;
+            background: zona.has-hover ? #111111 : transparent;
+            animate background, tinta { duration: Movimiento.rapido; }
+            accessible-role: button;
+            accessible-label: root.fila.nombre;
+            accessible-expandable: true;
+            accessible-expanded: root.fila.abierta;
+            accessible-action-default => { DatosNotas.alternar-carpeta(root.fila.id); }
+
+            teclas := FocusScope {
+                key-pressed(evento) => {
+                    if (evento.text == " " || evento.text == Key.Return) {
+                        DatosNotas.alternar-carpeta(root.fila.id);
+                        return accept;
+                    }
+                    reject
+                }
+            }
+            if teclas.has-focus: Rectangle {
+                border-width: 2px;
+                border-color: Tema.texto-claro;
+                border-radius: 8px;
+            }
+            zona := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { DatosNotas.alternar-carpeta(root.fila.id); }
+                double-clicked => { DatosNotas.renombrar-carpeta(root.fila.id); }
+                Tooltip { Consejo { texto: "Doble clic para cambiar el nombre"; } }
+            }
+            HorizontalLayout {
+                padding-left: 4px;
+                padding-right: 10px;
+                spacing: 9px;
+                // El navegador dibuja los íconos desde un pixel entero: medio
+                // más abajo que el centro.
+                VerticalLayout {
+                    alignment: center;
+                    padding-top: 1px;
+                    IconoCarpeta { tinta: nav.tinta; }
+                }
+                Texto {
+                    horizontal-stretch: 1;
+                    text: root.fila.nombre;
+                    color: nav.tinta;
+                    font-size: 14px;
+                    accessible-role: none;
+                }
+                VerticalLayout {
+                    padding-bottom: 2px;
+                    Mono {
+                        text: root.fila.cuenta;
+                        font-size: 11px;
+                        opacity: root.con-obra ? 0 : 1;
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            x: parent.width - 4px - self.preferred-width;
+            width: self.preferred-width;
+            opacity: root.con-obra ? 1 : 0;
+            nota := BotonObra {
+                nombre: "Nota nueva en " + root.fila.nombre;
+                consejo: "Nota nueva aquí";
+                dibujo: DibujosNotas.nueva-nota;
+                pulsado => { DatosNotas.nueva-nota(root.fila.id); }
+            }
+            if root.fila.nivel == 0: BotonObra {
+                nombre: "Carpeta nueva en " + root.fila.nombre;
+                consejo: "Carpeta nueva adentro";
+                ancho: 14px;
+                caja-ancho: 15;
+                caja-alto: 13;
+                dibujo: DibujosNotas.nueva-carpeta;
+                pulsado => { DatosNotas.nueva-carpeta(root.fila.id); }
+            }
+            quitar := BotonObra {
+                nombre: "Borrar la carpeta " + root.fila.nombre;
+                consejo: "Borrar la carpeta";
+                caja-ancho: 14;
+                grosor: 1.3;
+                dibujo: DibujosNotas.borrar;
+                pulsado => { DatosNotas.borrar-carpeta(root.fila.id); }
+            }
+        }
+    }
+}
+
+component FilaNota inherits DragArea {
+    in property <FilaNotas> fila;
+    in property <bool> suelta;
+
+    data: DatosNotas.empacar(root.fila.id);
+    allow-move: true;
+    changed dragging => {
+        if (self.dragging) {
+            LlevaNota.tomar(root.fila.id, root.fila.nombre, boton.absolute-position.x,
+                boton.absolute-position.y, boton.width);
+        } else if (LlevaNota.id == root.fila.id) {
+            LlevaNota.soltar();
+        }
+    }
+
+    boton := Pulsable {
+        x: root.fila.nivel * 22px;
+        width: parent.width - self.x;
+        nombre: root.fila.nombre;
+        radio: 8px;
+        border-radius: 8px;
+        background: root.fila.elegida ? #161616 : self.encima ? #111111 : transparent;
+        animate background { duration: Movimiento.rapido; }
+        accessible-checkable: true;
+        accessible-checked: root.fila.elegida;
+        pulsado => { DatosNotas.abrir(root.fila.id); }
+
+        HorizontalLayout {
+            padding-left: root.suelta ? 26px : 10px;
+            padding-right: 10px;
+            spacing: 12px;
+            Texto {
+                horizontal-stretch: 1;
+                text: root.fila.nombre;
+                color: root.fila.elegida ? Tema.texto-fuerte : #C8C8C8;
+                font-size: 14px;
+                accessible-role: none;
+            }
+            if root.fila.es-tarea: VerticalLayout {
+                alignment: center;
+                padding-top: 1px;
+                Icono {
+                    width: 13px;
+                    grosor: 1.5;
+                    dibujo: Iconos.tareas;
+                    tinta: Tema.borde-luz;
+                }
+            }
+        }
+    }
+}
+
+// El nombre de una carpeta, mientras se escribe.
+component FilaNombre inherits Rectangle {
+    in property <int> nivel;
+    property <int> turno: DatosNotas.turno-nombre;
+    property <float> entra: 0;
+
+    init => {
+        self.entra = 1;
+        campo.focus();
+    }
+    changed turno => { campo.focus(); }
+    animate entra { duration: Movimiento.rapido; easing: ease-out; }
+
+    Rectangle {
+        x: root.nivel * 22px + 22px;
+        y: -6px * (1 - root.entra);
+        width: parent.width - self.x;
+        height: 34px;
+        opacity: root.entra;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: #4C63C8;
+        background: #141414;
+
+        IconoCarpeta { x: 3px; y: 11px; tinta: Tema.texto-suave; }
+        campo := Campo {
+            x: 29px;
+            width: parent.width - 41px;
+            pista: "Nombre";
+            nombre: "Nombre de la carpeta";
+            letra: 14px;
+            tinta: Tema.texto-fuerte;
+            texto <=> DatosNotas.nombre;
+            aceptado => { DatosNotas.terminar-nombre(); }
+            cancelado => { DatosNotas.cancelar-nombre(); }
+            dejado => { DatosNotas.terminar-nombre(); }
+        }
+    }
+}
+
+component Hallada inherits Pulsable {
+    in property <HalladaNotas> hallada;
+
+    nombre: root.hallada.nombre;
+    radio: 8px;
+    border-radius: 8px;
+    background: root.encima || root.enfocado ? #141414 : transparent;
+    pulsado => { DatosNotas.abrir(root.hallada.id); }
+
+    VerticalLayout {
+        padding: 8px;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 2px;
+        Texto {
+            text: root.hallada.nombre;
+            color: Tema.texto-claro;
+            font-size: 14px;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+        if root.hallada.fragmento != "": Texto {
+            text: root.hallada.fragmento;
+            color: Tema.texto-suave;
+            font-size: 12px;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+    }
+}
+
+export component ListaNotas inherits Panel {
+    property <PideNotas> pide: DatosNotas.pide;
+
+    init => { root.atender(); }
+    changed pide => { root.atender(); }
+
+    function atender() {
+        if (root.pide == PideNotas.buscar) {
+            DatosNotas.pide = PideNotas.nada;
+            campo.focus();
+        }
+    }
+
+    accessible-role: groupbox;
+    accessible-label: "Lista de notas";
+
+    rollo := ScrollView {
+        property <bool> buscando: DatosNotas.buscando;
+
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        vertical-scrollbar-policy: always-off;
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, 64px
+            + (self.buscando ? hallazgos.preferred-height : DatosNotas.alto-arbol + DatosNotas.alto-sueltas + 30px));
+
+        // Tocar donde no hay nada deja de escribir.
+        TouchArea { clicked => { DatosNotas.pide = PideNotas.pantalla; } }
+
+        Rectangle {
+            x: 10px;
+            y: 10px;
+            width: parent.width - 20px - 36px;
+            height: 34px;
+            border-width: 1px;
+            border-color: campo.enfocado ? #5A5A5A : #262626;
+            border-radius: 10px;
+            Icono {
+                x: 11px;
+                y: 11px;
+                width: 13px;
+                caja-ancho: 13;
+                grosor: 1.5;
+                dibujo: DibujosNotas.buscar;
+                tinta: Tema.texto-suave;
+            }
+            campo := Campo {
+                x: 34px;
+                y: -Tema.sube;
+                width: parent.width - 47px;
+                height: 100%;
+                pista: "Buscar";
+                nombre: "Buscar en las notas";
+                tinta: Tema.texto-fuerte;
+                texto <=> DatosNotas.busca;
+                cambiado => { DatosNotas.buscar(); }
+                aceptado => { DatosNotas.abrir-primera(); }
+                cancelado => {
+                    DatosNotas.busca = "";
+                    DatosNotas.buscar();
+                    DatosNotas.pide = PideNotas.pantalla;
+                }
+            }
+        }
+        crear := Chico {
+            x: parent.width - 10px - 32px;
+            y: 10px;
+            width: 32px;
+            height: 34px;
+            radio: 16px;
+            border-radius: 16px;
+            nombre: "Nueva carpeta";
+            pulsado => { DatosNotas.nueva-carpeta(""); }
+            Icono {
+                y: 11px;
+                width: 14px;
+                caja-ancho: 15;
+                caja-alto: 13;
+                grosor: 1.2;
+                dibujo: DibujosNotas.nueva-carpeta;
+                tinta: parent.tinta;
+            }
+            Tooltip { Consejo { texto: "Nueva carpeta"; } }
+        }
+
+        hallazgos := VerticalLayout {
+            x: 10px;
+            y: 54px;
+            width: parent.width - 20px;
+            alignment: start;
+            visible: rollo.buscando;
+            for hallada in DatosNotas.halladas: Hallada { hallada: hallada; }
+            if DatosNotas.halladas.length == 0: HorizontalLayout {
+                padding: 10px;
+                padding-left: 12px;
+                Texto {
+                    text: "No hay nada con eso";
+                    color: Tema.texto-suave;
+                    accessible-role: text;
+                }
+            }
+        }
+
+        // Solo se crean las filas a la vista: puede haber miles.
+        arbol := Rectangle {
+            property <length> desde: -rollo.content-y - self.y - 100px;
+            property <length> hasta: self.desde + rollo.visible-height + 200px;
+
+            x: 10px;
+            y: 54px;
+            width: parent.width - 20px;
+            height: DatosNotas.alto-arbol;
+            visible: !rollo.buscando;
+            for fila in DatosNotas.arbol: Rectangle {
+                y: fila.y;
+                height: fila.que == QueFilaNotas.nota ? 32px : 34px;
+                if fila.que == QueFilaNotas.nombre || (fila.y > arbol.desde && fila.y < arbol.hasta): Rectangle {
+                    Ramas { nivel: fila.nivel; }
+                    if fila.que == QueFilaNotas.carpeta: FilaCarpeta { fila: fila; }
+                    if fila.que == QueFilaNotas.nota: FilaNota { fila: fila; }
+                    if fila.que == QueFilaNotas.nombre: FilaNombre { nivel: fila.nivel; }
+                }
+            }
+        }
+        sueltas := PasaNota {
+            property <length> desde: -rollo.content-y - self.y - 100px;
+            property <length> hasta: self.desde + rollo.visible-height + 200px;
+
+            x: 10px;
+            y: arbol.y + arbol.height;
+            width: parent.width - 20px;
+            height: DatosNotas.alto-sueltas + 30px;
+            visible: !rollo.buscando;
+            recibe: true;
+            llega(id) => { DatosNotas.mover(id, ""); }
+            for fila in DatosNotas.sueltas: Rectangle {
+                y: fila.y;
+                height: 32px;
+                if fila.y > sueltas.desde && fila.y < sueltas.hasta: FilaNota { fila: fila; suelta: true; }
+            }
+        }
+    }
+}
+
+// Va encima de la pantalla: dibuja la nota que se lleva.
+export component FantasmaNota inherits Rectangle {
+    if LlevaNota.id != "": Rectangle {
+        x: LlevaNota.x - root.absolute-position.x;
+        y: LlevaNota.y - root.absolute-position.y;
+        width: LlevaNota.ancho;
+        height: 32px;
+        border-radius: 8px;
+        background: #161616;
+        opacity: 0.85;
+        Texto {
+            x: 10px;
+            width: parent.width - 20px;
+            text: LlevaNota.nombre;
+            color: #C8C8C8;
+            font-size: 14px;
+            accessible-role: none;
+        }
+    }
+}

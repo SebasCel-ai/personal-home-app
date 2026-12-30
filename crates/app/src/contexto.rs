@@ -50,7 +50,6 @@ struct Interior {
 /// Algo que se está escribiendo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Escrito {
-    #[allow(dead_code, reason = "lo usa Notas")]
     Titulo,
     Texto,
 }

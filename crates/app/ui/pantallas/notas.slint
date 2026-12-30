@@ -1,6 +1,75 @@
-import { Cabecera, Pantalla } from "../componentes.slint";
+import { BotonMas, Cabecera, Pantalla } from "../componentes.slint";
+import { DatosNotas, PideNotas } from "notas_datos.slint";
+import { FantasmaNota, ListaNotas, PasaNota } from "notas_lista.slint";
+import { HojaNota } from "notas_hoja.slint";
 
-export component PantallaNotas inherits Pantalla {
-    Cabecera { titulo: "Notas"; }
-    Rectangle { }
+export component PantallaNotas inherits Rectangle {
+    in property <bool> angosta;
+    property <PideNotas> pide: DatosNotas.pide;
+
+    init => {
+        if (self.pide == PideNotas.nada) {
+            DatosNotas.pide = PideNotas.pantalla;
+        }
+        root.atender();
+    }
+    changed pide => { root.atender(); }
+
+    function atender() {
+        if (root.pide == PideNotas.pantalla) {
+            DatosNotas.pide = PideNotas.nada;
+            teclas.focus();
+        }
+    }
+
+    // Sigue a la nota que se arrastra por donde no se puede soltar.
+    PasaNota {
+        teclas := FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            key-pressed(evento) => {
+                if (evento.modifiers.control && !evento.modifiers.alt && !evento.modifiers.shift
+                    && (evento.text == "k" || evento.text == "K")) {
+                    if (root.angosta) {
+                        DatosNotas.viendo-lista = true;
+                    }
+                    DatosNotas.pide = PideNotas.buscar;
+                    return accept;
+                }
+                if (evento.text == Key.Escape) {
+                    DatosNotas.escapar();
+                    return accept;
+                }
+                reject
+            }
+
+            TouchArea { clicked => { DatosNotas.pide = PideNotas.pantalla; } }
+            Pantalla {
+                angosta: root.angosta;
+                Cabecera {
+                    titulo: "Notas";
+                    Rectangle { }
+                    VerticalLayout {
+                        alignment: center;
+                        BotonMas {
+                            nombre: "Nueva nota";
+                            pulsado => { DatosNotas.nueva-nota(""); }
+                        }
+                    }
+                }
+                Rectangle {
+                    if !root.angosta || DatosNotas.viendo-lista || DatosNotas.abierta == "": ListaNotas {
+                        x: 0px;
+                        width: root.angosta ? parent.width : 250px;
+                    }
+                    if DatosNotas.abierta != "" && !(root.angosta && DatosNotas.viendo-lista): HojaNota {
+                        x: root.angosta ? 0px : 260px;
+                        width: parent.width - self.x;
+                        angosta: root.angosta;
+                    }
+                }
+            }
+        }
+    }
+    FantasmaNota { }
 }

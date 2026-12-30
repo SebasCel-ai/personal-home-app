@@ -111,7 +111,6 @@ impl Papeles {
     }
 
     /// Para lo que no está aquí, como los títulos de una nota.
-    #[allow(dead_code, reason = "lo usa Notas")]
     pub fn hojas(&self) -> &Hojas {
         &self.hojas
     }

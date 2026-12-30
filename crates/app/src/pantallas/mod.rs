@@ -3,6 +3,9 @@
 mod ajustes;
 mod home;
 mod notas;
+mod notas_lista;
+#[cfg(test)]
+mod notas_pruebas;
 mod pomodoro;
 mod proyectos;
 mod rutinas;
@@ -30,7 +33,7 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
     pomodoro::conectar(ctx, ventana);
     let selectores = tareas_selector::conectar(ctx, ventana);
     tareas::conectar(ctx, ventana, &papeles, &selectores);
-    notas::conectar(ctx, ventana);
+    notas::conectar(ctx, ventana, &papeles, &selectores);
     proyectos::conectar(ctx, ventana);
     rutinas::conectar(ctx, ventana);
     ajustes::conectar(ctx, ventana);

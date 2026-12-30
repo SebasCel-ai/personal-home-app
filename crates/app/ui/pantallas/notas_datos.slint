@@ -1,8 +1,118 @@
 // Sigue la cadena de `app.slint`: esta línea no se toca.
 export * from "rutinas_datos.slint";
+import { OpcionMenu } from "../componentes.slint";
+
+export enum QueFilaNotas { nota, carpeta, nombre }
+
+// Una fila de la lista.
+export struct FilaNotas {
+    que: QueFilaNotas,
+    id: string,
+    nombre: string,
+    // Cuántas carpetas la contienen.
+    nivel: int,
+    // Desde el comienzo de su grupo.
+    y: length,
+    // Una nota: se está leyendo, y también es una tarea.
+    elegida: bool,
+    es-tarea: bool,
+    // Una carpeta: cuántas notas tiene y si se ve lo de adentro.
+    cuenta: string,
+    abierta: bool,
+}
+
+export struct HalladaNotas {
+    id: string,
+    nombre: string,
+    fragmento: string,
+}
+
+export struct TituloNotas {
+    nombre: string,
+    linea: int,
+    grande: bool,
+}
+
+// Como `PiezaSelector`, que no se puede traer: ese archivo exporta este.
+export struct PiezaNotas {
+    campo: string,
+    nombre: string,
+    texto: string,
+    vacia: bool,
+    puntos: int,
+}
+
+// Quién debe recibir el teclado en cuanto se dibuje.
+export enum PideNotas { nada, pantalla, buscar, titulo, texto }
 
 // Lo que Notas comparte con Rust.
 export global DatosNotas {
     // El id de la nota que se lee, o nada.
     in-out property <string> abierta;
+    in-out property <PideNotas> pide;
+
+    // La lista: las carpetas con lo suyo y, después, las notas sueltas.
+    in property <[FilaNotas]> arbol;
+    in property <length> alto-arbol;
+    in property <[FilaNotas]> sueltas;
+    in property <length> alto-sueltas;
+    // En una ventana angosta se ve la lista o la nota.
+    in-out property <bool> viendo-lista;
+    callback abrir(id: string);
+    callback alternar-carpeta(id: string);
+    // En esa carpeta o, sin ella, suelta.
+    callback nueva-nota(carpeta: string);
+    callback nueva-carpeta(dentro-de: string);
+    callback renombrar-carpeta(id: string);
+    callback borrar-carpeta(id: string);
+    // El nombre que se le está poniendo a una carpeta.
+    in-out property <string> nombre;
+    // Cambia cada vez que se empieza a escribir uno.
+    in property <int> turno-nombre;
+    callback terminar-nombre();
+    callback cancelar-nombre();
+
+    // Slint no deja armar ni abrir lo que se arrastra: lo hace Rust.
+    pure callback empacar(id: string) -> data-transfer;
+    // Nada si no es una nota.
+    pure callback desempacar(paquete: data-transfer) -> string;
+    callback mover(id: string, carpeta: string);
+
+    in-out property <string> busca;
+    // Lo escrito tiene algo que buscar.
+    in property <bool> buscando;
+    in property <[HalladaNotas]> halladas;
+    callback buscar();
+    callback abrir-primera();
+
+    // La nota abierta.
+    in-out property <string> titulo;
+    in property <bool> es-tarea;
+    in property <bool> es-subtarea;
+    in property <string> carpeta;
+    in property <string> fecha;
+    in property <[PiezaNotas]> piezas;
+    callback titular(texto: string);
+    callback al-texto();
+    callback borrar();
+
+    in-out property <bool> menu-carpeta;
+    in property <[OpcionMenu]> carpetas;
+    callback elegir-carpeta(id: string);
+    callback crear-y-elegir-carpeta(nombre: string);
+
+    // Encender el ícono de tarea pide sus datos antes.
+    callback prender();
+    in property <bool> volviendo;
+    in property <[PiezaNotas]> piezas-tarea;
+    callback volver-tarea();
+
+    // Los títulos del texto, si son más de dos.
+    in property <[TituloNotas]> indice;
+    // A qué altura del texto empieza esa línea.
+    callback lugar(linea: int) -> length;
+
+    callback escapar();
+    // Cierra lo que esté abierto y repite el toque en lo de abajo.
+    callback tocar-fuera(x: length, y: length, repetir: bool);
 }

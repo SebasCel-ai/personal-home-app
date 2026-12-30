@@ -1,10 +1,699 @@
-use slint::ComponentHandle;
+//! Notas: la lista de carpetas y notas, y la nota que se lee.
 
-use super::texto;
-use crate::{DatosNotas, Seccion, VentanaPrincipal, contexto::Contexto};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashSet,
+    rc::Rc,
+};
 
-pub fn conectar(ctx: &Contexto, _ventana: &VentanaPrincipal) {
-    ctx.al_llegar(Seccion::Notas, |ventana, id| {
-        ventana.global::<DatosNotas>().set_abierta(texto(id));
+use chrono::{Datelike, Local};
+use nucleo::{
+    Almacen, Detalles, Elemento, Id, Momento, Resultado, carpetas::Carpeta, elementos::reglas,
+};
+use slint::{ComponentHandle, DataTransfer, Model, ModelRc, SharedString, VecModel, Weak};
+
+use super::{
+    notas_lista::{Lista, Nombrando, camino, nombre_de},
+    tareas_selector::{self, Cambio, Campo, Selectores, piezas},
+    texto,
+};
+use crate::{
+    DatosNotas, FilaNotas, HalladaNotas, Navegacion, OpcionMenu, PideNotas, PiezaNotas, Seccion,
+    TituloNotas, VentanaPrincipal,
+    contexto::{Contexto, Escrito},
+    formato,
+    modelos::igualar,
+    papeles::{self, Papel, Papeles},
+    reloj,
+};
+
+/// Con menos títulos, el índice no ayuda.
+const TITULOS: usize = 3;
+
+/// Lo que viaja al arrastrar una nota.
+struct Llevada(SharedString);
+
+#[derive(Clone)]
+struct Notas(Rc<Interior>);
+
+struct Interior {
+    ctx: Contexto,
+    ventana: Weak<VentanaPrincipal>,
+    selectores: Selectores,
+    papeles: Papeles,
+    abierta: Cell<Option<Id>>,
+    /// Las carpetas que muestran lo de adentro. Nada antes de la primera visita.
+    carpetas: RefCell<Option<HashSet<Id>>>,
+    nombrando: Cell<Option<Nombrando>>,
+    /// El título que se mostró, para no pisar lo que se está escribiendo.
+    titulo: RefCell<Option<(Id, String)>>,
+    escribiendo: Cell<bool>,
+    /// Lo elegido en la ventanita de volver tarea, si está abierta.
+    volviendo: Cell<Option<Detalles>>,
+    modelos: Modelos,
+}
+
+#[derive(Default)]
+struct Modelos {
+    arbol: Rc<VecModel<FilaNotas>>,
+    sueltas: Rc<VecModel<FilaNotas>>,
+    halladas: Rc<VecModel<HalladaNotas>>,
+    carpetas: Rc<VecModel<OpcionMenu>>,
+    piezas: Rc<VecModel<PiezaNotas>>,
+    piezas_tarea: Rc<VecModel<PiezaNotas>>,
+    indice: Rc<VecModel<TituloNotas>>,
+}
+
+impl Notas {
+    fn con_datos(&self, accion: impl FnOnce(DatosNotas)) {
+        if let Some(ventana) = self.0.ventana.upgrade() {
+            accion(ventana.global::<DatosNotas>());
+        }
+    }
+
+    fn con(&self, accion: impl FnOnce(&Contexto, Id)) {
+        if let Some(id) = self.0.abierta.get() {
+            accion(&self.0.ctx, id);
+        }
+    }
+
+    fn pedir(&self, pide: PideNotas) {
+        self.con_datos(|datos| datos.set_pide(pide));
+    }
+
+    /// Hay que refrescar después.
+    fn cerrar_menus(&self) {
+        self.0.selectores.cerrar();
+        self.0.volviendo.take();
+        self.con_datos(|datos| datos.set_menu_carpeta(false));
+    }
+
+    /// Cambia la nota que se lee. Hay que refrescar después.
+    fn poner(&self, id: Option<Id>) {
+        self.cerrar_menus();
+        self.0.titulo.take();
+        self.0.escribiendo.set(false);
+        self.0.abierta.set(id);
+    }
+
+    // Lo que se ve
+
+    fn pintar(
+        &self,
+        ventana: &VentanaPrincipal,
+        almacen: &Almacen,
+        ahora: &Momento,
+    ) -> Resultado<()> {
+        // La hoja es la misma de la ficha: solo se toca con la pantalla a la vista.
+        if ventana.global::<Navegacion>().get_seccion() != Seccion::Notas {
+            return Ok(());
+        }
+        let elementos = almacen.elementos()?;
+        let carpetas = almacen.carpetas()?;
+        let datos = ventana.global::<DatosNotas>();
+        let nota = self.0.abierta.get();
+        let nota = nota.and_then(|id| elementos.iter().find(|e| e.id == id));
+        if nota.is_none() && self.0.abierta.get().is_some() {
+            // Se borró en otra parte.
+            self.poner(None);
+        }
+        self.pintar_lista(&datos, &elementos, &carpetas);
+        self.pintar_halladas(&datos, almacen)?;
+        if let Some(nota) = nota {
+            self.pintar_nota(&datos, almacen, nota, &carpetas, ahora)?;
+        }
+        datos.set_volviendo(self.0.volviendo.get().is_some());
+        datos.set_abierta(texto(nota.map(|n| n.id)));
+        Ok(())
+    }
+
+    fn pintar_lista(&self, datos: &DatosNotas, elementos: &[Elemento], carpetas: &[Carpeta]) {
+        let elegida = self.0.abierta.get();
+        // La que se lee sale siempre, aunque solo sea una tarea.
+        let sale =
+            |e: &&Elemento| e.padre.is_none() && (e.es_nota || e.en_notas || Some(e.id) == elegida);
+        let abiertas = self.0.carpetas.borrow();
+        let ninguna = HashSet::new();
+        let (arbol, sueltas) = Lista {
+            carpetas,
+            notas: elementos.iter().filter(sale).collect(),
+            abiertas: abiertas.as_ref().unwrap_or(&ninguna),
+            nombrando: self.0.nombrando.get(),
+            elegida,
+        }
+        .filas();
+        igualar(&self.0.modelos.arbol, arbol.filas);
+        igualar(&self.0.modelos.sueltas, sueltas.filas);
+        datos.set_alto_arbol(arbol.alto);
+        datos.set_alto_sueltas(sueltas.alto);
+    }
+
+    fn pintar_halladas(&self, datos: &DatosNotas, almacen: &Almacen) -> Resultado<()> {
+        let busca = datos.get_busca();
+        let halladas = almacen.buscar_notas(&busca)?;
+        let halladas = halladas.into_iter().map(|hallada| HalladaNotas {
+            id: texto(Some(hallada.id)),
+            nombre: nombre_de(&hallada.titulo).into(),
+            fragmento: hallada.fragmento.into(),
+        });
+        igualar(&self.0.modelos.halladas, halladas);
+        datos.set_buscando(!busca.trim().is_empty());
+        Ok(())
+    }
+
+    fn pintar_nota(
+        &self,
+        datos: &DatosNotas,
+        almacen: &Almacen,
+        nota: &Elemento,
+        carpetas: &[Carpeta],
+        ahora: &Momento,
+    ) -> Resultado<()> {
+        let i = &*self.0;
+        // Lo que se acaba de escribir ya está en el campo. Al guardarlo pueden
+        // cambiar los espacios, y ponerlo de nuevo movería el cursor.
+        if i.ctx.sin_guardar(nota.id, Escrito::Titulo).is_none() {
+            let visto = Some((nota.id, nota.titulo.clone()));
+            let cambio = i.titulo.replace(visto.clone()) != visto;
+            if cambio && !i.escribiendo.take() {
+                datos.set_titulo(nota.titulo.as_str().into());
+            }
+        }
+        let carpeta = carpetas.iter().find(|c| Some(c.id) == nota.carpeta);
+        datos.set_carpeta(
+            carpeta
+                .map(|c| c.nombre.as_str())
+                .unwrap_or_default()
+                .into(),
+        );
+        let opcion = |id: Option<Id>, nombre: &str| OpcionMenu {
+            id: texto(id),
+            nombre: nombre.into(),
+            elegida: id == carpeta.map(|c| c.id),
+            ..OpcionMenu::default()
+        };
+        let opciones = carpetas.iter().map(|c| opcion(Some(c.id), &c.nombre));
+        igualar(
+            &i.modelos.carpetas,
+            opciones.chain([opcion(None, "Sin carpeta")]),
+        );
+        datos.set_es_tarea(!nota.es_nota);
+        datos.set_es_subtarea(nota.padre.is_some());
+        let dia = nota.creada_en.with_timezone(&Local).date_naive();
+        let mes = formato::mes(dia).to_lowercase();
+        datos.set_fecha(format!("{} {}", dia.day(), &mes[..3]).into());
+
+        let proyectos = almacen.proyectos()?;
+        let ver = |campos: &[Campo], detalles: &Detalles| {
+            let piezas = piezas(campos, detalles, &proyectos, ahora.dia);
+            piezas.into_iter().map(|pieza| PiezaNotas {
+                campo: pieza.campo,
+                nombre: pieza.nombre,
+                texto: pieza.texto,
+                vacia: pieza.vacia,
+                puntos: pieza.puntos,
+            })
+        };
+        igualar(&i.modelos.piezas, ver(&[Campo::Proyecto], &detalles(nota)));
+        if let Some(elegidos) = i.volviendo.get() {
+            let campos = [Campo::Proyecto, Campo::Friccion, Campo::Fecha];
+            igualar(&i.modelos.piezas_tarea, ver(&campos, &elegidos));
+        }
+
+        i.papeles.poner(
+            papeles::FICHA,
+            Papel {
+                id: nota.id,
+                es_rutina: false,
+                texto: &nota.texto,
+                sin_casillas: false,
+                tamano: 15.0,
+            },
+        );
+        let titulos = i.papeles.hojas().titulos(papeles::FICHA);
+        let titulos = if titulos.len() < TITULOS {
+            Vec::new()
+        } else {
+            titulos
+        };
+        let titulos = titulos.into_iter().map(|titulo| TituloNotas {
+            nombre: sin_signos(&titulo.texto).into(),
+            linea: titulo.linea as i32,
+            grande: titulo.nivel < 3,
+        });
+        igualar(&i.modelos.indice, titulos);
+        Ok(())
+    }
+
+    // Notas
+
+    fn llegar(&self, id: Option<Id>) {
+        let i = &*self.0;
+        i.nombrando.take();
+        let actual = i.abierta.get();
+        let leido = i.ctx.leer(|almacen, _| {
+            let elementos = almacen.elementos()?;
+            let existe = |id: &Id| elementos.iter().any(|e| e.id == *id);
+            let primera = || reglas::notas(&elementos).find(|e| e.es_nota).map(|e| e.id);
+            let abre = id.or(actual.filter(existe)).or_else(primera);
+            let nota = elementos.iter().find(|e| Some(e.id) == abre);
+            let carpeta = nota.and_then(|nota| nota.carpeta);
+            Ok((abre, camino(&almacen.carpetas()?, carpeta)))
+        });
+        let Some((abre, camino)) = leido else { return };
+        i.carpetas
+            .borrow_mut()
+            .get_or_insert_with(|| camino.into_iter().collect());
+        self.poner(abre);
+        if id.is_some() {
+            self.con_datos(|datos| {
+                datos.set_viendo_lista(false);
+                datos.set_busca(SharedString::default());
+            });
+        }
+    }
+
+    fn abrir(&self, id: Id) {
+        self.terminar_nombre();
+        self.poner(Some(id));
+        self.con_datos(|datos| {
+            datos.set_viendo_lista(false);
+            datos.set_busca(SharedString::default());
+            datos.set_pide(PideNotas::Pantalla);
+        });
+        self.0.ctx.refrescar();
+    }
+
+    fn nueva(&self, carpeta: Option<Id>) {
+        self.terminar_nombre();
+        let creada = self.0.ctx.cambiar(|almacen, ahora| {
+            // Las que quedaron vacías no se conservan.
+            almacen.borrar_vacias(None, ahora)?;
+            Ok(almacen.crear_nota("", carpeta, None, ahora)?.0)
+        });
+        if let Some(id) = creada {
+            self.abrir_carpetas(carpeta);
+            self.abrir(id);
+            self.pedir(PideNotas::Titulo);
+        }
+    }
+
+    fn titular(&self, nuevo: &str) {
+        self.con(|ctx, id| {
+            // Una subtarea no puede quedar sin título: guarda el último.
+            let mut es_subtarea = false;
+            self.con_datos(|datos| es_subtarea = datos.get_es_subtarea());
+            if es_subtarea && nuevo.trim().is_empty() {
+                return;
+            }
+            self.0.escribiendo.set(true);
+            let renombrar = move |almacen: &mut Almacen, titulo: &str, ahora: &Momento| {
+                almacen.renombrar(id, titulo, ahora).map(drop)
+            };
+            ctx.escribir(id, Escrito::Titulo, nuevo.into(), renombrar);
+            // La lista lo muestra ya, sin esperar a que se guarde.
+            let id = texto(Some(id));
+            for modelo in [&self.0.modelos.arbol, &self.0.modelos.sueltas] {
+                let lugar = modelo.iter().position(|fila| fila.id == id);
+                if let Some(mut fila) = lugar.and_then(|lugar| modelo.row_data(lugar)) {
+                    fila.nombre = nombre_de(nuevo.trim()).into();
+                    modelo.set_row_data(lugar.unwrap_or_default(), fila);
+                }
+            }
+        });
+    }
+
+    fn borrar(&self) {
+        self.con(|ctx, id| {
+            let cambio = ctx.cambiar(|almacen, ahora| almacen.borrar(id, ahora));
+            if let Some(cambio) = cambio {
+                self.pedir(PideNotas::Pantalla);
+                ctx.avisar_deshacer("Se borró", cambio);
+            }
+        });
+    }
+
+    fn mover(&self, id: Id, carpeta: Option<Id>) {
+        let ctx = &self.0.ctx;
+        let cambio = ctx.cambiar(|almacen, ahora| {
+            if almacen.elemento(id)?.carpeta == carpeta {
+                return Ok(None);
+            }
+            let carpetas = almacen.carpetas()?;
+            let nombre = carpetas.into_iter().find(|c| Some(c.id) == carpeta);
+            let cambio = almacen.poner_carpeta(id, carpeta, ahora)?;
+            Ok(Some((nombre.map(|c| c.nombre), cambio)))
+        });
+        if let Some((nombre, cambio)) = cambio.flatten() {
+            let dice = match nombre {
+                Some(nombre) => format!("Quedó en {nombre}"),
+                None => "Quedó fuera de la carpeta".into(),
+            };
+            ctx.avisar_deshacer(dice, cambio);
+        }
+    }
+
+    // Una tarea o solo una nota
+
+    fn prender(&self) {
+        self.con(|ctx, id| {
+            let nota = ctx.leer(|almacen, _| almacen.elemento(id));
+            let Some(nota) = nota else { return };
+            let ya = self.0.volviendo.get().is_some();
+            self.cerrar_menus();
+            if nota.es_nota {
+                self.0.volviendo.set((!ya).then(|| detalles(&nota)));
+                ctx.refrescar();
+                return;
+            }
+            let cambio = ctx.cambiar(|almacen, ahora| almacen.volver_nota(id, ahora));
+            if let Some(cambio) = cambio {
+                ctx.avisar_deshacer("Ahora es solo una nota", cambio);
+            }
+        });
+    }
+
+    fn volver_tarea(&self) {
+        self.con(|ctx, id| {
+            let Some(detalles) = self.0.volviendo.get() else {
+                return;
+            };
+            let dicho = ctx.cambiar(|almacen, ahora| {
+                almacen.volver_tarea(id, detalles, ahora)?;
+                Ok(formato::dicho(almacen.elemento(id)?.fecha, ahora.dia))
+            });
+            if let Some(dicho) = dicho {
+                self.cerrar_menus();
+                ctx.refrescar();
+                let c = ctx.clone();
+                ctx.avisar_ver(format!("Ya es una tarea, {dicho}"), move || {
+                    c.ir(Seccion::Tareas, Some(id));
+                });
+            }
+        });
+    }
+
+    // Carpetas
+
+    /// Muestra lo de adentro de esa carpeta. Hay que refrescar después.
+    fn abrir_carpetas(&self, id: Option<Id>) {
+        let mut abiertas = self.0.carpetas.borrow_mut();
+        abiertas.get_or_insert_default().extend(id);
+    }
+
+    fn alternar_carpeta(&self, id: Id) {
+        self.terminar_nombre();
+        {
+            let mut abiertas = self.0.carpetas.borrow_mut();
+            let abiertas = abiertas.get_or_insert_default();
+            if !abiertas.remove(&id) {
+                abiertas.insert(id);
+            }
+        }
+        self.0.ctx.refrescar();
+    }
+
+    fn nombrar(&self, cual: Nombrando) {
+        self.terminar_nombre();
+        let nombre = match cual {
+            Nombrando::Nueva(en) => {
+                self.abrir_carpetas(en);
+                Some(String::new())
+            }
+            Nombrando::Cambia(id) => self.0.ctx.leer(|almacen, _| {
+                let carpetas = almacen.carpetas()?;
+                let suya = carpetas.into_iter().find(|c| c.id == id);
+                Ok(suya.map(|c| c.nombre).unwrap_or_default())
+            }),
+        };
+        let Some(nombre) = nombre else { return };
+        self.0.nombrando.set(Some(cual));
+        self.con_datos(|datos| {
+            datos.set_nombre(nombre.into());
+            datos.set_busca(SharedString::default());
+            datos.set_viendo_lista(true);
+            datos.set_turno_nombre(datos.get_turno_nombre() + 1);
+        });
+        self.0.ctx.refrescar();
+    }
+
+    /// Guarda el nombre que se escribía. Vacío, no hace nada.
+    fn terminar_nombre(&self) {
+        let Some(nombrando) = self.0.nombrando.take() else {
+            return;
+        };
+        let mut nombre = SharedString::default();
+        self.con_datos(|datos| nombre = datos.get_nombre());
+        let ctx = &self.0.ctx;
+        if !nombre.trim().is_empty() {
+            match nombrando {
+                Nombrando::Nueva(en) => {
+                    let creada =
+                        ctx.cambiar(|almacen, ahora| almacen.crear_carpeta(&nombre, en, ahora));
+                    self.abrir_carpetas(creada.map(|(id, _)| id));
+                }
+                Nombrando::Cambia(id) => {
+                    ctx.cambiar(|almacen, ahora| almacen.renombrar_carpeta(id, &nombre, ahora));
+                }
+            }
+        }
+        ctx.refrescar();
+    }
+
+    fn cancelar_nombre(&self) {
+        self.0.nombrando.take();
+        self.pedir(PideNotas::Pantalla);
+        self.0.ctx.refrescar();
+    }
+
+    fn borrar_carpeta(&self, id: Id) {
+        self.terminar_nombre();
+        let ctx = &self.0.ctx;
+        let cambio = ctx.cambiar(|almacen, ahora| almacen.borrar_carpeta(id, ahora));
+        if let Some(cambio) = cambio {
+            ctx.avisar_deshacer("Se borró la carpeta. Sus notas siguen aquí", cambio);
+        }
+    }
+
+    fn elegir_carpeta(&self, carpeta: Option<Id>) {
+        self.cerrar_menus();
+        self.con(|ctx, id| {
+            ctx.cambiar(|almacen, ahora| almacen.poner_carpeta(id, carpeta, ahora));
+        });
+    }
+
+    /// Si ya hay una con ese nombre, usa esa.
+    fn crear_y_elegir(&self, nombre: &str) {
+        let busca = nucleo::plegar(nombre.trim());
+        if busca.is_empty() {
+            return;
+        }
+        let id = self.0.ctx.cambiar(|almacen, ahora| {
+            let ya = almacen.carpetas()?;
+            let misma = |c: &&Carpeta| c.padre.is_none() && nucleo::plegar(&c.nombre) == busca;
+            match ya.iter().find(misma) {
+                Some(carpeta) => Ok(carpeta.id),
+                None => Ok(almacen.crear_carpeta(nombre, None, ahora)?.0),
+            }
+        });
+        if id.is_some() {
+            self.abrir_carpetas(id);
+            self.elegir_carpeta(id);
+        }
+    }
+
+    // Teclado y toques
+
+    fn buscar(&self) {
+        self.con_datos(|datos| {
+            self.0
+                .ctx
+                .leer(|almacen, _| self.pintar_halladas(&datos, almacen));
+        });
+    }
+
+    fn escapar(&self) {
+        let mut con_menu = self.0.selectores.esta_abierto();
+        self.0.selectores.cerrar();
+        self.con_datos(|datos| {
+            con_menu |= datos.get_menu_carpeta();
+            datos.set_menu_carpeta(false);
+        });
+        if !con_menu {
+            self.0.volviendo.take();
+        }
+        self.0.ctx.refrescar();
+    }
+
+    fn tocar_fuera(&self, x: f32, y: f32, repetir: bool) {
+        self.cerrar_menus();
+        self.0.ctx.refrescar();
+        if let Some(ventana) = self.0.ventana.upgrade()
+            && repetir
+        {
+            tareas_selector::repetir_toque(&ventana, x, y);
+        }
+    }
+}
+
+pub fn conectar(
+    ctx: &Contexto,
+    ventana: &VentanaPrincipal,
+    papeles: &Papeles,
+    selectores: &Selectores,
+) {
+    let notas = Notas(Rc::new(Interior {
+        ctx: ctx.clone(),
+        ventana: ventana.as_weak(),
+        selectores: selectores.clone(),
+        papeles: papeles.clone(),
+        abierta: Cell::default(),
+        carpetas: RefCell::default(),
+        nombrando: Cell::default(),
+        titulo: RefCell::default(),
+        escribiendo: Cell::default(),
+        volviendo: Cell::default(),
+        modelos: Modelos::default(),
+    }));
+    let datos = ventana.global::<DatosNotas>();
+    let modelos = &notas.0.modelos;
+    datos.set_arbol(ModelRc::from(modelos.arbol.clone()));
+    datos.set_sueltas(ModelRc::from(modelos.sueltas.clone()));
+    datos.set_halladas(ModelRc::from(modelos.halladas.clone()));
+    datos.set_carpetas(ModelRc::from(modelos.carpetas.clone()));
+    datos.set_piezas(ModelRc::from(modelos.piezas.clone()));
+    datos.set_piezas_tarea(ModelRc::from(modelos.piezas_tarea.clone()));
+    datos.set_indice(ModelRc::from(modelos.indice.clone()));
+
+    let n = notas.clone();
+    ctx.al_llegar(Seccion::Notas, move |_, id| n.llegar(id));
+    let n = notas.clone();
+    ctx.al_refrescar(move |ventana, almacen, ahora| n.pintar(ventana, almacen, ahora));
+    conectar_selectores(&notas);
+
+    datos.on_empacar(|id| {
+        let mut paquete = DataTransfer::default();
+        paquete.set_user_data(Rc::new(Llevada(id)));
+        paquete
     });
+    datos.on_desempacar(|paquete| {
+        let nota = paquete.user_data();
+        let nota = nota.and_then(|dato| dato.downcast::<Llevada>().ok());
+        nota.map(|nota| nota.0.clone()).unwrap_or_default()
+    });
+
+    /// Conecta lo que recibe un id. Vacío es ninguno.
+    macro_rules! con_id {
+        ($conecta:ident, |$n:ident, $id:ident| $accion:expr) => {
+            let $n = notas.clone();
+            datos.$conecta(move |id| {
+                let $id: Option<Id> = id.parse().ok();
+                $accion;
+            });
+        };
+    }
+    con_id!(on_nueva_nota, |n, id| n.nueva(id));
+    con_id!(on_nueva_carpeta, |n, id| n.nombrar(Nombrando::Nueva(id)));
+    con_id!(on_elegir_carpeta, |n, id| n.elegir_carpeta(id));
+    con_id!(on_abrir, |n, id| if let Some(id) = id {
+        n.abrir(id)
+    });
+    con_id!(on_alternar_carpeta, |n, id| if let Some(id) = id {
+        n.alternar_carpeta(id)
+    });
+    con_id!(on_renombrar_carpeta, |n, id| if let Some(id) = id {
+        n.nombrar(Nombrando::Cambia(id))
+    });
+    con_id!(on_borrar_carpeta, |n, id| if let Some(id) = id {
+        n.borrar_carpeta(id)
+    });
+    let n = notas.clone();
+    datos.on_mover(move |id, carpeta| {
+        if let Ok(id) = id.parse() {
+            n.mover(id, carpeta.parse().ok());
+        }
+    });
+    let n = notas.clone();
+    datos.on_abrir_primera(move || {
+        if let Some(primera) = n.0.modelos.halladas.row_data(0)
+            && let Ok(id) = primera.id.parse()
+        {
+            n.abrir(id);
+        }
+    });
+    let n = notas.clone();
+    datos.on_titular(move |titulo| n.titular(&titulo));
+    let n = notas.clone();
+    datos.on_crear_y_elegir_carpeta(move |nombre| n.crear_y_elegir(&nombre));
+    let n = notas.clone();
+    datos.on_tocar_fuera(move |x, y, repetir| n.tocar_fuera(x, y, repetir));
+    let hojas = papeles.hojas().clone();
+    datos.on_lugar(move |linea| hojas.lugar(papeles::FICHA, linea as usize).0);
+    let hojas = papeles.hojas().clone();
+    datos.on_al_texto(move || hojas.seleccionar(papeles::FICHA, (0, 0), (0, 0)));
+
+    /// Conecta lo que no recibe nada.
+    macro_rules! sin_nada {
+        ($($conecta:ident => $accion:ident),* $(,)?) => {$(
+            let n = notas.clone();
+            datos.$conecta(move || n.$accion());
+        )*};
+    }
+    sin_nada!(
+        on_terminar_nombre => terminar_nombre,
+        on_cancelar_nombre => cancelar_nombre,
+        on_buscar => buscar,
+        on_borrar => borrar,
+        on_prender => prender,
+        on_volver_tarea => volver_tarea,
+        on_escapar => escapar,
+    );
+}
+
+fn conectar_selectores(notas: &Notas) {
+    let selectores = &notas.0.selectores;
+    let (n, m) = (notas.clone(), notas.clone());
+    selectores.registrar(
+        "notas",
+        move |almacen| {
+            let nota = n.0.abierta.get().map(|id| almacen.elemento(id));
+            Ok(nota.transpose()?.as_ref().map(detalles))
+        },
+        move |cambio| {
+            m.con(|ctx, id| {
+                if let Cambio::Proyecto(proyecto) = cambio {
+                    ctx.cambiar(|almacen, ahora| almacen.poner_proyecto(id, proyecto, ahora));
+                }
+            });
+        },
+    );
+    let (n, m) = (notas.clone(), notas.clone());
+    selectores.registrar(
+        "volver",
+        move |_| Ok(n.0.volviendo.get()),
+        move |cambio| {
+            if let Some(mut detalles) = m.0.volviendo.get() {
+                cambio.en(&mut detalles, reloj::ahora().dia);
+                m.0.volviendo.set(Some(detalles));
+            }
+        },
+    );
+}
+
+fn detalles(nota: &Elemento) -> Detalles {
+    Detalles {
+        estado: nota.estado,
+        proyecto: nota.proyecto,
+        friccion: nota.friccion,
+        fecha: nota.fecha,
+        hora: nota.hora,
+    }
+}
+
+/// Un título como se lee, sin los signos de Markdown.
+fn sin_signos(titulo: &str) -> String {
+    titulo
+        .replace("**", "")
+        .replace("==", "")
+        .replace(['`', '*'], "")
 }

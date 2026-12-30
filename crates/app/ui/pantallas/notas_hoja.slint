@@ -1,0 +1,522 @@
+import { ScrollView } from "std-widgets.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Icono, Iconos } from "../iconos.slint";
+import { Campo, Chico, Consejo, Globo, OpcionMenu, Panel, Pastilla, Primario, Pulsable, Texto } from "../componentes.slint";
+import { Editor, Editores } from "../papeles.slint";
+import { DatosSelector } from "tareas_datos.slint";
+import { GloboSelector } from "tareas_selector.slint";
+import { DatosNotas, PideNotas, PiezaNotas } from "notas_datos.slint";
+import { DibujosNotas } from "notas_lista.slint";
+
+// El ícono que dice si la nota es también una tarea.
+component Prende inherits Pulsable {
+    in property <bool> encendido;
+    property <color> tinta: root.encendido ? #C3CEFF : root.encima ? Tema.texto-claro : #6A6A6A;
+    property <float> tamano: root.apretado ? 0.93 : 1;
+
+    nombre: "Es una tarea";
+    width: 34px;
+    height: 34px;
+    radio: 17px;
+    accessible-checkable: true;
+    accessible-checked: root.encendido;
+    animate tinta { duration: Movimiento.medio; }
+
+    Rectangle {
+        width: 34px * root.tamano;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1px;
+        border-color: root.encendido ? #4C63C8 : root.encima ? #5A5A5A : #262626;
+        background: root.encendido ? Tema.fondo-acento : transparent;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: root.encendido ? rgba(108, 140, 255, 0.38) : transparent;
+        animate background, border-color, drop-shadow-color { duration: Movimiento.medio; }
+        Icono {
+            width: 17px * root.tamano;
+            dibujo: Iconos.tareas;
+            tinta: root.tinta;
+        }
+    }
+    Tooltip {
+        Consejo {
+            texto: root.encendido ? "Es una tarea. Toca para dejarla solo como nota" : "Volver tarea";
+        }
+    }
+}
+
+// Los mismos botones de `Selectores`.
+component PiezasNota inherits FlexboxLayout {
+    in property <string> de;
+    in property <[PiezaNotas]> piezas;
+
+    spacing: 6px;
+    cross-axis-line-alignment: start;
+    for pieza in root.piezas: Pastilla {
+        texto: pieza.texto;
+        nombre: pieza.nombre;
+        vacia: pieza.vacia;
+        puntos: pieza.puntos;
+        icono: pieza.campo == "proyecto" && !pieza.vacia ? Iconos.proyecto : "";
+        abierta: DatosSelector.de == root.de && DatosSelector.campo == pieza.campo;
+        accessible-expandable: true;
+        accessible-expanded: self.abierta;
+        pulsado => { DatosSelector.abrir(root.de, pieza.campo); }
+    }
+}
+
+component OpcionCarpeta inherits Pulsable {
+    in property <OpcionMenu> opcion;
+    in property <bool> senalada;
+    property <bool> clara: root.opcion.elegida || root.encima || root.senalada;
+
+    nombre: root.opcion.nombre;
+    height: 34px;
+    radio: 9px;
+    border-radius: 9px;
+    background: root.opcion.elegida ? Tema.fondo-acento : root.clara ? #222222 : transparent;
+    accessible-checkable: true;
+    accessible-checked: root.opcion.elegida;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 17px;
+        if root.opcion.id != "": VerticalLayout {
+            alignment: center;
+            Icono {
+                width: 13px;
+                caja-ancho: 15;
+                caja-alto: 13;
+                dibujo: Iconos.carpeta;
+                tinta: Tema.texto-suave;
+            }
+        }
+        Texto {
+            horizontal-stretch: 1;
+            text: root.opcion.nombre;
+            color: root.clara ? Tema.texto-fuerte : #B8B8B8;
+            accessible-role: none;
+        }
+    }
+}
+
+component MenuCarpeta inherits Rectangle {
+    // Lo más alto que puede ser: con muchas carpetas, se desplaza.
+    in property <length> tope;
+    property <length> filas: DatosNotas.carpetas.length * 34px;
+    property <length> cabe: min(root.filas, root.tope - 48px);
+
+    width: 210px;
+    height: 48px + root.cabe;
+    TouchArea { }
+    Globo {
+        accessible-role: groupbox;
+        accessible-label: "Carpeta";
+        teclas := FocusScope {
+            property <int> senalada: -1;
+
+            init => { self.focus(); }
+            key-pressed(evento) => {
+                if (evento.text == Key.Escape) {
+                    DatosNotas.escapar();
+                    return accept;
+                }
+                if (evento.text == Key.DownArrow || evento.text == Key.UpArrow) {
+                    self.senalada = evento.text == Key.UpArrow ? max(self.senalada - 1, 0)
+                        : min(self.senalada + 1, DatosNotas.carpetas.length - 1);
+                    lista.content-y = max(min(lista.content-y, -self.senalada * 34px),
+                        root.cabe - (self.senalada + 1) * 34px);
+                    if (lista.content-y < -self.senalada * 34px) {
+                        lista.content-y = -self.senalada * 34px;
+                    }
+                    return accept;
+                }
+                if ((evento.text == Key.Return || evento.text == " ") && self.senalada >= 0) {
+                    DatosNotas.elegir-carpeta(DatosNotas.carpetas[self.senalada].id);
+                    return accept;
+                }
+                reject
+            }
+
+            VerticalLayout {
+                alignment: start;
+                lista := ScrollView {
+                    height: root.cabe;
+                    vertical-scrollbar-policy: always-off;
+                    horizontal-scrollbar-policy: always-off;
+                    content-width: self.visible-width;
+                    content-height: root.filas;
+                    VerticalLayout {
+                        alignment: start;
+                        for opcion[i] in DatosNotas.carpetas: OpcionCarpeta {
+                            opcion: opcion;
+                            senalada: i == teclas.senalada;
+                            pulsado => { DatosNotas.elegir-carpeta(opcion.id); }
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 34px;
+                    border-radius: 8px;
+                    border-width: nueva.enfocado ? 2px : 0px;
+                    border-color: Tema.texto-claro;
+                    nueva := Campo {
+                        x: 10px;
+                        y: -Tema.sube;
+                        width: parent.width - 20px;
+                        height: 100%;
+                        pista: "+ Nueva carpeta";
+                        nombre: "Nombre de la carpeta nueva";
+                        aceptado(texto) => { DatosNotas.crear-y-elegir-carpeta(texto); }
+                        cancelado => { DatosNotas.escapar(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Indice inherits Rectangle {
+    // Lo más alto que puede ser.
+    in property <length> tope;
+    callback ir(linea: int);
+    property <bool> abierto: encima.has-hover;
+    property <length> alto-fila: root.abierto ? 26px : 18px;
+    property <length> alto: DatosNotas.indice.length * root.alto-fila;
+
+    height: min(root.tope, root.alto + 18px);
+    width: root.abierto ? columna.preferred-width + 14px : 20px;
+    border-width: root.abierto ? 1px : 0px;
+    border-color: #2C2C2C;
+    border-radius: 12px;
+    background: root.abierto ? #111111 : transparent;
+    accessible-role: groupbox;
+    accessible-label: "Índice de la nota";
+
+    encima := TouchArea {
+        ScrollView {
+            x: 7px;
+            y: 9px;
+            width: parent.width - 14px;
+            height: parent.height - 18px;
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: always-off;
+            content-width: self.visible-width;
+            content-height: root.alto;
+            columna := VerticalLayout {
+                alignment: start;
+                for titulo in DatosNotas.indice: fila := Pulsable {
+                    nombre: titulo.nombre;
+                    height: root.alto-fila;
+                    radio: 4px;
+                    pulsado => { root.ir(titulo.linea); }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 10px;
+                        if root.abierto: Texto {
+                            max-width: 210px;
+                            text: titulo.nombre;
+                            color: fila.encima ? Tema.texto-fuerte : Tema.texto-medio;
+                            font-size: 12px;
+                            accessible-role: none;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: titulo.grande ? 6px : 4px;
+                                height: self.width;
+                                border-radius: self.width / 2;
+                                background: fila.encima ? Tema.borde-luz : #5A5A5A;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component HojaNota inherits Panel {
+    in property <bool> angosta;
+    // Lo que se escribe, centrado y no más ancho de lo que se lee bien.
+    property <length> lado: root.angosta ? 26px : 40px;
+    property <length> columna: min(720px, root.width - 2px) - 2 * root.lado;
+    property <length> desde: (root.width - root.columna) / 2;
+    property <PideNotas> pide: DatosNotas.pide;
+    property <string> abierta: DatosNotas.abierta;
+    property <bool> con-menu: DatosNotas.menu-carpeta || de-nota.abierto || de-tarea.abierto || DatosNotas.volviendo;
+
+    // El viaje hasta un título del índice.
+    property <float> viaje: 0;
+    property <float> viaje-desde;
+    property <length> parte-de;
+    property <length> llega-a;
+    animate viaje { duration: Movimiento.lento; easing: Movimiento.curva; }
+    changed viaje => {
+        if (root.viaje > root.viaje-desde) {
+            zona.content-y = root.parte-de + (root.llega-a - root.parte-de)
+                * min(1, (root.viaje - root.viaje-desde) / (ceil(root.viaje-desde + 0.001) - root.viaje-desde));
+        }
+    }
+
+    function ir-a(linea: int) {
+        root.parte-de = zona.content-y;
+        root.llega-a = min(0px, max(zona.visible-height - zona.content-height,
+            8px - hoja.y - DatosNotas.lugar(linea)));
+        root.viaje-desde = root.viaje;
+        root.viaje = ceil(root.viaje + 0.001);
+    }
+
+    init => { root.atender(); }
+    changed pide => { root.atender(); }
+    changed abierta => { zona.content-y = 0px; }
+    changed con-menu => {
+        if (!self.con-menu) {
+            DatosNotas.pide = PideNotas.pantalla;
+        }
+    }
+
+    function atender() {
+        if (root.pide == PideNotas.titulo) {
+            DatosNotas.pide = PideNotas.nada;
+            titulo.focus();
+        }
+        if (root.pide == PideNotas.texto) {
+            DatosNotas.pide = PideNotas.nada;
+            hoja.enfocar();
+        }
+    }
+
+    accessible-role: groupbox;
+    accessible-label: "Nota abierta";
+
+    // Tocar donde no hay nada deja de escribir.
+    encima := TouchArea {
+        clicked => { DatosNotas.pide = PideNotas.pantalla; }
+
+        cabeza := TouchArea {
+            x: root.desde;
+            y: 27px;
+            width: root.columna;
+            // En el diseño mide 39,15 y el navegador lleva cada ícono a un pixel
+            // entero: con 40 caen en el mismo.
+            height: 40px;
+            clicked => { DatosNotas.pide = PideNotas.pantalla; }
+
+            HorizontalLayout {
+                spacing: 8px;
+                if root.angosta: Rectangle {
+                    width: 16px;
+                    Chico {
+                        x: -8px;
+                        nombre: "Ver la lista de notas";
+                        pulsado => { DatosNotas.viendo-lista = true; }
+                        Icono {
+                            width: 12px;
+                            caja-ancho: 10;
+                            grosor: 1.5;
+                            dibujo: "M6.5 1.5L3 5l3.5 3.5";
+                            tinta: parent.tinta;
+                        }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    titulo := Campo {
+                        y: -1.5px;
+                        height: 100%;
+                        pista: "Título";
+                        nombre: "Título";
+                        letra: 27px;
+                        peso: 600;
+                        entre-letras: -0.675px;
+                        tinta: Tema.texto-fuerte;
+                        texto <=> DatosNotas.titulo;
+                        cambiado(texto) => { DatosNotas.titular(texto); }
+                        aceptado => {
+                            DatosNotas.al-texto();
+                            hoja.enfocar();
+                        }
+                        cancelado => { DatosNotas.pide = PideNotas.pantalla; }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    quitar := Chico {
+                        nombre: "Borrar nota";
+                        opacity: cabeza.has-hover || self.enfocado ? 1 : 0;
+                        animate opacity { duration: Movimiento.rapido; }
+                        pulsado => { DatosNotas.borrar(); }
+                        Icono {
+                            width: 14px;
+                            caja-ancho: 14;
+                            grosor: 1.3;
+                            dibujo: DibujosNotas.borrar + "M5.8 6v3.5M8.2 6v3.5";
+                            tinta: parent.tinta;
+                        }
+                        Tooltip { Consejo { texto: "Borrar"; } }
+                    }
+                }
+                if !DatosNotas.es-subtarea: VerticalLayout {
+                    alignment: center;
+                    Prende {
+                        encendido: DatosNotas.es-tarea;
+                        pulsado => { DatosNotas.prender(); }
+                    }
+                }
+            }
+        }
+
+        pastillas := HorizontalLayout {
+            x: root.desde;
+            y: 76px;
+            width: root.columna;
+            height: self.preferred-height;
+            alignment: start;
+            spacing: 6px;
+            de-carpeta := Pastilla {
+                texto: DatosNotas.carpeta == "" ? "+ Carpeta" : DatosNotas.carpeta;
+                nombre: DatosNotas.carpeta == "" ? "Carpeta" : "Carpeta: " + DatosNotas.carpeta;
+                vacia: DatosNotas.carpeta == "";
+                icono: self.vacia ? "" : Iconos.carpeta;
+                abierta: DatosNotas.menu-carpeta;
+                opacity: !self.vacia || encima.has-hover || self.enfocado || self.abierta ? 1 : 0;
+                animate opacity { duration: Movimiento.rapido; }
+                accessible-expandable: true;
+                accessible-expanded: self.abierta;
+                pulsado => { DatosNotas.menu-carpeta = !DatosNotas.menu-carpeta; }
+            }
+            de-proyecto := PiezasNota {
+                de: "notas";
+                piezas: DatosNotas.piezas;
+            }
+            HorizontalLayout {
+                // 12 en el diseño: Slint redondea hacia arriba cada pastilla.
+                padding-left: 5px;
+                Texto {
+                    text: DatosNotas.fecha;
+                    color: #7A7A7A;
+                    font-size: 12px;
+                    accessible-role: text;
+                }
+            }
+        }
+
+        zona := ScrollView {
+            x: 1px;
+            // El título mide 39,15 en el diseño.
+            y: pastillas.y + pastillas.height + 14.15px;
+            width: parent.width - 2px;
+            height: parent.height - self.y - 1px;
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: always-off;
+            content-width: self.visible-width;
+            content-height: hoja.height + 34px;
+            hoja := Editor {
+                cual: 1;
+                x: root.desde - zona.x;
+                y: 8px;
+                width: root.columna;
+                height: max(self.preferred-height, zona.visible-height - 34px);
+                visible-desde: -zona.content-y - self.y;
+                visible-alto: zona.visible-height;
+                mostrar(y, alto) => {
+                    zona.content-y = Editores.desplazar(
+                        zona.content-y, zona.visible-height, zona.content-height, self.y, y, alto);
+                }
+            }
+        }
+
+        if DatosNotas.indice.length > 0: Indice {
+            x: parent.width - self.width - (root.angosta ? 1px : 13px);
+            tope: root.height - 20px;
+            ir(linea) => { root.ir-a(linea); }
+        }
+    }
+
+    // Un toque fuera cierra lo abierto y llega a lo de abajo. Si cae en el mismo
+    // botón que lo abrió, solo lo cierra.
+    if root.con-menu: TouchArea {
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: 10000px;
+        height: 10000px;
+        mouse-cursor: default;
+
+        pure function dentro(x: length, y: length, w: length, h: length) -> bool {
+            return self.mouse-x >= x && self.mouse-x < x + w && self.mouse-y >= y && self.mouse-y < y + h;
+        }
+        pointer-event(evento) => {
+            if (evento.kind == PointerEventKind.down && evento.button == PointerEventButton.left) {
+                let en-prende = DatosNotas.volviendo && self.dentro(
+                    root.absolute-position.x + root.desde + root.columna - 34px,
+                    root.absolute-position.y + cabeza.y + 3px, 34px, 34px);
+                let en-carpeta = DatosNotas.menu-carpeta && self.dentro(
+                    de-carpeta.absolute-position.x, de-carpeta.absolute-position.y,
+                    de-carpeta.width, de-carpeta.height);
+                let en-proyecto = de-nota.abierto && self.dentro(
+                    de-proyecto.absolute-position.x, de-proyecto.absolute-position.y,
+                    de-proyecto.width, de-proyecto.height);
+                DatosNotas.tocar-fuera(
+                    self.mouse-x, self.mouse-y, !en-prende && !en-carpeta && !en-proyecto);
+            }
+        }
+    }
+
+    if DatosNotas.menu-carpeta: MenuCarpeta {
+        x: root.desde;
+        y: pastillas.y + pastillas.height + 6px;
+        tope: root.height - self.y - 10px;
+    }
+    de-nota := GloboSelector {
+        x: root.desde;
+        y: pastillas.y + pastillas.height + 6px;
+        de: "notas";
+    }
+
+    if DatosNotas.volviendo: ventanita := FocusScope {
+        x: root.desde + root.columna - self.width;
+        y: cabeza.y + 47px;
+        width: 340px;
+        height: 34px + botones.preferred-height + 18px + 40px;
+        init => { self.focus(); }
+        key-pressed(evento) => {
+            if (evento.text == Key.Escape) {
+                DatosNotas.escapar();
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            accessible-role: groupbox;
+            accessible-label: "Volver tarea";
+            TouchArea { }
+            Globo {
+                aire: 16px;
+                desde-derecha: true;
+                VerticalLayout {
+                    spacing: 18px;
+                    botones := PiezasNota {
+                        vertical-stretch: 0;
+                        de: "volver";
+                        piezas: DatosNotas.piezas-tarea;
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        Primario {
+                            texto: "Volver tarea";
+                            pulsado => { DatosNotas.volver-tarea(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    de-tarea := GloboSelector {
+        x: root.desde + root.columna - 340px + 17px;
+        y: cabeza.y + 47px + 17px + 28px + 6px;
+        de: "volver";
+    }
+}
