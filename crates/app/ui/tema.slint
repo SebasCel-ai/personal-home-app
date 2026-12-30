@@ -45,8 +45,8 @@ export global Tema {
     out property <color> borde-panel: #1C1C1C;
 }
 
-// Ninguna animación pasa de 400 ms ni impide tocar. Slint las apaga si Windows
-// las tiene desactivadas.
+// Ninguna animación pasa de 400 ms ni impide tocar. Siguen aunque Windows tenga
+// apagados sus efectos: ver `movimiento.rs`.
 export global Movimiento {
     // Cambio de pantalla.
     out property <duration> pantalla: 120ms;

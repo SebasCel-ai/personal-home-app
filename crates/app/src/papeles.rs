@@ -5,12 +5,12 @@
 //! en cada refresco, llama a [`Papeles::poner`]. Guardarlo ocurre aquí, un
 //! momento después de dejar de escribir.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use editor::Hojas;
 use nucleo::{Almacen, Id, Momento};
 use slint::{
-    ComponentHandle,
+    ComponentHandle, Timer,
     winit_030::{WinitWindowAccessor, winit::event::WindowEvent as Evento},
 };
 
@@ -68,6 +68,11 @@ impl Papeles {
         ventana.window().on_winit_window_event(move |v, evento| {
             if matches!(evento, Evento::Focused(false) | Evento::Occluded(true)) {
                 c.guardar();
+            }
+            // Minimizar llega como un cambio de tamaño. Slint aún no lo atiende.
+            if matches!(evento, Evento::Focused(_) | Evento::Resized(_)) {
+                let c = c.clone();
+                Timer::single_shot(Duration::ZERO, move || c.mirar_ventana());
             }
             editor::teclado::atender(v, evento)
         });

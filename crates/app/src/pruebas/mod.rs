@@ -24,8 +24,8 @@ use slint::{
 };
 
 use crate::{
-    DatosAviso, DatosLateral, DatosRutinas, Navegacion, Seccion, VentanaPrincipal,
-    contexto::Contexto, lateral, pantallas, reloj,
+    DatosAviso, DatosLateral, DatosPomodoro, DatosRutinas, Navegacion, Pulso, Seccion,
+    VentanaPrincipal, contexto::Contexto, lateral, pantallas, reloj,
 };
 
 pub struct EnMemoria {
@@ -284,6 +284,33 @@ fn si_no_cabe_se_avisa_y_el_aviso_se_va_solo() {
     let dice = "Ya tienes 3 en proceso. Termina o devuelve una";
     assert_eq!(app.aviso(), Some((dice.into(), String::new())));
     app.pasar(Duration::from_millis(2600));
+    assert_eq!(app.aviso(), None);
+}
+
+#[test]
+fn escondida_no_se_mueve_nada() {
+    let app = App::abrir(1280, |_| {});
+    let latido = || app.ventana.global::<Pulso>().get_ms();
+    let pomodoro = app.ventana.global::<DatosPomodoro>();
+    let rato = Duration::from_secs(1);
+    let antes = latido();
+    app.pasar(rato);
+    assert_ne!(latido(), antes);
+
+    app.ctx.poner_a_la_vista(false);
+    app.pasar(Duration::from_millis(100));
+    let (antes, quedan) = (latido(), pomodoro.get_quedan());
+    app.ctx.avisar("Se acabó el descanso");
+    app.pasar(rato * 10);
+    assert_eq!((latido(), pomodoro.get_quedan()), (antes, quedan));
+    // El aviso espera a que alguien lo vea.
+    assert!(app.aviso().is_some());
+
+    app.ctx.poner_a_la_vista(true);
+    app.pasar(rato);
+    assert_ne!(latido(), antes);
+    assert!(app.aviso().is_some());
+    app.pasar(rato * 2);
     assert_eq!(app.aviso(), None);
 }
 

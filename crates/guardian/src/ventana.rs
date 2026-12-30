@@ -181,7 +181,7 @@ impl Ventana {
     }
 
     /// No está oculta ni minimizada, ni en otro escritorio virtual.
-    pub(crate) fn a_la_vista(self) -> bool {
+    pub fn a_la_vista(self) -> bool {
         let mut escondida = 0u32;
         unsafe {
             if !IsWindowVisible(self.hwnd()).as_bool() || IsIconic(self.hwnd()).as_bool() {

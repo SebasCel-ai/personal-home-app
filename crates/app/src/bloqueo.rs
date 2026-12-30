@@ -450,7 +450,7 @@ fn guardar(usos: &mut Vec<Uso>, almacen: &mut Almacen, ahora: &Momento) -> nucle
     Ok(())
 }
 
-fn numero(ventana: &slint::Window) -> Option<Ventana> {
+pub fn numero(ventana: &slint::Window) -> Option<Ventana> {
     ventana
         .with_winit_window(|ventana| match ventana.window_handle().ok()?.as_raw() {
             RawWindowHandle::Win32(manejador) => Some(Ventana(manejador.hwnd.get())),

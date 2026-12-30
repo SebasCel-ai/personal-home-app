@@ -6,6 +6,8 @@ import { DatosPomodoro, DibujoLuna, OndaLuna } from "pomodoro_datos.slint";
 // para no gastar batería.
 export global Pulso {
     in-out property <int> ms;
+    // Con la ventana minimizada u oculta no se mueve nada.
+    in property <bool> a-la-vista: true;
 
     // Baja a la mitad y vuelve, cada 2,8 segundos.
     out property <float> respira: 0.75 + 0.25 * cos(360deg * mod(root.ms, 2800) / 2800);
@@ -34,7 +36,7 @@ export component Latidos inherits Rectangle {
     height: 0px;
     Timer {
         interval: 50ms;
-        running: true;
+        running: Pulso.a-la-vista;
         triggered => { Pulso.ms = mod(Pulso.ms + 50, 100000000); }
     }
 }

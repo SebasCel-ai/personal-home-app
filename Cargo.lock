@@ -2604,6 +2604,7 @@ dependencies = [
  "directories",
  "editor",
  "guardian",
+ "i-slint-core",
  "nucleo",
  "png",
  "slint",

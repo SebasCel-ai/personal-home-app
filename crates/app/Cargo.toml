@@ -11,6 +11,7 @@ chrono.workspace = true
 directories.workspace = true
 editor = { path = "../editor" }
 guardian.workspace = true
+i-slint-core.workspace = true
 nucleo.workspace = true
 # Solo para las capturas al desarrollar; Slint ya la trae.
 png = "0.18.1"

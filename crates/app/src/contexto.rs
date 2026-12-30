@@ -8,7 +8,7 @@ use std::{
 use nucleo::{Almacen, Deshacer, EnProceso, Error, Id, Momento};
 use slint::{ComponentHandle, Timer, TimerMode, Weak};
 
-use crate::{DatosAviso, Navegacion, Seccion, VentanaPrincipal, reloj};
+use crate::{DatosAviso, Navegacion, Pulso, Seccion, VentanaPrincipal, bloqueo, movimiento, reloj};
 
 type Refresco = Box<dyn Fn(&VentanaPrincipal, &mut Almacen, &Momento) -> nucleo::Resultado<()>>;
 type Llegada = Rc<dyn Fn(&VentanaPrincipal, Option<Id>)>;
@@ -38,6 +38,10 @@ struct Interior {
     elegida: Cell<Option<Id>>,
     accion: RefCell<Option<Accion>>,
     aviso: Timer,
+    /// Cuánto se queda el aviso de ahora.
+    dura: Cell<Duration>,
+    /// La ventana no está minimizada ni oculta.
+    se_ve: Cell<bool>,
     por_guardar: RefCell<Vec<PorGuardar>>,
     /// Se guardó algo que las pantallas aún no muestran.
     atrasada: Cell<bool>,
@@ -76,6 +80,8 @@ impl Contexto {
             elegida: Cell::default(),
             accion: RefCell::default(),
             aviso: Timer::default(),
+            dura: Cell::default(),
+            se_ve: Cell::new(true),
             por_guardar: RefCell::default(),
             atrasada: Cell::default(),
             aviso_de_cierre: Cell::default(),
@@ -96,6 +102,41 @@ impl Contexto {
             c.guardar();
         });
         ctx
+    }
+
+    // Ventana
+
+    /// Si la ventana no está minimizada, oculta ni en otro escritorio.
+    pub fn se_ve(&self) -> bool {
+        self.0.se_ve.get()
+    }
+
+    /// Nota si la ventana se escondió o volvió. Se llama cada segundo y al
+    /// minimizarla o darle el foco.
+    pub fn mirar_ventana(&self) {
+        movimiento::conservar();
+        let Some(ventana) = self.0.ventana.upgrade() else {
+            return;
+        };
+        let ventana = ventana.window();
+        if !ventana.is_visible() {
+            self.poner_a_la_vista(false);
+        } else if let Some(suya) = bloqueo::numero(ventana) {
+            self.poner_a_la_vista(suya.a_la_vista());
+        }
+    }
+
+    pub fn poner_a_la_vista(&self, se_ve: bool) {
+        if self.0.se_ve.replace(se_ve) == se_ve {
+            return;
+        }
+        if let Some(ventana) = self.0.ventana.upgrade() {
+            ventana.global::<Pulso>().set_a_la_vista(se_ve);
+        }
+        if se_ve {
+            self.refrescar();
+            self.contar_aviso();
+        }
     }
 
     // Datos
@@ -351,7 +392,16 @@ impl Contexto {
         datos.set_texto(texto.to_string().into());
         datos.set_accion(nombre.into());
         datos.set_visto(true);
-        let ctx = self.clone();
+        self.0.dura.set(dura);
+        self.contar_aviso();
+    }
+
+    /// El aviso se va solo. Con la ventana escondida espera a que se vea.
+    fn contar_aviso(&self) {
+        if !self.se_ve() {
+            return self.0.aviso.stop();
+        }
+        let (ctx, dura) = (self.clone(), self.0.dura.get());
         self.0
             .aviso
             .start(TimerMode::SingleShot, dura, move || ctx.callar());

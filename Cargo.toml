@@ -24,6 +24,8 @@ slint = { version = "~1.19.1", default-features = false, features = [
     "unstable-winit-030",
 ] }
 slint-build = "1.19.1"
+# Ya viene con Slint. Solo para que no apague las animaciones: `movimiento.rs`.
+i-slint-core = { version = "~1.19.1", default-features = false }
 thiserror = "2.0.27"
 uuid = { version = "1.30.0", features = ["v4", "v5"] }
 windows = "0.62.2"

@@ -7,6 +7,7 @@ mod contexto;
 mod formato;
 mod lateral;
 mod modelos;
+mod movimiento;
 mod pantallas;
 mod papeles;
 #[cfg(test)]

@@ -75,6 +75,8 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
     });
     let (p, v) = (pantalla.clone(), ventana.as_weak());
     pantalla.0.tic.start(TimerMode::Repeated, TIC, move || {
+        // Que pasó a otro escritorio no llega como evento.
+        p.0.ctx.mirar_ventana();
         if let Some(ventana) = v.upgrade() {
             p.mirar_el_reloj(&ventana.global::<DatosPomodoro>());
         }
@@ -221,7 +223,9 @@ impl Pantalla {
         if !matches!(self.fase(), FasePomodoro::Corre | FasePomodoro::Descanso) {
             return;
         }
-        self.mostrar_tiempo(ui, &reloj::ahora());
+        if self.0.ctx.se_ve() {
+            self.mostrar_tiempo(ui, &reloj::ahora());
+        }
         let restan = self.0.actual.borrow().as_ref().map(|p| {
             let ahora = reloj::ahora();
             p.segundos_restantes(ahora.utc)
