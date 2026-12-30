@@ -9,6 +9,7 @@ build = "build.rs"
 [dependencies]
 chrono.workspace = true
 directories.workspace = true
+editor = { path = "../editor" }
 guardian.workspace = true
 nucleo.workspace = true
 # Solo para las capturas al desarrollar; Slint ya la trae.

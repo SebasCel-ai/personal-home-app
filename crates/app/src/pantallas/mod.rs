@@ -11,10 +11,11 @@ mod tareas;
 use nucleo::Id;
 use slint::SharedString;
 
-use crate::{VentanaPrincipal, contexto::Contexto};
+use crate::{VentanaPrincipal, contexto::Contexto, papeles::Papeles};
 
 pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
-    home::conectar(ctx, ventana);
+    let papeles = Papeles::conectar(ctx, ventana);
+    home::conectar(ctx, ventana, &papeles);
     pomodoro::conectar(ctx, ventana);
     tareas::conectar(ctx, ventana);
     notas::conectar(ctx, ventana);

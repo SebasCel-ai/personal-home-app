@@ -8,6 +8,7 @@ mod formato;
 mod lateral;
 mod modelos;
 mod pantallas;
+mod papeles;
 #[cfg(test)]
 mod pruebas;
 mod reloj;

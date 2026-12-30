@@ -1,0 +1,12 @@
+// El editor de notas, para cualquier pantalla. Ver `src/papeles.rs`.
+export {
+    AccionEditor, ClicEditor, Editor, Editores, FiguraEditor, HojaEditor, LetrasEditor, MarcaEditor,
+    RectanguloEditor, TemaEditor, TonoEditor
+} from "../../editor/ui/editor.slint";
+
+export global Enlaces {
+    // En el navegador de siempre.
+    public function abrir(direccion: string) {
+        Platform.open-url(direccion);
+    }
+}

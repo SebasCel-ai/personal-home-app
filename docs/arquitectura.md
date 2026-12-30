@@ -8,8 +8,8 @@ App de escritorio para Windows, toda en Rust, con interfaz nativa en Slint. Qué
 | --- | --- | --- |
 | `crates/nucleo` | Tipos, reglas puras y SQLite. No conoce la interfaz. | nada del proyecto |
 | `crates/guardian` | Lee la barra del navegador al frente, decide qué está cerrado y mide el tiempo por dominio. No escribe en la base ni dibuja. | `nucleo` |
-| `crates/editor` | El editor de notas en Markdown. Todavía no está conectado a la app. | nada del proyecto |
-| `crates/app` | El ejecutable `moon`: ventana, pantallas y conexión con los datos. | `nucleo` y `guardian` |
+| `crates/editor` | El editor de notas en Markdown. | nada del proyecto |
+| `crates/app` | El ejecutable `moon`: ventana, pantallas y conexión con los datos. | todos los demás |
 
 ## Qué archivos son de cada pantalla
 
@@ -61,6 +61,10 @@ Con varios agentes a la vez en la misma carpeta, un cambio aquí afecta a todos.
 - Las duraciones y la curva están en `Movimiento`. Ninguna pasa de 400 ms.
 - El lateral pasa a íconos, y las pantallas a su versión angosta, por debajo de 1080 px: con menos, las tres columnas de Home no caben.
 - El pomodoro se muestra con `DatosPomodoro.abierto` y cubre la ventana entera.
+
+### Textos con formato
+
+`papeles.rs` conecta `crates/editor` una sola vez por ventana, con una hoja por sitio: `papeles::HOME` y `papeles::FICHA`, que sirve a la ficha y a Notas. Para mostrar un texto se pone `Editor { cual: 1; }`, importado de `papeles.slint`, y en cada refresco se llama a `Papeles::poner`. Guardar lo escrito ya está resuelto ahí. Qué se ve y cómo desplazarlo está en `crates/editor/README.md`.
 
 ### Comparar con el diseño
 
@@ -130,7 +134,6 @@ $env:MOON_NAVEGADOR_PID = (Start-Process msedge "--user-data-dir=$env:TEMP\perfi
 
 - Construir cada pantalla: por ahora solo tienen su título.
 - La ventana de bloqueo funciona, pero le falta el dibujo del diseño y la lista para elegir con cuál seguir.
-- Conectar `crates/editor`.
 - Arrastrar una rutina del lateral a En proceso. Slint trae `DragArea` y `DropArea`.
 
 ## Trabajar en local
