@@ -1,6 +1,6 @@
 //! Bloquea sitios y mide el tiempo por dominio.
 //!
-//! Un hilo mira qué ventana está al frente y, si es un navegador, lee su barra
+//! Un hilo mira las ventanas del navegador que están a la vista y lee su barra
 //! de direcciones con UI Automation. No necesita administrador ni cambia nada
 //! del sistema o del navegador. De ahí solo salen el dominio y los segundos.
 //!
@@ -11,10 +11,11 @@ mod medicion;
 mod memoria;
 mod navegador;
 mod politica;
-pub mod ventana;
+mod ventana;
 mod vigia;
+mod vigilada;
 
 pub use medicion::Uso;
 pub use politica::{Motivo, Politica};
-pub use ventana::{Area, Ventana};
+pub use ventana::{Area, Ventana, animaciones_activas};
 pub use vigia::{Cubierta, Estado, Guardian, Salud};

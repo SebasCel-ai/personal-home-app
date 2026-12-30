@@ -1,10 +1,9 @@
-//! El hilo que vigila. Duerme hasta que Windows avisa de un cambio. Mientras un
-//! navegador está al frente revisa además una vez por segundo, porque una página
-//! puede cambiar de dirección sin cambiar de título.
+//! El hilo que vigila las ventanas del navegador que están a la vista. Duerme
+//! hasta que Windows avisa de un cambio o toca volver a mirar una.
 
 use std::{
-    cell::Cell,
-    collections::{HashMap, hash_map::DefaultHasher},
+    cell::{Cell, RefCell},
+    collections::{HashMap, HashSet, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
     io,
     sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc},
@@ -32,25 +31,17 @@ use windows::Win32::{
 use crate::{
     Uso,
     medicion::{Medicion, Sitio},
-    memoria::{Barra, Memoria},
     navegador::{Familia, Lector},
     politica::{Decision, Motivo, Politica},
-    ventana::{Area, Ventana, area_a_tapar},
+    ventana::{Area, Ventana},
+    vigilada::{Aspecto, REVISION, REVISION_CORTA, Vigilada},
 };
 
-const REVISION: Duration = Duration::from_secs(1);
-/// Tras un cambio de título la barra tarda un poco en ponerse al día.
-const REVISION_CORTA: Duration = Duration::from_millis(120);
 /// Windows avisa del cambio de ventana un instante antes de que se pueda
 /// consultar, así que durante este tiempo se vuelve a mirar.
 const CAMBIO_DE_VENTANA: Duration = Duration::from_millis(600);
-/// Sin navegador al frente, por si se perdió un aviso.
-const REVISION_DE_RESPALDO: Duration = Duration::from_secs(3);
-/// Una ventana recién abierta tarda en tener barra. Antes de esto no se avisa y
-/// se conserva el último sitio leído.
-const PACIENCIA: Duration = Duration::from_secs(4);
-/// Cuando no hay barra, buscarla recorre la ventana entera: se hace menos.
-const REVISION_SIN_BARRA: Duration = Duration::from_secs(5);
+/// Cada cuánto se buscan ventanas nuevas, por si se perdió un aviso.
+const RECUENTO: Duration = Duration::from_secs(3);
 const INACTIVIDAD_MAXIMA: Duration = Duration::from_secs(120);
 
 /// Limita la vigilancia a un proceso, para probar sin mirar otros navegadores.
@@ -58,7 +49,7 @@ const VARIABLE_DE_PRUEBA: &str = "MOON_NAVEGADOR_PID";
 
 const MENSAJE_REVISAR: u32 = WM_APP + 1;
 
-/// Lo que hay que tapar ahora.
+/// Una página que hay que tapar ahora.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cubierta {
     pub navegador: Ventana,
@@ -77,7 +68,8 @@ pub enum Salud {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Estado {
-    pub cubierta: Option<Cubierta>,
+    /// Una por ventana del navegador.
+    pub cubiertas: Vec<Cubierta>,
     pub salud: Salud,
 }
 
@@ -88,8 +80,8 @@ struct Compartido {
     /// Cupo entregado a la app que la política vigente aún no incluye.
     cupo_en_camino: u32,
     estado: Estado,
-    /// La ventana con la que la app tapa el sitio.
-    ventana_cubierta: Option<Ventana>,
+    /// Las ventanas con las que la app tapa los sitios.
+    tapas: Vec<Ventana>,
 }
 
 type Compartida = Arc<Mutex<Compartido>>;
@@ -109,21 +101,27 @@ impl Guardian {
     /// `aviso` se llama desde otro hilo cada vez que cambia [`Self::estado`] o
     /// hay que volver a colocar la ventana.
     pub fn iniciar(aviso: impl Fn() + Send + 'static) -> io::Result<Self> {
+        Self::con(Opciones::default(), aviso)
+    }
+
+    pub(crate) fn con(opciones: Opciones, aviso: impl Fn() + Send + 'static) -> io::Result<Self> {
         let compartido = Compartida::default();
         let (listo, espera) = mpsc::channel();
         let suyo = compartido.clone();
         let union =
             thread::Builder::new()
                 .name("guardian".into())
-                .spawn(move || match Vigia::nuevo(suyo, Box::new(aviso)) {
-                    Ok(mut vigia) => {
-                        let _ = listo.send(Ok(unsafe { GetCurrentThreadId() }));
-                        vigia.vigilar();
-                    }
-                    Err(error) => {
-                        let _ = listo.send(Err(error));
-                    }
-                })?;
+                .spawn(
+                    move || match Vigia::nuevo(suyo, Box::new(aviso), opciones) {
+                        Ok(mut vigia) => {
+                            let _ = listo.send(Ok(unsafe { GetCurrentThreadId() }));
+                            vigia.vigilar();
+                        }
+                        Err(error) => {
+                            let _ = listo.send(Err(error));
+                        }
+                    },
+                )?;
         let hilo = espera
             .recv()
             .map_err(io::Error::other)?
@@ -163,9 +161,10 @@ impl Guardian {
         tomar(&self.compartido).estado.clone()
     }
 
-    /// Con esta ventana al frente se sigue vigilando el navegador que tapa.
-    pub fn registrar_cubierta(&self, ventana: Ventana) {
-        tomar(&self.compartido).ventana_cubierta = Some(ventana);
+    /// La app tapa sitios con esta ventana. Si otra la separa del navegador, se
+    /// avisa para volver a colocarla.
+    pub fn registrar_tapa(&self, ventana: Ventana) {
+        tomar(&self.compartido).tapas.push(ventana);
     }
 
     fn avisar(&self, mensaje: u32) {
@@ -183,8 +182,8 @@ impl Drop for Guardian {
 }
 
 thread_local! {
-    /// El navegador vigilado, para descartar avisos de otras ventanas.
-    static VIGILADA: Cell<isize> = const { Cell::new(0) };
+    /// Las ventanas del navegador, para descartar avisos de las demás.
+    static VIGILADAS: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) };
     static PENDIENTE: Cell<bool> = const { Cell::new(false) };
     /// Llegó un aviso de cambio de ventana al frente.
     static OTRA_AL_FRENTE: Cell<bool> = const { Cell::new(true) };
@@ -200,68 +199,91 @@ unsafe extern "system" fn al_ocurrir(
     _: u32,
     _: u32,
 ) {
-    let vigilada = objeto == OBJID_WINDOW.0 && ventana.0 as isize == VIGILADA.get();
     if evento == EVENT_SYSTEM_FOREGROUND {
         OTRA_AL_FRENTE.set(true);
-    }
-    if evento == EVENT_SYSTEM_FOREGROUND || vigilada {
+        PENDIENTE.set(true);
+    } else if objeto == OBJID_WINDOW.0
+        && VIGILADAS.with_borrow(|v| v.contains(&(ventana.0 as isize)))
+    {
         PENDIENTE.set(true);
     }
 }
 
-fn escuchar(desde: u32, hasta: u32, proceso: u32) -> HWINEVENTHOOK {
-    let opciones = WINEVENT_OUTOFCONTEXT;
-    unsafe { SetWinEventHook(desde, hasta, None, Some(al_ocurrir), proceso, 0, opciones) }
+/// Deja de escuchar al soltarla.
+struct Escucha(HWINEVENTHOOK);
+
+impl Escucha {
+    fn nueva(desde: u32, hasta: u32, proceso: u32) -> Self {
+        let opciones = WINEVENT_OUTOFCONTEXT;
+        Self(unsafe { SetWinEventHook(desde, hasta, None, Some(al_ocurrir), proceso, 0, opciones) })
+    }
 }
 
-/// El navegador al frente.
-struct Objetivo {
-    ventana: Ventana,
-    familia: Familia,
-    avisos: HWINEVENTHOOK,
-    sin_barra_desde: Option<Instant>,
-    proxima_busqueda: Instant,
-}
-
-impl Drop for Objetivo {
+impl Drop for Escucha {
     fn drop(&mut self) {
-        let _ = unsafe { UnhookWinEvent(self.avisos) };
+        let _ = unsafe { UnhookWinEvent(self.0) };
+    }
+}
+
+/// Lo que cambia en las pruebas.
+pub(crate) struct Opciones {
+    /// Vigila solo ese proceso, aunque su programa no sea un navegador.
+    pub solo_proceso: Option<u32>,
+    pub al_frente: Box<dyn Fn() -> Option<Ventana> + Send>,
+}
+
+impl Default for Opciones {
+    fn default() -> Self {
+        Self {
+            // Un valor ilegible no vigila nada, en vez de vigilarlo todo.
+            solo_proceso: std::env::var(VARIABLE_DE_PRUEBA)
+                .ok()
+                .map(|pid| pid.trim().parse().unwrap_or(0)),
+            al_frente: Box::new(Ventana::al_frente),
+        }
     }
 }
 
 struct Vigia {
     compartido: Compartida,
     aviso: Box<dyn Fn()>,
+    opciones: Opciones,
     lector: Lector,
-    memorias: HashMap<Ventana, Memoria>,
-    objetivo: Option<Objetivo>,
+    ventanas: Vec<Vigilada>,
+    /// Se parecen a un navegador pero son de otra app.
+    ajenas: HashSet<Ventana>,
+    /// Posición y título de cada proceso con ventanas vigiladas.
+    escuchas: HashMap<u32, Escucha>,
     cambio_de_ventana: Instant,
-    solo_proceso: Option<u32>,
-    _frente: HWINEVENTHOOK,
+    proximo_recuento: Instant,
+    _frente: Escucha,
 }
 
 impl Vigia {
-    fn nuevo(compartido: Compartida, aviso: Box<dyn Fn()>) -> windows::core::Result<Self> {
+    fn nuevo(
+        compartido: Compartida,
+        aviso: Box<dyn Fn()>,
+        opciones: Opciones,
+    ) -> windows::core::Result<Self> {
         unsafe {
             // Para que las medidas sean píxeles reales en cualquier monitor.
             SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
         }
-        let frente = escuchar(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0);
-        if frente.is_invalid() {
+        let frente = Escucha::nueva(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0);
+        if frente.0.is_invalid() {
             return Err(windows::core::Error::from_thread());
         }
         Ok(Self {
             compartido,
             aviso,
+            opciones,
             lector: Lector::nuevo()?,
-            memorias: HashMap::new(),
-            objetivo: None,
+            ventanas: Vec::new(),
+            ajenas: HashSet::new(),
+            escuchas: HashMap::new(),
             cambio_de_ventana: Instant::now(),
-            // Un valor ilegible no vigila nada, en vez de vigilarlo todo.
-            solo_proceso: std::env::var(VARIABLE_DE_PRUEBA)
-                .ok()
-                .map(|pid| pid.trim().parse().unwrap_or(0)),
+            proximo_recuento: Instant::now(),
             _frente: frente,
         })
     }
@@ -271,7 +293,9 @@ impl Vigia {
             let espera = self.revisar();
             let desde = Instant::now();
             loop {
-                let milis = espera.saturating_sub(desde.elapsed()).as_millis() as u32;
+                let falta = espera.saturating_sub(desde.elapsed());
+                // Hacia arriba, para no despertar un instante antes de tiempo.
+                let milis = falta.as_micros().div_ceil(1000) as u32;
                 unsafe {
                     MsgWaitForMultipleObjectsEx(None, milis, QS_ALLINPUT, MWMO_INPUTAVAILABLE)
                 };
@@ -292,119 +316,94 @@ impl Vigia {
         }
     }
 
-    /// Mira qué hay al frente y publica lo que cambió. Devuelve cuándo volver a
-    /// mirar aunque nadie avise.
+    /// Mira las ventanas del navegador y publica lo que cambió. Devuelve cuándo
+    /// volver a mirar aunque nadie avise.
     fn revisar(&mut self) -> Duration {
         let ahora = Instant::now();
-        let momento = Momento::ahora();
         if OTRA_AL_FRENTE.take() {
             self.cambio_de_ventana = ahora;
         }
-        let recien_cambiada = ahora - self.cambio_de_ventana < CAMBIO_DE_VENTANA;
-        self.enfocar(ahora);
+        let recien = ahora - self.cambio_de_ventana < CAMBIO_DE_VENTANA;
+        if recien || ahora >= self.proximo_recuento {
+            self.contar(ahora);
+            self.proximo_recuento = ahora + RECUENTO;
+        }
 
-        let Some(objetivo) = &mut self.objetivo else {
-            self.publicar(None, None, None, &momento, ahora);
-            return if recien_cambiada {
-                REVISION_CORTA
-            } else {
-                REVISION_DE_RESPALDO
-            };
-        };
-        let ventana = objetivo.ventana;
-        let memoria = self.memorias.entry(ventana).or_default();
-        let mut huella = DefaultHasher::new();
-        ventana.titulo().hash(&mut huella);
-        let titulo_nuevo = memoria.titulo(huella.finish(), ahora);
-        let espera = if recien_cambiada || memoria.acomodando(ahora) {
-            REVISION_CORTA
+        let frente = (self.opciones.al_frente)().map(Ventana::principal);
+        let mut salud = None;
+        let mut proxima = if recien {
+            ahora + REVISION_CORTA
         } else {
-            REVISION
+            self.proximo_recuento
         };
-
-        let lectura = if titulo_nuevo || ahora >= objetivo.proxima_busqueda {
-            self.lector.leer(ventana, objetivo.familia)
-        } else {
-            None
-        };
-        let (salud, conservar) = if lectura.is_some() {
-            objetivo.sin_barra_desde = None;
-            (Some(Salud::Activo), false)
-        } else if ventana.pantalla_completa() {
-            (None, true)
-        } else {
-            let desde = *objetivo.sin_barra_desde.get_or_insert(ahora);
-            let agotada = ahora - desde >= PACIENCIA;
-            if agotada && ahora >= objetivo.proxima_busqueda {
-                objetivo.proxima_busqueda = ahora + REVISION_SIN_BARRA;
+        for vigilada in &mut self.ventanas {
+            let ventana = vigilada.ventana;
+            vigilada.a_la_vista = ventana.a_la_vista();
+            if !vigilada.a_la_vista {
+                continue;
             }
-            (agotada.then_some(Salud::SinBarra), !agotada)
-        };
-
-        let mut privada = true;
-        let (mut area_barra, mut area_pagina) = (None, None);
-        let dominio = match lectura {
-            Some(lectura) => {
-                privada = lectura.privada;
-                area_barra = lectura.area_barra;
-                area_pagina = lectura.area_pagina;
-                memoria.leer(&lectura.barra, ahora)
+            let al_frente = frente == Some(ventana);
+            let familia = vigilada.familia;
+            let leido = vigilada.mirar(aspecto(ventana), al_frente, recien, ahora, || {
+                self.lector.leer(ventana, familia)
+            });
+            if al_frente {
+                salud = leido;
+                // El tiempo se mide y se compara con la hora cada segundo.
+                proxima = proxima.min(ahora + REVISION);
             }
-            None if conservar => memoria.leer(&Barra::Oculta, ahora),
-            None => None,
-        };
-
-        let actual = dominio.map(|dominio| {
-            let area = area_a_tapar(ventana.cliente(), area_barra, area_pagina);
-            (dominio.to_owned(), privada, area)
-        });
-        self.publicar(Some(ventana), actual, salud, &momento, ahora);
-        espera
+            proxima = proxima.min(vigilada.proxima());
+        }
+        self.publicar(frente, salud, &Momento::ahora(), ahora);
+        proxima.saturating_duration_since(Instant::now())
     }
 
-    /// Actualiza `objetivo` según la ventana que está al frente.
-    fn enfocar(&mut self, ahora: Instant) {
-        let cubierta = tomar(&self.compartido).ventana_cubierta;
-        let frente = Ventana::al_frente();
-        if frente.is_some() && frente == cubierta {
-            // La persona usa nuestra ventana: debajo sigue el mismo navegador.
-            if self
-                .objetivo
-                .as_ref()
-                .is_some_and(|o| o.ventana.a_la_vista())
+    /// Busca las ventanas de navegador que se abrieron o se cerraron.
+    fn contar(&mut self, ahora: Instant) {
+        self.ventanas.retain(|v| v.ventana.existe());
+        self.ajenas.retain(|v| v.existe());
+        let solo = self.opciones.solo_proceso;
+        for ventana in Ventana::todas() {
+            let conocida = self.ajenas.contains(&ventana)
+                || self.ventanas.iter().any(|v| v.ventana == ventana);
+            // Las que dependen de otra son sus menús y diálogos.
+            if conocida
+                || solo.is_some_and(|pid| ventana.proceso() != pid)
+                || !ventana.a_la_vista()
+                || ventana.principal() != ventana
             {
-                return;
+                continue;
+            }
+            match Familia::de(ventana, solo.is_some()) {
+                Some(familia) => {
+                    let nueva = Vigilada::nueva(ventana, familia, ahora);
+                    self.ventanas.push(nueva);
+                }
+                None => {
+                    self.ajenas.insert(ventana);
+                }
             }
         }
-        let ventana = frente
-            .map(Ventana::principal)
-            .filter(|v| v.a_la_vista() && self.solo_proceso.is_none_or(|pid| v.proceso() == pid));
-        if ventana.is_some() && self.objetivo.as_ref().map(|o| o.ventana) == ventana {
-            return;
-        }
-        self.memorias.retain(|v, _| v.existe());
-        self.objetivo = ventana.and_then(|ventana| {
-            let familia = Familia::de(ventana)?;
-            Some(Objetivo {
-                ventana,
-                familia,
-                // Posición y título, que son avisos contiguos.
-                avisos: escuchar(
+
+        let procesos: HashSet<u32> = self.ventanas.iter().map(|v| v.ventana.proceso()).collect();
+        self.escuchas
+            .retain(|proceso, _| procesos.contains(proceso));
+        for proceso in procesos {
+            self.escuchas.entry(proceso).or_insert_with(|| {
+                // Son avisos contiguos.
+                Escucha::nueva(
                     EVENT_OBJECT_LOCATIONCHANGE,
                     EVENT_OBJECT_NAMECHANGE,
-                    ventana.proceso(),
-                ),
-                sin_barra_desde: None,
-                proxima_busqueda: ahora,
-            })
-        });
-        VIGILADA.set(self.objetivo.as_ref().map_or(0, |o| o.ventana.0));
+                    proceso,
+                )
+            });
+        }
+        VIGILADAS.set(self.ventanas.iter().map(|v| v.ventana.0).collect());
     }
 
     fn publicar(
         &self,
-        navegador: Option<Ventana>,
-        actual: Option<(String, bool, Area)>,
+        frente: Option<Ventana>,
         salud: Option<Salud>,
         momento: &Momento,
         ahora: Instant,
@@ -415,45 +414,62 @@ impl Vigia {
         compartido.medicion.avanzar(None, dia, ahora);
         let sin_contar = compartido.medicion.cupo_sin_entregar(dia) + compartido.cupo_en_camino;
 
-        let mut cubierta = None;
-        if let (Some(navegador), Some((dominio, privada, area))) = (navegador, actual) {
+        let mut cubiertas = Vec::new();
+        let mut en_curso = None;
+        for vigilada in self.ventanas.iter().filter(|v| v.a_la_vista) {
+            let Some((dominio, privada)) = vigilada.sitio() else {
+                continue;
+            };
             match compartido
                 .politica
-                .decidir(&dominio, privada, sin_contar, momento.hora)
+                .decidir(dominio, privada, sin_contar, momento.hora)
             {
-                Decision::Cerrado { sitio, motivo } => {
-                    cubierta = Some(Cubierta {
-                        navegador,
-                        area,
-                        sitio,
-                        motivo,
+                Decision::Cerrado { sitio, motivo } => cubiertas.push(Cubierta {
+                    navegador: vigilada.ventana,
+                    area: vigilada.area(),
+                    sitio,
+                    motivo,
+                }),
+                // Solo cuenta lo que se está mirando.
+                decision if frente == Some(vigilada.ventana) && !privada => {
+                    en_curso = Some(Sitio {
+                        dominio: dominio.to_owned(),
+                        con_cupo: decision == Decision::ConCupo,
                     });
                 }
-                decision => {
-                    if !privada && en_uso(inactividad(), pantalla_encendida_a_pedido) {
-                        let con_cupo = decision == Decision::ConCupo;
-                        let sitio = Sitio { dominio, con_cupo };
-                        compartido.medicion.avanzar(Some(sitio), dia, ahora);
-                    }
-                }
+                _ => {}
             }
+        }
+        if en_curso.is_some() && en_uso(inactividad(), pantalla_encendida_a_pedido) {
+            compartido.medicion.avanzar(en_curso, dia, ahora);
         }
 
         let estado = Estado {
             salud: salud.unwrap_or(compartido.estado.salud),
-            cubierta,
+            cubiertas,
         };
         // El navegador pudo pasar por encima de nuestra ventana.
-        let destapado = match (&estado.cubierta, compartido.ventana_cubierta) {
-            (Some(c), Some(ventana)) => !ventana.encima_de(c.navegador),
-            _ => false,
-        };
+        let destapado = estado.cubiertas.iter().any(|c| {
+            let tapas = &compartido.tapas;
+            !tapas.iter().any(|tapa| tapa.pegada_a(c.navegador))
+        });
         let cambio = compartido.estado != estado;
         compartido.estado = estado;
         drop(compartido);
         if cambio || destapado {
             (self.aviso)();
         }
+    }
+}
+
+fn aspecto(ventana: Ventana) -> Aspecto {
+    let mut huella = DefaultHasher::new();
+    ventana.titulo().hash(&mut huella);
+    Aspecto {
+        titulo: huella.finish(),
+        cliente: ventana.cliente(),
+        dpi: ventana.dpi(),
+        completa: ventana.pantalla_completa(),
     }
 }
 
@@ -491,6 +507,10 @@ fn pantalla_encendida_a_pedido() -> bool {
     };
     leido.is_ok() && estado & ES_DISPLAY_REQUIRED.0 != 0
 }
+
+#[cfg(test)]
+#[path = "vigia_pruebas.rs"]
+mod pruebas_completas;
 
 #[cfg(test)]
 mod pruebas {

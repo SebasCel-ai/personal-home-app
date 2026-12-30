@@ -1,10 +1,11 @@
 use chrono::NaiveTime;
 use nucleo::{
     Bloqueo,
-    bloqueo::{FIJOS, INSTAGRAM, Instagram},
+    bloqueo::{
+        FIJOS, INSTAGRAM, Instagram,
+        reglas::{cubre, sin_acortar},
+    },
 };
-
-use crate::direccion::pertenece;
 
 /// Qué sitios están cerrados y cuánto tiempo de Instagram se ha usado hoy.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -54,6 +55,14 @@ impl Politica {
         }
     }
 
+    /// Por qué está cerrado ahora ese dominio, si lo está.
+    pub fn motivo(&self, dominio: &str, hora: NaiveTime) -> Option<Motivo> {
+        match self.decidir(dominio, false, 0, hora) {
+            Decision::Cerrado { motivo, .. } => Some(motivo),
+            _ => None,
+        }
+    }
+
     /// `sin_contar` son los segundos de cupo medidos después de crear esta
     /// política, para cerrar a tiempo sin esperar a la próxima.
     pub fn decidir(
@@ -63,14 +72,15 @@ impl Politica {
         sin_contar: u32,
         hora: NaiveTime,
     ) -> Decision {
+        let dominio = sin_acortar(dominio);
         let cerrado = |sitio: &str, motivo| Decision::Cerrado {
             sitio: sitio.into(),
             motivo,
         };
-        if let Some(sitio) = self.siempre.iter().find(|s| pertenece(dominio, s)) {
+        if let Some(sitio) = self.siempre.iter().find(|s| cubre(s, dominio)) {
             return cerrado(sitio, Motivo::Siempre);
         }
-        if !pertenece(dominio, INSTAGRAM) {
+        if !cubre(INSTAGRAM, dominio) {
             return Decision::Libre;
         }
         let Instagram { minutos, abre, .. } = self.instagram;
@@ -134,6 +144,8 @@ mod pruebas {
         for (dominio, sitio) in [
             ("youtube.com", "youtube.com"),
             ("m.youtube.com", "youtube.com"),
+            ("youtu.be", "youtube.com"),
+            ("vm.tiktok.com", "tiktok.com"),
             ("tiktok.com", "tiktok.com"),
             ("mobile.x.com", "x.com"),
         ] {
@@ -146,8 +158,15 @@ mod pruebas {
                 esperada
             );
         }
-        let parecido = politica(0).decidir("notyoutube.com", false, 0, a_las(20, 0));
-        assert_eq!(parecido, Decision::Libre);
+        for parecido in [
+            "notyoutube.com",
+            "youtube.com.co",
+            "miyoutu.be",
+            "netflix.com",
+        ] {
+            let decision = politica(0).decidir(parecido, false, 0, a_las(20, 0));
+            assert_eq!(decision, Decision::Libre, "{parecido}");
+        }
     }
 
     #[test]

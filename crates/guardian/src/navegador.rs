@@ -29,13 +29,17 @@ pub enum Familia {
 }
 
 impl Familia {
-    pub fn de(ventana: Ventana) -> Option<Self> {
+    /// Con `cualquier_programa` basta la clase de la ventana, para las pruebas.
+    pub fn de(ventana: Ventana, cualquier_programa: bool) -> Option<Self> {
         let familia = match ventana.clase().as_str() {
             "Chrome_WidgetWin_1" => Self::Chromium,
             "MozillaWindowClass" => Self::Firefox,
             // Otras apps no llegan a la consulta del programa, que cuesta más.
             _ => return None,
         };
+        if cualquier_programa {
+            return Some(familia);
+        }
         let programa = ventana.programa()?;
         let esperados: &[&str] = match familia {
             Self::Chromium => &["chrome.exe", "msedge.exe", "brave.exe"],

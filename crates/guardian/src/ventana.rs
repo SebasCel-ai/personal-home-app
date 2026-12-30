@@ -3,7 +3,8 @@
 
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, HWND, POINT, RECT},
+        Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT},
+        Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
         Graphics::Gdi::{
             ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO,
             MonitorFromWindow,
@@ -12,7 +13,7 @@ use windows::{
             OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
             QueryFullProcessImageNameW,
         },
-        UI::WindowsAndMessaging::*,
+        UI::{HiDpi::GetDpiForWindow, WindowsAndMessaging::*},
     },
     core::{BOOL, PWSTR},
 };
@@ -60,6 +61,44 @@ impl From<RECT> for Area {
             derecha: r.right,
             abajo: r.bottom,
         }
+    }
+}
+
+/// Lo que queda libre a cada lado de la página, con la escala del monitor en
+/// que se midió. Al mover la ventana permite seguirla sin volver a leerla.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Margenes {
+    izquierda: i32,
+    arriba: i32,
+    derecha: i32,
+    abajo: i32,
+    dpi: u32,
+}
+
+impl Margenes {
+    pub fn entre(cliente: Area, pagina: Area, dpi: u32) -> Self {
+        Self {
+            izquierda: pagina.izquierda - cliente.izquierda,
+            arriba: pagina.arriba - cliente.arriba,
+            derecha: cliente.derecha - pagina.derecha,
+            abajo: cliente.abajo - pagina.abajo,
+            dpi,
+        }
+    }
+
+    /// Dónde queda la página. Si no cabe nada, toda la ventana.
+    pub fn pagina(self, cliente: Area, dpi: u32) -> Area {
+        let escalar = |margen: i32| match self.dpi {
+            0 => margen,
+            suyo => (margen as f64 * dpi as f64 / suyo as f64).round() as i32,
+        };
+        let pagina = Area {
+            izquierda: cliente.izquierda + escalar(self.izquierda),
+            arriba: cliente.arriba + escalar(self.arriba),
+            derecha: cliente.derecha - escalar(self.derecha),
+            abajo: cliente.abajo - escalar(self.abajo),
+        };
+        if pagina.vacia() { cliente } else { pagina }
     }
 }
 
@@ -141,8 +180,37 @@ impl Ventana {
         unsafe { IsWindow(Some(self.hwnd())) }.as_bool()
     }
 
+    /// No está oculta ni minimizada, ni en otro escritorio virtual.
     pub(crate) fn a_la_vista(self) -> bool {
-        unsafe { IsWindowVisible(self.hwnd()).as_bool() && !IsIconic(self.hwnd()).as_bool() }
+        let mut escondida = 0u32;
+        unsafe {
+            if !IsWindowVisible(self.hwnd()).as_bool() || IsIconic(self.hwnd()).as_bool() {
+                return false;
+            }
+            let _ = DwmGetWindowAttribute(
+                self.hwnd(),
+                DWMWA_CLOAKED,
+                (&raw mut escondida).cast(),
+                size_of::<u32>() as u32,
+            );
+        }
+        escondida == 0
+    }
+
+    pub(crate) fn dpi(self) -> u32 {
+        unsafe { GetDpiForWindow(self.hwnd()) }
+    }
+
+    /// Las ventanas principales que hay, de cualquier app.
+    pub(crate) fn todas() -> Vec<Self> {
+        unsafe extern "system" fn anotar(hwnd: HWND, lista: LPARAM) -> BOOL {
+            let lista = unsafe { &mut *(lista.0 as *mut Vec<Ventana>) };
+            lista.push(Ventana(hwnd.0 as isize));
+            true.into()
+        }
+        let mut lista = Vec::new();
+        let _ = unsafe { EnumWindows(Some(anotar), LPARAM(&raw mut lista as isize)) };
+        lista
     }
 
     /// El interior de la ventana, sin bordes.
@@ -182,15 +250,33 @@ impl Ventana {
             && self.cliente().interseccion(info.rcMonitor.into()) == info.rcMonitor.into()
     }
 
-    /// Está visible y más arriba que `otra`.
-    pub(crate) fn encima_de(self, otra: Self) -> bool {
-        let mut actual = self.hwnd();
-        self.a_la_vista()
-            && std::iter::from_fn(|| {
-                actual = unsafe { GetWindow(actual, GW_HWNDNEXT) }.ok()?;
-                Some(actual)
-            })
-            .any(|h| h == otra.hwnd())
+    /// Está visible y justo encima de `navegador`. Entre las dos solo puede haber
+    /// ventanas que no se ven, que no se cruzan con él o que son suyas, como un
+    /// menú abierto.
+    pub(crate) fn pegada_a(self, navegador: Self) -> bool {
+        let (proceso, marco) = (navegador.proceso(), navegador.marco());
+        let mut actual = navegador;
+        let sigue = std::iter::from_fn(|| {
+            actual = Self::de(unsafe { GetWindow(actual.hwnd(), GW_HWNDPREV) }.ok()?)?;
+            Some(actual)
+        })
+        .find(|v| {
+            *v == self
+                || v.a_la_vista()
+                    && v.proceso() != proceso
+                    && !v.marco().interseccion(marco).vacia()
+        });
+        sigue == Some(self) && self.a_la_vista()
+    }
+
+    /// Un clic en ella no la activa: el teclado sigue en el navegador. Con
+    /// Alt+Tab sí se puede llegar.
+    pub fn no_activar(self) {
+        unsafe {
+            let estilo = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE);
+            let nuevo = estilo | WS_EX_NOACTIVATE.0 as isize;
+            SetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE, nuevo);
+        }
     }
 
     /// Muestra la ventana en `area`, justo encima de `navegador` y sin quitarle
@@ -207,13 +293,19 @@ impl Ventana {
                 SWP_NOACTIVATE | SWP_NOOWNERZORDER | opciones,
             );
         };
-        if self.encima_de(navegador) {
+        if self.pegada_a(navegador) {
             colocar(HWND_TOP, SWP_NOZORDER);
         } else {
             // Detrás de la ventana que precede al navegador es encima de él.
             let previa = unsafe { GetWindow(navegador.hwnd(), GW_HWNDPREV) }.unwrap_or(HWND_TOP);
-            colocar(previa, SWP_SHOWWINDOW);
-            if !self.encima_de(navegador) {
+            if previa == self.hwnd() {
+                colocar(HWND_TOP, SWP_NOZORDER | SWP_SHOWWINDOW);
+            } else {
+                colocar(previa, SWP_SHOWWINDOW);
+            }
+            // Subirla del todo taparía otras apps, así que solo con él al frente.
+            let al_frente = Self::al_frente().map(Self::principal) == Some(navegador);
+            if al_frente && !self.pegada_a(navegador) {
                 colocar(HWND_TOPMOST, SWP_SHOWWINDOW);
                 colocar(HWND_NOTOPMOST, SWP_SHOWWINDOW);
             }
