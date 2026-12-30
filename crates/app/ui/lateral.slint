@@ -2,6 +2,7 @@ import { Movimiento, Tema } from "tema.slint";
 import { Icono, Iconos } from "iconos.slint";
 import { Consejo, Marca, Mono, Pulsable, Texto } from "componentes.slint";
 import { Navegacion, Seccion } from "navegacion.slint";
+import { Llevable } from "arrastre.slint";
 
 export struct RutinaLateral {
     id: string,
@@ -261,7 +262,13 @@ export component Lateral inherits Rectangle {
                 width: 100%;
                 height: self.preferred-height;
                 spacing: 14px;
-                for rutina in DatosLateral.rutinas: Rutina { rutina: rutina; }
+                // Se arrastra a En proceso, en Home.
+                for rutina in DatosLateral.rutinas: Llevable {
+                    height: 66px;
+                    cosa: rutina.id;
+                    nombre: rutina.nombre;
+                    Rutina { rutina: rutina; }
+                }
             }
         }
     }
