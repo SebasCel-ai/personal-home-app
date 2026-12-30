@@ -4,6 +4,7 @@
 #[allow(deprecated)]
 mod componentes;
 mod guardado;
+mod primer_dia;
 
 use std::{
     cell::{Cell, RefCell},
