@@ -1,0 +1,101 @@
+import { Movimiento, Tema } from "../tema.slint";
+import { Mono, Opcion, Pulsable } from "../componentes.slint";
+import { DatosRutinas, DiaElegible } from "rutinas_datos.slint";
+
+// Slint redondea hacia arriba el ancho de cada texto: en fila se nota.
+export component OpcionJusta inherits Opcion {
+    width: max(30px, self.preferred-width - 0.6px);
+}
+
+// Un día de la semana que se prende o se apaga.
+export component BotonDia inherits Pulsable {
+    in property <DiaElegible> dia;
+    in property <length> lado: 27px;
+    in property <length> letra: 12px;
+
+    nombre: root.dia.nombre;
+    width: root.lado;
+    height: root.lado;
+    radio: root.lado / 2;
+    border-radius: root.lado / 2;
+    border-width: 1px;
+    border-color: root.dia.puesto ? Tema.texto-claro : root.encima ? #6A6A6A : #2A2A2A;
+    background: root.dia.puesto ? Tema.texto-claro : transparent;
+    accessible-checkable: true;
+    accessible-checked: root.dia.puesto;
+    animate background, border-color { duration: Movimiento.rapido; }
+
+    Mono {
+        y: (parent.height - self.height) / 2 - Tema.sube - (root.lado > 30px ? 1px : 0px);
+        text: root.dia.letra;
+        color: root.dia.puesto ? Tema.fondo : Tema.texto-suave;
+        font-size: root.letra;
+        accessible-role: none;
+        animate color { duration: Movimiento.rapido; }
+    }
+}
+
+// La hora, de 24, en dos partes. Se escribe o se cambia con las flechas, igual
+// que en Tareas.
+export component HoraRutina inherits Rectangle {
+    in property <string> nombre;
+    // Sobre un fondo blanco.
+    in property <bool> clara;
+    // Con Entrar.
+    callback aceptada();
+    forward-focus: teclas;
+
+    property <bool> vacia: DatosRutinas.hora == "--" && DatosRutinas.minuto == "--";
+    property <bool> pide: DatosRutinas.pide-hora;
+
+    init => { root.atender(); }
+    changed pide => { root.atender(); }
+
+    function atender() {
+        if (root.pide) {
+            DatosRutinas.pide-hora = false;
+            teclas.focus();
+        }
+    }
+
+    teclas := FocusScope {
+        accessible-role: spinbox;
+        accessible-label: root.nombre;
+        accessible-value: DatosRutinas.hora + ":" + DatosRutinas.minuto;
+        key-pressed(evento) => {
+            if (evento.text == Key.Return) {
+                root.aceptada();
+                return accept;
+            }
+            DatosRutinas.tecla-hora(evento.text) ? accept : reject
+        }
+        changed has-focus => {
+            if (!self.has-focus) {
+                DatosRutinas.dejar-hora();
+            }
+        }
+    }
+    // La parte que se escribe.
+    if teclas.has-focus: Rectangle {
+        x: texto.x + (DatosRutinas.en-minuto ? 21.6px : 0px) - 1px;
+        width: 16.4px;
+        height: 16px;
+        border-radius: 2px;
+        background: root.clara ? Tema.luz-clara : Tema.acento;
+    }
+    texto := Mono {
+        x: root.clara ? (parent.width - self.width) / 2 : 0px;
+        y: (parent.height - self.height) / 2 - Tema.sube + (root.clara ? 1px : 0px);
+        text: DatosRutinas.hora + ":" + DatosRutinas.minuto;
+        color: root.vacia ? Tema.pista : root.clara ? Tema.fondo : Tema.texto-claro;
+        font-weight: root.clara ? 500 : 400;
+        accessible-role: none;
+    }
+    TouchArea {
+        mouse-cursor: text;
+        clicked => {
+            DatosRutinas.ir-a-parte(self.mouse-x > texto.x + 18px);
+            teclas.focus();
+        }
+    }
+}

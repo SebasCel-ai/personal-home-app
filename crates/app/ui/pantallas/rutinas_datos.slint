@@ -1,8 +1,93 @@
 // Sigue la cadena de `app.slint`: esta línea no se toca.
 export * from "ajustes_datos.slint";
 
-// Lo que Rutinas comparte con Rust.
+export struct FilaRutina {
+    id: string,
+    nombre: string,
+    // La hora y los días, si no son todos.
+    lado: string,
+    // Lo hecho en el mes, como "19 de 28".
+    cuenta: string,
+    // Qué puesto ocupa. La fila se desliza hasta él.
+    lugar: int,
+}
+
+export struct DiaRutina {
+    toca: bool,
+    hecha: bool,
+    // Lo que dice un lector de pantalla.
+    nombre: string,
+}
+
+export struct DiaTabla {
+    letra: string,
+    numero: string,
+    hoy: bool,
+}
+
+export struct DiaElegible {
+    letra: string,
+    nombre: string,
+    puesto: bool,
+}
+
+// Lo que Rutinas comparte con Rust. Al editar una y al crear otra se usa la
+// misma hora: nunca están abiertas las dos.
 export global DatosRutinas {
     // El id de la rutina que se edita, o nada.
     in-out property <string> abierta;
+    // El puesto de esa rutina, o -1.
+    in property <int> editada: -1;
+
+    // La tabla. Siempre son 14 días; a media pantalla se ven los últimos 7.
+    in property <[DiaTabla]> dias;
+    in property <[FilaRutina]> filas;
+    // Los de todas las filas seguidos, 14 por cada una.
+    in property <[DiaRutina]> marcas;
+    in property <string> mes;
+    // Cuántos días con rutinas hay antes del último que se ve.
+    in property <int> anteriores;
+    in property <bool> hay-siguientes;
+    callback pasar(dias: int);
+    callback marcar(id: string, dia: int);
+
+    // La que se edita
+    callback abrir(id: string);
+    in-out property <string> nombre;
+    in property <[DiaElegible]> sus-dias;
+    callback titular(nombre: string);
+    callback alternar-dia(dia: int);
+    callback borrar();
+
+    // La hora que se escribe, en dos partes. "--" si falta.
+    in property <bool> con-hora;
+    in property <string> hora: "--";
+    in property <string> minuto: "--";
+    in property <bool> en-minuto;
+    // Su campo debe recibir el teclado al aparecer.
+    in-out property <bool> pide-hora;
+    callback poner-hora();
+    callback quitar-hora();
+    callback ir-a-parte(minuto: bool);
+    callback tecla-hora(tecla: string) -> bool;
+    callback dejar-hora();
+
+    // La nueva
+    in property <bool> creando;
+    in-out property <string> nombre-nuevo;
+    in property <[DiaElegible]> dias-nuevos;
+    // Todos, lunes a viernes o fin de semana: 0, 1, 2. Ninguno: -1.
+    in property <int> atajo;
+    in property <string> frase;
+    in property <bool> hay-error;
+    in property <bool> se-puede-crear;
+    callback nueva();
+    callback nombrar();
+    callback elegir-atajo(atajo: int);
+    callback crear();
+    callback cancelar();
+    // Con `repetir`, el toque llega además a lo que hay debajo.
+    callback tocar-fuera(x: length, y: length, repetir: bool);
+
+    callback escapar();
 }

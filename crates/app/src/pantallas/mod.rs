@@ -9,6 +9,7 @@ mod notas_pruebas;
 mod pomodoro;
 mod proyectos;
 mod rutinas;
+mod rutinas_frase;
 mod tareas;
 mod tareas_ficha;
 mod tareas_filtros;

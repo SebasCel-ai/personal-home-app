@@ -1,6 +1,435 @@
-import { Cabecera, Pantalla } from "../componentes.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Icono, Iconos } from "../iconos.slint";
+import { Cabecera, Campo, Chico, Consejo, Mono, Panel, Pantalla, Pastilla, Pulsable, Texto } from "../componentes.slint";
+import { DatosRutinas, DiaRutina, DiaTabla, FilaRutina } from "rutinas_datos.slint";
+import { BotonDia, HoraRutina } from "rutinas_campos.slint";
+import { NuevaRutina } from "rutinas_nueva.slint";
+import { Flecha } from "tareas_selector.slint";
 
-export component PantallaRutinas inherits Pantalla {
-    Cabecera { titulo: "Rutinas"; }
-    Rectangle { }
+// Las medidas de la tabla, a cada ancho.
+global Tabla {
+    in-out property <bool> angosta;
+    out property <int> dias: root.angosta ? 7 : 14;
+    out property <length> paso: root.angosta ? 42px : 46px;
+    out property <length> cuenta: root.angosta ? 74px : 92px;
+    out property <length> fila: 63px;
+    out property <length> edicion: 54px;
+    out property <color> hoy: rgba(108, 140, 255, 0.1);
+}
+
+// Un día de una rutina: el círculo que se marca.
+component Punto inherits Pulsable {
+    in property <DiaRutina> marca;
+    in property <bool> hoy;
+    property <color> tinta: root.marca.hecha ? Tema.fondo : root.encima ? Tema.texto-suave : transparent;
+
+    activo: root.marca.toca;
+    nombre: root.marca.nombre;
+    background: root.hoy ? Tabla.hoy : transparent;
+    accessible-checkable: true;
+    accessible-checked: root.marca.hecha;
+
+    if root.marca.toca: Rectangle {
+        width: root.apretado ? 21px : 24px;
+        height: self.width;
+        border-radius: self.width / 2;
+        // Los navegadores redondean el borde hacia abajo al píxel de la pantalla.
+        border-width: Math.floor(1.5px / 1phx) * 1phx;
+        border-color: root.marca.hecha ? (root.hoy ? Tema.texto-fuerte : #C4C4C4)
+            : root.hoy ? Tema.texto-medio : root.encima ? Tema.texto-suave : Tema.borde;
+        background: !root.marca.hecha ? transparent : root.hoy ? Tema.texto-fuerte : #C4C4C4;
+        animate width, border-color, background { duration: Movimiento.rapido; }
+
+        Icono {
+            width: 12px;
+            caja-ancho: 10;
+            grosor: 1.7;
+            dibujo: Iconos.hecho;
+            tinta: root.tinta;
+            animate tinta { duration: Movimiento.rapido; }
+        }
+    }
+    Tooltip { Consejo { texto: root.marca.nombre; } }
+}
+
+component CabezaDia inherits Rectangle {
+    in property <DiaTabla> dia;
+
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+    background: root.dia.hoy ? Tabla.hoy : transparent;
+    Texto {
+        y: 8.8px;
+        height: 16px;
+        text: root.dia.letra;
+        color: root.dia.hoy ? Tema.luz-clara : #7F7F7F;
+        font-size: 11px;
+        accessible-role: text;
+    }
+    Mono {
+        y: 25.8px;
+        height: 17.4px;
+        text: root.dia.numero;
+        color: root.dia.hoy ? Tema.texto-fuerte : Tema.texto-medio;
+        accessible-role: text;
+    }
+}
+
+component EditarRutina inherits Rectangle {
+    // Donde se deja el teclado al terminar.
+    callback suelta();
+    property <length> separa: Tabla.angosta ? 10px : 14px;
+    property <length> dias: 7 * 27px + 6 * 4px;
+    // En la ventana más angosta cede el nombre, para que todo quepa.
+    property <length> ancho-nombre: min(Tabla.angosta ? 134px : 170px,
+        root.width - self.dias - 86px - 28px - 3 * self.separa);
+    property <float> entra: 0;
+
+    init => { self.entra = 1; }
+    animate entra { duration: Movimiento.rapido; easing: ease-out; }
+
+    Rectangle {
+        y: 4px - 6px * (1 - root.entra);
+        height: 34px;
+        opacity: root.entra;
+
+        Rectangle {
+            x: 0px;
+            width: root.ancho-nombre;
+            border-width: 1px;
+            border-color: nombre.enfocado ? #4C63C8 : #2A2A2A;
+            border-radius: 10px;
+            nombre := Campo {
+                x: 13px;
+                y: 1px - Tema.sube;
+                width: parent.width - 26px;
+                height: 100%;
+                pista: "Nombre";
+                nombre: "Nombre de la rutina";
+                letra: 14px;
+                tinta: Tema.texto-fuerte;
+                texto <=> DatosRutinas.nombre;
+                cambiado(texto) => { DatosRutinas.titular(texto); }
+                aceptado => {
+                    root.suelta();
+                    DatosRutinas.abrir(DatosRutinas.abierta);
+                }
+            }
+        }
+        for dia[i] in DatosRutinas.sus-dias: BotonDia {
+            x: root.ancho-nombre + root.separa + i * 31px;
+            dia: dia;
+            pulsado => { DatosRutinas.alternar-dia(i); }
+        }
+        if !DatosRutinas.con-hora: Pastilla {
+            x: root.ancho-nombre + root.dias + 2 * root.separa;
+            width: self.preferred-width;
+            vacia: true;
+            texto: "+ Hora";
+            pulsado => { DatosRutinas.poner-hora(); }
+        }
+        if DatosRutinas.con-hora: Rectangle {
+            x: root.ancho-nombre + root.dias + 2 * root.separa;
+            width: 86px;
+            height: 30px;
+            border-width: 1px;
+            border-color: encima.has-hover ? #6A6A6A : #262626;
+            border-radius: 15px;
+            background: #1B1B1B;
+            encima := TouchArea {
+                HoraRutina {
+                    x: 12px;
+                    width: 42px;
+                    nombre: "Hora";
+                    aceptada => { root.suelta(); }
+                }
+                Chico {
+                    x: 61px;
+                    width: 20px;
+                    height: 20px;
+                    radio: 10px;
+                    border-radius: 10px;
+                    nombre: "Quitar la hora";
+                    pulsado => {
+                        root.suelta();
+                        DatosRutinas.quitar-hora();
+                    }
+                    Icono {
+                        width: 8px;
+                        caja-ancho: 10;
+                        grosor: 1.6;
+                        dibujo: Iconos.cerrar;
+                        tinta: parent.tinta;
+                    }
+                }
+            }
+        }
+        Chico {
+            x: parent.width - self.width;
+            width: 28px;
+            height: 28px;
+            radio: 14px;
+            border-radius: 14px;
+            nombre: "Borrar rutina";
+            pulsado => {
+                root.suelta();
+                DatosRutinas.borrar();
+            }
+            Icono {
+                width: 13px;
+                caja-ancho: 13;
+                caja-alto: 14;
+                grosor: 1.2;
+                dibujo: "M1.5 3.5h10M4.5 3.5V2h4v1.5M2.7 3.5l.6 8.5h6.4l.6-8.5";
+                tinta: parent.tinta;
+            }
+            Tooltip { Consejo { texto: "Borrar"; } }
+        }
+    }
+}
+
+component FilaTabla inherits Rectangle {
+    in property <FilaRutina> fila;
+    // Dónde está en el modelo: ahí empiezan sus marcas.
+    in property <int> indice;
+    in property <bool> abierta;
+    callback suelta();
+    property <length> nombres: root.width - Tabla.dias * Tabla.paso - Tabla.cuenta;
+    property <string> como: root.abierta ? DatosRutinas.nombre : root.fila.nombre;
+
+    accessible-role: groupbox;
+    accessible-label: root.fila.nombre;
+
+    Rectangle {
+        y: 0px;
+        height: 1px;
+        background: Tema.linea;
+    }
+    abrir := Pulsable {
+        x: 0px;
+        y: 1px;
+        width: root.nombres;
+        height: 62px;
+        radio: 4px;
+        nombre: (root.abierta ? "Cerrar " : "Editar ") + root.fila.nombre;
+        accessible-expandable: true;
+        accessible-expanded: root.abierta;
+        pulsado => {
+            root.suelta();
+            DatosRutinas.abrir(root.fila.id);
+        }
+
+        Texto {
+            x: 0px;
+            y: root.fila.lado == "" ? 20px : 12.6px;
+            width: parent.width - 12px;
+            height: 21.75px;
+            text: root.como;
+            color: abrir.encima ? Tema.luz-clara : Tema.texto-claro;
+            font-size: 15px;
+            font-weight: 500;
+            accessible-role: none;
+        }
+        if root.fila.lado != "": Mono {
+            x: 0px;
+            y: 33.4px;
+            height: 16px;
+            text: root.fila.lado;
+            color: #7F7F7F;
+            font-size: 11px;
+            accessible-role: none;
+        }
+    }
+    for _[i] in Tabla.dias: Punto {
+        property <int> dia: i + 14 - Tabla.dias;
+
+        x: root.nombres + i * Tabla.paso;
+        y: 1px;
+        width: Tabla.paso;
+        height: 62px;
+        hoy: DatosRutinas.dias[self.dia].hoy;
+        marca: DatosRutinas.marcas[root.indice * 14 + self.dia];
+        pulsado => { DatosRutinas.marcar(root.fila.id, self.dia); }
+    }
+    Mono {
+        x: root.width - Tabla.cuenta;
+        y: 1px;
+        width: Tabla.cuenta;
+        height: 62px - 2 * Tema.sube;
+        horizontal-alignment: right;
+        text: root.fila.cuenta;
+        color: Tema.texto-suave;
+        accessible-role: text;
+    }
+    if root.abierta: EditarRutina {
+        y: Tabla.fila;
+        height: Tabla.edicion;
+        suelta => { root.suelta(); }
+    }
+}
+
+component TablaRutinas inherits Panel {
+    callback suelta();
+    property <length> arriba: Tabla.angosta ? 10px : 14px;
+    property <length> lados: Tabla.angosta ? 16px : 22px;
+    property <length> nombres: caja.width - Tabla.dias * Tabla.paso - Tabla.cuenta;
+
+    height: 2px + root.arriba + 54px + DatosRutinas.filas.length * Tabla.fila
+        + (DatosRutinas.editada >= 0 ? Tabla.edicion : 0px) + (Tabla.angosta ? 8px : 10px);
+    accessible-role: groupbox;
+    accessible-label: "Tabla de rutinas";
+    animate height { duration: Movimiento.medio; easing: Movimiento.curva; }
+
+    caja := Rectangle {
+        x: 1px + root.lados;
+        y: 1px + root.arriba;
+        width: parent.width - 2px - 2 * root.lados;
+
+        Chico {
+            x: 0px;
+            y: 15px;
+            nombre: "Días anteriores";
+            activo: DatosRutinas.anteriores >= Tabla.dias;
+            opacity: self.activo ? 1 : 0.25;
+            pulsado => { DatosRutinas.pasar(Tabla.dias); }
+            Flecha { tinta: parent.tinta; }
+        }
+        Chico {
+            x: 28px;
+            y: 15px;
+            nombre: "Días siguientes";
+            activo: DatosRutinas.hay-siguientes;
+            opacity: self.activo ? 1 : 0.25;
+            pulsado => { DatosRutinas.pasar(-Tabla.dias); }
+            Flecha { adelante: true; tinta: parent.tinta; }
+        }
+        for _[i] in Tabla.dias: CabezaDia {
+            x: root.nombres + i * Tabla.paso;
+            y: 0px;
+            width: Tabla.paso;
+            height: 54px;
+            dia: DatosRutinas.dias[i + 14 - Tabla.dias];
+        }
+        Texto {
+            x: parent.width - Tabla.cuenta;
+            y: -Tema.sube;
+            width: Tabla.cuenta;
+            height: 54px;
+            horizontal-alignment: right;
+            text: DatosRutinas.mes;
+            color: Tema.texto-suave;
+            font-size: 12px;
+            accessible-role: text;
+        }
+
+        for fila[i] in DatosRutinas.filas: FilaTabla {
+            property <bool> es-la-editada: DatosRutinas.abierta == fila.id;
+
+            // Las de abajo le abren espacio a la que se edita.
+            y: 54px + fila.lugar * Tabla.fila
+                + (DatosRutinas.editada >= 0 && fila.lugar > DatosRutinas.editada ? Tabla.edicion : 0px);
+            height: Tabla.fila + (self.es-la-editada ? Tabla.edicion : 0px);
+            fila: fila;
+            indice: i;
+            abierta: self.es-la-editada;
+            suelta => { root.suelta(); }
+            animate y { duration: Movimiento.medio; easing: Movimiento.curva; }
+        }
+    }
+}
+
+export component PantallaRutinas inherits Rectangle {
+    in property <bool> angosta;
+
+    init => {
+        Tabla.angosta = root.angosta;
+        // Se llegó tocando una: Escape ya la cierra.
+        if (DatosRutinas.abierta != "") {
+            teclas.focus();
+        }
+    }
+    changed angosta => { Tabla.angosta = root.angosta; }
+
+    teclas := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        // Antes que los campos: Escape hace lo mismo en todos.
+        capture-key-pressed(evento) => {
+            if (evento.text == Key.Escape) {
+                teclas.focus();
+                DatosRutinas.escapar();
+                return accept;
+            }
+            reject
+        }
+
+        // Tocar donde no hay nada deja de escribir.
+        TouchArea { clicked => { teclas.focus(); } }
+        Pantalla {
+            Cabecera {
+                titulo: "Rutinas";
+                Rectangle { }
+                VerticalLayout {
+                    alignment: center;
+                    mas := Pulsable {
+                        nombre: "Nueva rutina";
+                        width: 40px;
+                        height: 40px;
+                        radio: 20px;
+                        border-radius: 20px;
+                        background: Tema.principal;
+                        accessible-expandable: true;
+                        accessible-expanded: DatosRutinas.creando;
+                        pulsado => {
+                            teclas.focus();
+                            DatosRutinas.nueva();
+                        }
+                        Icono {
+                            // Medio píxel, como lo deja el navegador.
+                            x: 13px;
+                            y: 13px;
+                            width: 15px;
+                            caja-ancho: 14;
+                            grosor: 1.7;
+                            dibujo: "M7 1.5v11M1.5 7h11";
+                            tinta: Tema.fondo;
+                        }
+                    }
+                }
+            }
+            ScrollView {
+                vertical-scrollbar-policy: always-off;
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, tabla.height);
+                tabla := TablaRutinas {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    suelta => { teclas.focus(); }
+                }
+            }
+        }
+
+        // Sin nombre no hay nada que perder: tocar fuera la cierra.
+        if DatosRutinas.creando && DatosRutinas.nombre-nuevo == "": TouchArea {
+            mouse-cursor: default;
+            pointer-event(evento) => {
+                if (evento.kind == PointerEventKind.down && evento.button == PointerEventButton.left) {
+                    // El botón ＋ ya la cierra por su cuenta.
+                    DatosRutinas.tocar-fuera(
+                        self.absolute-position.x + self.mouse-x,
+                        self.absolute-position.y + self.mouse-y,
+                        !(self.mouse-x > root.width - 60px && self.mouse-x < root.width - 20px
+                            && self.mouse-y > 19px && self.mouse-y < 59px));
+                }
+            }
+        }
+        if DatosRutinas.creando: NuevaRutina {
+            x: parent.width - self.width - 20px;
+            // En una ventana muy baja sube, para que se vea «Crear rutina».
+            y: max(8px, min(66px, root.height - self.height - 10px));
+        }
+    }
 }

@@ -1,0 +1,178 @@
+import { Movimiento, Tema } from "../tema.slint";
+import { Campo, Opcion, Primario, Pulsable, Texto } from "../componentes.slint";
+import { DatosRutinas } from "rutinas_datos.slint";
+import { BotonDia, HoraRutina, OpcionJusta } from "rutinas_campos.slint";
+
+component Rotulo inherits VerticalLayout {
+    in property <string> texto;
+
+    padding-top: 19px;
+    padding-bottom: 10.75px;
+    Texto {
+        height: 18.85px;
+        text: root.texto;
+        color: Tema.texto-suave;
+        font-weight: 500;
+        accessible-role: text;
+    }
+}
+
+component Cancelar inherits Pulsable {
+    nombre: "Cancelar";
+    height: 40px;
+    preferred-width: etiqueta.preferred-width + 32px;
+    min-width: self.preferred-width;
+    horizontal-stretch: 0;
+    radio: 13px;
+    border-radius: 13px;
+    background: root.encima ? #1A1A1A : transparent;
+    etiqueta := Texto {
+        x: (parent.width - self.width) / 2 + 0.6px;
+        y: (parent.height - self.height) / 2 - Tema.sube;
+        text: root.nombre;
+        color: root.encima ? Tema.texto-fuerte : Tema.texto-medio;
+        font-size: 12px;
+        accessible-role: none;
+    }
+}
+
+// El menú del botón ＋: todo a la vista y una frase que dice qué va a pasar.
+export component NuevaRutina inherits Rectangle {
+    property <float> entra: 0;
+
+    width: 380px;
+    height: caja.preferred-height;
+    accessible-role: groupbox;
+    accessible-label: "Nueva rutina";
+
+    init => {
+        self.entra = 1;
+        nombre.focus();
+    }
+    animate entra { duration: Movimiento.rapido; easing: ease-out; }
+
+    Rectangle {
+        y: -6px * (1 - root.entra);
+        height: 100%;
+        opacity: root.entra;
+
+        Rectangle {
+            border-width: 1px;
+            border-color: Tema.borde;
+            border-radius: 16px;
+            background: #111111;
+            drop-shadow-offset-y: 30px;
+            drop-shadow-blur: 80px;
+            drop-shadow-color: black;
+            TouchArea { }
+        }
+        caja := VerticalLayout {
+            padding: 23px;
+
+            Rectangle {
+                height: 38px;
+                nombre := Campo {
+                    y: 0px;
+                    height: 29px;
+                    pista: "¿Qué quieres repetir?";
+                    nombre: "Qué quieres repetir";
+                    letra: 19px;
+                    peso: 600;
+                    entre-letras: -0.19px;
+                    tinta: Tema.texto-fuerte;
+                    texto <=> DatosRutinas.nombre-nuevo;
+                    cambiado => { DatosRutinas.nombrar(); }
+                    aceptado => { DatosRutinas.crear(); }
+                }
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: nombre.enfocado ? #4C63C8 : #2A2A2A;
+                }
+            }
+
+            Rotulo { texto: "Días"; }
+            HorizontalLayout {
+                alignment: space-between;
+                for dia[i] in DatosRutinas.dias-nuevos: BotonDia {
+                    lado: 38px;
+                    letra: 13px;
+                    dia: dia;
+                    pulsado => { DatosRutinas.alternar-dia(i); }
+                }
+            }
+            HorizontalLayout {
+                padding-top: 12px;
+                spacing: 6px;
+                alignment: start;
+                for atajo[i] in ["Todos", "Lunes a viernes", "Fin de semana"]: OpcionJusta {
+                    texto: atajo;
+                    elegida: DatosRutinas.atajo == i;
+                    pulsado => { DatosRutinas.elegir-atajo(i); }
+                }
+            }
+
+            Rotulo { texto: "Hora"; }
+            HorizontalLayout {
+                padding-top: 1.5px;
+                padding-bottom: 1px;
+                spacing: 6px;
+                alignment: start;
+                Opcion {
+                    texto: "Cualquiera";
+                    elegida: !DatosRutinas.con-hora;
+                    pulsado => { DatosRutinas.quitar-hora(); }
+                }
+                if !DatosRutinas.con-hora: Opcion {
+                    texto: "A una hora";
+                    pulsado => { DatosRutinas.poner-hora(); }
+                }
+                if DatosRutinas.con-hora: HoraRutina {
+                    nombre: "Hora de la rutina";
+                    clara: true;
+                    width: 74px;
+                    height: 30px;
+                    border-radius: 15px;
+                    background: Tema.principal;
+                    aceptada => { DatosRutinas.crear(); }
+                }
+            }
+
+            VerticalLayout {
+                padding-top: 22px;
+                padding-bottom: 18px;
+                Rectangle {
+                    height: 1px;
+                    background: #222222;
+                }
+                VerticalLayout {
+                    padding-top: 16px;
+                    Texto {
+                        min-height: 42px;
+                        text: DatosRutinas.frase;
+                        color: DatosRutinas.hay-error ? Tema.ayer : Tema.texto;
+                        font-size: 14px;
+                        line-height-factor: 1.1538;
+                        vertical-alignment: top;
+                        wrap: word-wrap;
+                        accessible-role: text;
+                        accessible-live-region: polite;
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: end;
+                Cancelar { pulsado => { DatosRutinas.cancelar(); } }
+                Primario {
+                    // Slint redondea hacia arriba el ancho del texto.
+                    width: self.preferred-width - 0.6px;
+                    texto: "Crear rutina";
+                    activo: DatosRutinas.se-puede-crear;
+                    opacity: self.activo ? 1 : 0.35;
+                    pulsado => { DatosRutinas.crear(); }
+                }
+            }
+        }
+    }
+}
