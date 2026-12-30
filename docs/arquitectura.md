@@ -30,7 +30,7 @@ En `app/ui` y `app/src`. Si una pantalla crece, usa archivos nuevos junto al suy
 Con varios agentes a la vez en la misma carpeta, un cambio aquí afecta a todos. Avisa antes y hazlo pequeño:
 
 - `ui/app.slint`, `tema.slint`, `iconos.slint`, `componentes.slint`, `navegacion.slint`, `aviso.slint`, `lateral.slint` y `marco.slint`. Lo que usa una sola pantalla se queda en su archivo.
-- `src/main.rs`, `contexto.rs`, `lateral.rs`, `formato.rs`, `modelos.rs`, `movimiento.rs`, `reloj.rs`, `rutas.rs`, `captura.rs`, `pantallas/mod.rs` y `pruebas/`.
+- `src/main.rs`, `contexto.rs`, `lateral.rs`, `marco.rs`, `formato.rs`, `modelos.rs`, `movimiento.rs`, `reloj.rs`, `rutas.rs`, `captura.rs`, `pantallas/mod.rs` y `pruebas/`.
 - En `nucleo`: `lib.rs`, `almacen.rs`, `deshacer.rs`, `unir.rs`, `error.rs`, `texto.rs`, `id.rs`, `momento.rs`, `anteriores/`, `tests/comun` y `tests/migracion.rs`.
 - `Cargo.toml` y `Cargo.lock`.
 

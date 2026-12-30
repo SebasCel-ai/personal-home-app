@@ -210,7 +210,7 @@ component RutinaAngosta inherits Pulsable {
 
 export component Lateral inherits Rectangle {
     in property <bool> angosto;
-    property <bool> con-rutinas: Navegacion.seccion != Seccion.rutinas;
+    property <bool> con-rutinas: Navegacion.seccion != Seccion.rutinas && DatosLateral.rutinas.length > 0;
 
     width: root.angosto ? 64px : 222px;
 

@@ -190,6 +190,22 @@ impl App {
     }
 }
 
+/// Sin ninguna, "Rutinas" no queda solo en el lateral.
+#[test]
+fn el_lateral_nombra_las_rutinas_desde_la_primera() {
+    let app = App::abrir(1280, |_| {});
+    let letras = || {
+        let imagen = app.dibujar();
+        let fila = |y: usize| &imagen[y * 1280 + 24..y * 1280 + 100];
+        (308..328).any(|y| fila(y).iter().any(|p| p.r > 100))
+    };
+    assert!(!letras());
+    app.ctx
+        .cambiar(|almacen, ahora| almacen.crear_rutina("Inglés", DiasSemana::TODOS, None, ahora));
+    app.pasar(Duration::from_millis(400));
+    assert!(letras());
+}
+
 fn rutina(almacen: &mut Almacen, nombre: &str) -> Id {
     let ahora = reloj::ahora();
     let creada = almacen.crear_rutina(nombre, DiasSemana::TODOS, None, &ahora);
