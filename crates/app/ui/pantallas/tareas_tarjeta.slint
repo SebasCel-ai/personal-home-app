@@ -1,0 +1,355 @@
+import { Movimiento, Tema } from "../tema.slint";
+import { Icono } from "../iconos.slint";
+import { Etiqueta, Latido, Marca, Mono, Texto } from "../componentes.slint";
+import { BarraTareas, DatosTablero, DatosTareas, TarjetaTareas } from "tareas_datos.slint";
+import { Escribe, PuntosFriccion } from "tareas_selector.slint";
+
+// Lo que se puede arrastrar. Moverse un poco al tocar no lo arrastra.
+export component Tomable inherits TouchArea {
+    in property <string> clave;
+    in property <length> ancho: self.width;
+    in property <length> alto: self.height;
+    callback tocado();
+    property <bool> movido;
+    property <bool> llevando;
+
+    mouse-cursor: root.llevando ? grabbing : grab;
+    pointer-event(evento) => {
+        if (evento.kind == PointerEventKind.down) {
+            root.movido = false;
+        } else if (evento.kind == PointerEventKind.up && root.llevando) {
+            root.llevando = false;
+            DatosTablero.soltar();
+        } else if (evento.kind == PointerEventKind.cancel && root.llevando) {
+            root.llevando = false;
+            DatosTablero.cancelar();
+        }
+    }
+    moved => {
+        if (self.pressed && !root.movido
+            && abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y) > 4px) {
+            root.movido = true;
+            root.llevando = true;
+            DatosTablero.tomar(root.clave, self.absolute-position.x, self.absolute-position.y,
+                root.ancho, root.alto, self.absolute-position.x + self.pressed-x,
+                self.absolute-position.y + self.pressed-y);
+        }
+        if (root.llevando) {
+            DatosTablero.mover(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+        }
+    }
+    clicked => {
+        if (!root.movido) {
+            root.tocado();
+        }
+    }
+}
+
+// Slint redondea el ancho de los textos, y una pieza bajaría de línea antes de
+// tiempo. En esta letra todas miden lo mismo.
+component Dato inherits Mono {
+    font-size: 11px;
+    width: self.text.character-count * 6.6px;
+    overflow: clip;
+}
+
+component Cuenta inherits HorizontalLayout {
+    in property <string> texto;
+
+    height: 16px;
+    spacing: 5px;
+    Rectangle {
+        width: 11px;
+        Icono {
+            width: 11px;
+            caja-ancho: 12;
+            grosor: 1.3;
+            dibujo: "M2.5 1.5v6A1.5 1.5 0 0 0 4 9h3M2.5 4h4.5M7.6 4a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0zM7.6 9a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0z";
+            tinta: Tema.texto-medio;
+        }
+    }
+    Dato {
+        text: root.texto;
+        color: Tema.texto-medio;
+    }
+}
+
+// La tarjeta por dentro. Mide lo que su contenido.
+export component CuerpoTarjeta inherits Rectangle {
+    in property <TarjetaTareas> tarjeta;
+    in property <bool> encima;
+    in property <color> borde: #202020;
+    // Dónde se toca para abrirla.
+    out property <length> titulo-x: titulo.x + fila.x;
+    out property <length> titulo-ancho: titulo.width;
+    out property <length> titulo-alto: 10px + fila.height;
+    property <bool> clara: root.encima || DatosTareas.abierta == root.tarjeta.id;
+
+    height: caja.preferred-height;
+    border-width: 1px;
+    border-color: root.tarjeta.recibe ? Tema.borde-luz : root.clara ? #4A4A4A : root.borde;
+    border-radius: 12px;
+    background: root.tarjeta.recibe ? Tema.fondo-acento : @linear-gradient(180deg, #141414 0%, #0F0F0F 100%);
+    animate border-color { duration: Movimiento.rapido; }
+
+    caja := VerticalLayout {
+        padding: 10px;
+        padding-left: 11px;
+        padding-right: 11px;
+
+        fila := HorizontalLayout {
+            spacing: 8px;
+            titulo := Texto {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                text: root.tarjeta.titulo;
+                color: root.tarjeta.hecha ? Tema.texto-suave : root.tarjeta.vencida ? Tema.ayer : Tema.texto-claro;
+                font-weight: 500;
+                line-height-factor: 1.0615;
+                wrap: word-wrap;
+                overflow: clip;
+                vertical-alignment: top;
+                accessible-role: none;
+            }
+            // El sitio de la marca, que va por encima.
+            Rectangle { width: 16px; height: 16px; vertical-stretch: 0; }
+        }
+        if root.tarjeta.de != "": VerticalLayout {
+            padding-top: 2px;
+            Texto {
+                height: 17px;
+                text: root.tarjeta.de;
+                color: Tema.texto-suave;
+                font-size: 12px;
+                accessible-role: none;
+            }
+        }
+        if root.tarjeta.proyecto != "" || root.tarjeta.fecha != "" || root.tarjeta.puntos > 0 || root.tarjeta.cuenta != "": VerticalLayout {
+            padding-top: 7px;
+            FlexboxLayout {
+                spacing-horizontal: 10px;
+                spacing-vertical: 5px;
+                cross-axis-alignment: center;
+                cross-axis-line-alignment: start;
+                if root.tarjeta.proyecto != "": Etiqueta { texto: root.tarjeta.proyecto; }
+                if root.tarjeta.fecha != "": Dato {
+                    height: 16px;
+                    text: root.tarjeta.fecha;
+                    color: root.tarjeta.vencida ? Tema.ayer : root.tarjeta.pasada ? Tema.borde-luz : Tema.texto-medio;
+                }
+                if root.tarjeta.puntos > 0: PuntosFriccion {
+                    width: root.tarjeta.puntos * 7px;
+                    nivel: root.tarjeta.puntos;
+                    tinta: Tema.texto-medio;
+                }
+                if root.tarjeta.cuenta != "": Cuenta { texto: root.tarjeta.cuenta; }
+            }
+        }
+    }
+    if root.tarjeta.recibe: Rectangle {
+        x: parent.width - self.width - 9px;
+        y: parent.height - self.height - 10px;
+        width: letras.preferred-width + 18px;
+        height: 22px;
+        border-radius: 10px;
+        background: Tema.borde-luz;
+        letras := Texto {
+            y: -Tema.sube;
+            height: 100%;
+            text: "Meter dentro";
+            color: #0A0F24;
+            font-size: 11px;
+            font-weight: 600;
+        }
+    }
+}
+
+// Una tarjeta en su sitio. Se recorta con su columna.
+export component TarjetaTarea inherits Rectangle {
+    in property <TarjetaTareas> tarjeta;
+    property <length> sitio-x: root.tarjeta.x;
+    property <length> sitio-y: root.tarjeta.y;
+    property <length> ancho: root.tarjeta.ancho;
+    property <length> tope: root.tarjeta.tope;
+    property <length> fondo: root.tarjeta.fondo;
+    property <length> alto: cuerpo.height;
+    property <bool> encima: zona.has-hover || marca.encima;
+    property <duration> dura: DatosTablero.quieto || root.tarjeta.salta ? 0ms : Movimiento.medio;
+
+    x: root.sitio-x - 1px;
+    y: root.tope;
+    width: root.ancho + 2px;
+    height: max(0px, root.fondo - root.tope);
+    clip: true;
+    opacity: root.tarjeta.saliendo || !root.tarjeta.medida ? 0 : 1;
+    animate sitio-x, sitio-y, ancho, tope, fondo { duration: root.dura; easing: Movimiento.curva; }
+    animate opacity { duration: root.tarjeta.saliendo ? Movimiento.medio : 0ms; }
+
+    init => { DatosTablero.medida(root.tarjeta.id, root.alto); }
+    changed alto => { DatosTablero.medida(root.tarjeta.id, root.alto); }
+
+    Rectangle {
+        x: 1px;
+        y: root.sitio-y - root.tope + (root.encima && !root.tarjeta.recibe ? -1px : 0px);
+        width: root.ancho;
+        height: cuerpo.height;
+        animate y { duration: root.dura; easing: Movimiento.curva; }
+
+        if root.tarjeta.recibe: Rectangle {
+            width: parent.width + 6px;
+            height: parent.height + 6px;
+            border-width: 3px;
+            border-color: rgba(108, 140, 255, 0.22);
+            border-radius: 15px;
+        }
+        latido := Latido {
+            activo: root.tarjeta.vencida;
+            visible: root.tarjeta.vencida && !root.tarjeta.recibe;
+            width: 100%;
+            height: 100%;
+        }
+        cuerpo := CuerpoTarjeta {
+            y: 0px;
+            width: 100%;
+            tarjeta: root.tarjeta;
+            encima: root.encima;
+            borde: root.tarjeta.vencida ? latido.borde : #202020;
+        }
+        zona := Tomable {
+            property <bool> en-titulo: self.mouse-x > cuerpo.titulo-x
+                && self.mouse-x < cuerpo.titulo-x + cuerpo.titulo-ancho
+                && self.mouse-y > 9px && self.mouse-y < cuerpo.titulo-alto;
+            clave: root.tarjeta.id;
+            mouse-cursor: self.en-titulo && !DatosTablero.llevando ? pointer : grab;
+            tocado => {
+                if (self.en-titulo) {
+                    DatosTareas.abrir(root.tarjeta.id);
+                }
+            }
+        }
+        teclas := FocusScope {
+            x: cuerpo.titulo-x;
+            y: 10px;
+            width: cuerpo.titulo-ancho;
+            height: cuerpo.titulo-alto - 10px;
+            focus-on-click: false;
+            accessible-role: button;
+            accessible-label: root.tarjeta.titulo;
+            accessible-action-default => { DatosTareas.abrir(root.tarjeta.id); }
+            key-pressed(evento) => {
+                if (evento.text == Key.Return || evento.text == " ") {
+                    DatosTareas.abrir(root.tarjeta.id);
+                    return accept;
+                }
+                reject
+            }
+        }
+        if teclas.has-focus: Rectangle {
+            x: teclas.x - 4px;
+            y: teclas.y - 4px;
+            width: teclas.width + 8px;
+            height: teclas.height + 8px;
+            border-width: 2px;
+            border-color: Tema.texto-claro;
+            border-radius: 4px;
+        }
+        marca := Marca {
+            x: parent.width - 11px - self.width;
+            y: 10px;
+            lado: 16px;
+            puesta: root.tarjeta.hecha;
+            nombre: (self.puesta ? "Volver a pendiente: " : "Marcar como hecha: ") + root.tarjeta.titulo;
+            pulsado => { DatosTablero.marcar(root.tarjeta.id); }
+        }
+    }
+}
+
+export component CuerpoBarra inherits Rectangle {
+    in property <BarraTareas> barra;
+    in property <bool> encima;
+    in property <length> aire: 7px;
+
+    border-width: 1px;
+    border-radius: 6px;
+    border-color: root.encima ? Tema.borde-luz
+        : root.barra.hecha ? #2A2A2A : root.barra.vencida ? Tema.borde-ayer : rgba(108, 140, 255, 0.42);
+    background: root.barra.hecha ? #121212 : root.barra.vencida ? #2A1210 : Tema.fondo-acento;
+    preferred-width: letras.preferred-width + 2 * (root.aire + 1px);
+
+    letras := Texto {
+        x: root.aire + 1px;
+        y: -Tema.sube;
+        width: parent.width - 2 * self.x;
+        height: 100%;
+        text: root.barra.texto;
+        color: root.barra.hecha ? Tema.texto-suave : root.barra.vencida ? Tema.ayer : #EEF1FF;
+        font-size: 12px;
+        accessible-role: none;
+    }
+}
+
+// Una tarea en una línea: se toca o se arrastra entera.
+export component BarraTarea inherits CuerpoBarra {
+    encima: zona.has-hover;
+    accessible-role: button;
+    accessible-label: root.barra.texto;
+    accessible-action-default => { DatosTareas.abrir(root.barra.id); }
+
+    if teclas.has-focus: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        border-width: 2px;
+        border-color: Tema.texto-claro;
+        border-radius: 10px;
+    }
+    teclas := FocusScope {
+        focus-on-click: false;
+        key-pressed(evento) => {
+            if (evento.text == Key.Return || evento.text == " ") {
+                DatosTareas.abrir(root.barra.id);
+                return accept;
+            }
+            reject
+        }
+    }
+    zona := Tomable {
+        clave: root.barra.clave;
+        tocado => { DatosTareas.abrir(root.barra.id); }
+    }
+}
+
+// Lo que se escribe para crear una tarea ahí mismo.
+export component Agregar inherits Escribe {
+    in property <string> columna;
+
+    pista: "+ Agregar";
+    init => { self.texto = DatosTablero.escrito(root.columna); }
+    cambiado(texto) => { DatosTablero.escribir(root.columna, texto); }
+    aceptado(texto) => {
+        if (DatosTablero.agregar(root.columna, texto)) {
+            self.texto = "";
+        }
+    }
+}
+
+// Lo que se lleva, debajo del ratón.
+export component FantasmaTarea inherits Rectangle {
+    if DatosTablero.llevando: Rectangle {
+        x: DatosTablero.fantasma.x;
+        y: DatosTablero.fantasma.y;
+        width: DatosTablero.fantasma.ancho;
+        height: DatosTablero.fantasma.alto;
+        opacity: 0.8;
+        if DatosTablero.fantasma.es-tarjeta: CuerpoTarjeta {
+            y: 0px;
+            width: 100%;
+            tarjeta: DatosTablero.fantasma.tarjeta;
+            borde: self.tarjeta.vencida ? Tema.borde-ayer : #4A4A4A;
+        }
+        if !DatosTablero.fantasma.es-tarjeta: CuerpoBarra {
+            barra: DatosTablero.fantasma.barra;
+        }
+    }
+}

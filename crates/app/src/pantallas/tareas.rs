@@ -1,9 +1,11 @@
-use nucleo::{Detalles, Fecha};
+use nucleo::Detalles;
 use slint::ComponentHandle;
 
-use super::{tareas_ficha, tareas_nueva, tareas_selector, tareas_selector::Selectores};
+use super::{
+    tareas_ficha, tareas_nueva, tareas_selector, tareas_selector::Selectores, tareas_tablero,
+};
 use crate::{
-    DatosNueva, DatosTareas, VentanaPrincipal, contexto::Contexto, papeles::Papeles, reloj,
+    DatosNueva, DatosTareas, Seccion, VentanaPrincipal, contexto::Contexto, papeles::Papeles, reloj,
 };
 
 pub fn conectar(
@@ -12,6 +14,14 @@ pub fn conectar(
     papeles: &Papeles,
     selectores: &Selectores,
 ) {
+    let tablero = tareas_tablero::conectar(ctx, ventana);
+    // Al llegar con una tarea, que se vea también en el tablero.
+    let t = tablero.clone();
+    ctx.al_llegar(Seccion::Tareas, move |_, id| {
+        if id.is_some() {
+            t.mostrar_todas();
+        }
+    });
     let ficha = tareas_ficha::conectar(ctx, ventana, selectores, papeles);
     let f = ficha.clone();
     let nueva = tareas_nueva::conectar(
@@ -33,16 +43,17 @@ pub fn conectar(
             f.abrir(id);
         }
     });
-    let (c, n) = (ctx.clone(), nueva.clone());
+    let (c, n, t) = (ctx.clone(), nueva.clone(), tablero.clone());
     datos.on_nueva(move || {
         if n.abierta() {
             n.cerrar();
             c.refrescar();
         } else {
-            let fecha = Fecha::Entrega(reloj::ahora().dia);
+            let (proyecto, fecha) = t.propuesta(reloj::ahora().dia);
             n.abrir(
                 "",
                 Detalles {
+                    proyecto,
                     fecha,
                     ..Detalles::default()
                 },
@@ -51,7 +62,9 @@ pub fn conectar(
     });
     let (c, s, n) = (ctx.clone(), selectores.clone(), nueva.clone());
     datos.on_escapar(move || {
-        if s.esta_abierto() {
+        if tablero.llevando() {
+            tablero.cancelar();
+        } else if s.esta_abierto() {
             s.cerrar();
         } else if n.abierta() {
             n.cerrar();

@@ -9,6 +9,27 @@ export global DatosTareas {
     in property <string> abierta;
     // Abre la ficha de una tarea, sobre la pantalla que se ve.
     callback abrir(id: string);
+    // "tablero", "semana" o "mes".
+    in property <string> vista: "tablero";
+    in property <string> rango;
+    in property <[OpcionMenu]> rangos;
+    in property <string> grupo;
+    in property <[OpcionMenu]> grupos;
+    in property <string> proyecto;
+    in property <[OpcionMenu]> proyectos;
+    // La semana o el mes que se ve.
+    in property <string> periodo;
+    // No es el de hoy.
+    in property <bool> movido;
+    in property <bool> con-rutinas: true;
+    callback ver(vista: string);
+    callback elegir-rango(id: string);
+    callback elegir-grupo(id: string);
+    callback elegir-proyecto(id: string);
+    callback pasar(adelante: bool);
+    callback volver-a-hoy();
+    callback alternar-rutinas();
+
     // Abre o cierra la ventanita de tarea nueva.
     callback nueva();
     // Cierra lo último que se abrió: un menú, la tarea nueva o la ficha.
@@ -146,4 +167,135 @@ export global DatosFicha {
     callback marcar-subtarea(id: string);
     callback agregar-subtarea(titulo: string);
     callback empezar();
+}
+
+// El tablero, la semana y el mes
+
+// Rust pone cada cosa en su sitio, en la zona de abajo del encabezado. Así
+// conserva su id y se desliza cuando cambia de lugar.
+export struct TarjetaTareas {
+    id: string,
+    titulo: string,
+    // "de MVP de Moon · Pantallas", en una subtarea.
+    de: string,
+    proyecto: string,
+    fecha: string,
+    puntos: int,
+    cuenta: string,
+    hecha: bool,
+    vencida: bool,
+    // Queda después de su tarea.
+    pasada: bool,
+    x: length,
+    y: length,
+    ancho: length,
+    // La parte de la columna donde se ve.
+    tope: length,
+    fondo: length,
+    // Ya se sabe cuánto mide.
+    medida: bool,
+    // Cambia de sitio sin deslizarse.
+    salta: bool,
+    // Ya no está: termina de irse.
+    saliendo: bool,
+    // Lo que se arrastra quedaría dentro de esta.
+    recibe: bool,
+}
+
+export struct RutinaTareas {
+    nombre: string,
+    hecha: bool,
+}
+
+export struct ColumnaTareas {
+    clave: string,
+    nombre: string,
+    // Lo que dice un lector de pantalla.
+    largo: string,
+    cuenta: string,
+    // Ya no cabe otra en proceso.
+    llena: bool,
+    // Su nombre lleva a la pantalla del proyecto.
+    enlace: bool,
+    x: length,
+    ancho: length,
+    agregar-y: length,
+
+    // En la semana.
+    hoy: bool,
+    pasado: bool,
+    carga: int,
+    rutinas-y: length,
+    rutinas: [RutinaTareas],
+}
+
+// Una tarea en una línea.
+export struct BarraTareas {
+    clave: string,
+    id: string,
+    texto: string,
+    hecha: bool,
+    vencida: bool,
+    x: length,
+    y: length,
+    ancho: length,
+    alto: length,
+}
+
+export struct DiaTareas {
+    // Como "2026-12-28", o nada en la fila sin fecha.
+    dia: string,
+    nombre: string,
+    largo: string,
+    hoy: bool,
+    carga: int,
+    pasado: bool,
+    rutinas: [RutinaTareas],
+    tareas: [BarraTareas],
+    // Las que no caben, como "+2", y dónde va.
+    mas: string,
+    mas-y: length,
+}
+
+export struct FantasmaTareas {
+    x: length,
+    y: length,
+    ancho: length,
+    alto: length,
+    es-tarjeta: bool,
+    tarjeta: TarjetaTareas,
+    barra: BarraTareas,
+}
+
+export global DatosTablero {
+    in property <[ColumnaTareas]> columnas;
+    in property <[TarjetaTareas]> tarjetas;
+    // En la semana y en el mes.
+    in property <[BarraTareas]> barras;
+    in property <[DiaTareas]> dias;
+    // Cuánto se desplazó la columna sin fecha, o la agenda.
+    in property <length> desplazo;
+    // Nada se desliza: se está desplazando o cambió la ventana.
+    in property <bool> quieto;
+    in property <bool> llevando;
+    in property <FantasmaTareas> fantasma;
+
+    // Dónde quedó la zona, en la ventana.
+    callback medir(x: length, y: length, ancho: length, alto: length);
+    callback medida(id: string, alto: length);
+    callback medida-fila(fila: int, alto: length);
+    callback rueda(x: length, y: length, dx: length, dy: length);
+    callback marcar(id: string);
+    callback abrir-proyecto(columna: string);
+    callback ver-semana(dia: string);
+    pure callback escrito(columna: string) -> string;
+    callback escribir(columna: string, texto: string);
+    // Devuelve si se creó.
+    callback agregar(columna: string, texto: string) -> bool;
+
+    // En coordenadas de la ventana.
+    callback tomar(clave: string, x: length, y: length, ancho: length, alto: length, raton-x: length, raton-y: length);
+    callback mover(x: length, y: length);
+    callback soltar();
+    callback cancelar();
 }

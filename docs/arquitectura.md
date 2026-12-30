@@ -66,6 +66,15 @@ Con varios agentes a la vez en la misma carpeta, un cambio aquí afecta a todos.
 
 `papeles.rs` conecta `crates/editor` una sola vez por ventana, con una hoja por sitio: `papeles::HOME` y `papeles::FICHA`, que sirve a la ficha y a Notas. Para mostrar un texto se pone `Editor { cual: 1; }`, importado de `papeles.slint`, y en cada refresco se llama a `Papeles::poner`. Guardar lo escrito ya está resuelto ahí. Qué se ve y cómo desplazarlo está en `crates/editor/README.md`.
 
+### Tablero, semana y mes
+
+`tareas_tablero.rs` lee y coloca, `tareas_dias.rs` arma el calendario y `tareas_arrastre.rs` mueve lo que se arrastra. Deciden con dos partes sin interfaz:
+
+- `tareas_filtros.rs`: qué tareas van en cada columna o día, los conteos y las barras.
+- `tareas_plano.rs`: dónde queda cada cosa y qué hay debajo de un punto.
+
+Las tarjetas son una sola lista con su `id` y su sitio, no una lista por columna. Así la misma tarjeta se desliza cuando cambia de lugar. Slint mide su alto y lo avisa con `DatosTablero.medida`; hasta entonces no se ve.
+
 ### Ficha, tarea nueva y selectores
 
 La ficha de una tarea se abre sobre la pantalla que se ve con `DatosTareas.abrir(id)`, desde Slint. `ctx.ir(Seccion::Tareas, Some(id))` lleva a Tareas con ella abierta. Cambiar de pantalla la cierra.

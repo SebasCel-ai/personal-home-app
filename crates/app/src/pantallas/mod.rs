@@ -8,10 +8,15 @@ mod proyectos;
 mod rutinas;
 mod tareas;
 mod tareas_ficha;
+mod tareas_filtros;
 mod tareas_nueva;
+mod tareas_plano;
 #[cfg(test)]
 mod tareas_pruebas;
 mod tareas_selector;
+mod tareas_tablero;
+#[cfg(test)]
+mod tareas_tablero_pruebas;
 mod tareas_tarjeta;
 
 use nucleo::Id;

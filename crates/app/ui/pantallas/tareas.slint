@@ -1,14 +1,317 @@
-import { BotonMas, Cabecera, Pantalla } from "../componentes.slint";
-import { DatosTareas } from "tareas_datos.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { BotonMas, Chico, Menu, Mono, Opcion, OpcionMenu, Panel, Pantalla, Pulsable, Texto, Titulo } from "../componentes.slint";
+import { ColumnaTareas, DatosTablero, DatosTareas } from "tareas_datos.slint";
+import { Flecha } from "tareas_selector.slint";
+import { Orden } from "tareas_ficha.slint";
+import { Agregar, FantasmaTarea, TarjetaTarea } from "tareas_tarjeta.slint";
+import { AgendaTareas, MesTareas, SemanaTareas } from "tareas_calendario.slint";
 
-export component PantallaTareas inherits Pantalla {
-    Cabecera {
-        titulo: "Tareas";
-        Rectangle { horizontal-stretch: 1; }
-        BotonMas {
-            nombre: "Nueva tarea";
-            pulsado => { DatosTareas.nueva(); }
+component VistasTareas inherits HorizontalLayout {
+    spacing: 6px;
+    alignment: center;
+    for vista in [
+        { id: "tablero", nombre: "Tablero" },
+        { id: "semana", nombre: "Semana" },
+        { id: "mes", nombre: "Mes" },
+    ]: VerticalLayout {
+        alignment: center;
+        Opcion {
+            texto: vista.nombre;
+            elegida: DatosTareas.vista == vista.id;
+            pulsado => { DatosTareas.ver(vista.id); }
         }
     }
-    Rectangle { }
+}
+
+component MenuOrden inherits Orden {
+    in property <string> que;
+    in property <[OpcionMenu]> opciones;
+    in property <bool> desde-derecha;
+    callback elegida(id: string);
+
+    menu: true;
+    nombre: root.que + ": " + root.texto;
+    accessible-expandable: true;
+    accessible-expanded: lista.abierto;
+    pulsado => { lista.abrir(); }
+    lista := Menu {
+        nombre: root.que;
+        opciones: root.opciones;
+        desde-derecha: root.desde-derecha;
+        elegida(id) => { root.elegida(id); }
+    }
+}
+
+// Lo que cambia con la vista: los menús del tablero o el periodo del calendario.
+component AjustesVista inherits HorizontalLayout {
+    in property <length> separa;
+
+    horizontal-stretch: 0;
+    spacing: root.separa;
+    if DatosTareas.vista == "tablero": VerticalLayout {
+        alignment: center;
+        MenuOrden {
+            que: "Qué días";
+            texto: DatosTareas.rango;
+            opciones: DatosTareas.rangos;
+            elegida(id) => { DatosTareas.elegir-rango(id); }
+        }
+    }
+    if DatosTareas.vista == "tablero": VerticalLayout {
+        alignment: center;
+        MenuOrden {
+            que: "Agrupar";
+            texto: DatosTareas.grupo;
+            opciones: DatosTareas.grupos;
+            elegida(id) => { DatosTareas.elegir-grupo(id); }
+        }
+    }
+    if DatosTareas.vista != "tablero": HorizontalLayout {
+        spacing: 4px;
+        VerticalLayout {
+            alignment: center;
+            Chico {
+                nombre: "Anterior";
+                pulsado => { DatosTareas.pasar(false); }
+                Flecha { tinta: parent.tinta; }
+            }
+        }
+        Rectangle {
+            width: max(116px, periodo.preferred-width);
+            periodo := Texto {
+                width: 100%;
+                height: 100%;
+                text: DatosTareas.periodo;
+                color: Tema.texto-claro;
+                font-weight: 500;
+                horizontal-alignment: center;
+                accessible-role: text;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Chico {
+                nombre: "Siguiente";
+                pulsado => { DatosTareas.pasar(true); }
+                Flecha { adelante: true; tinta: parent.tinta; }
+            }
+        }
+        if DatosTareas.movido: VerticalLayout {
+            alignment: center;
+            hoy := Pulsable {
+                nombre: "Hoy";
+                height: 26px;
+                width: letras.preferred-width;
+                radio: 13px;
+                border-radius: 13px;
+                background: self.encima ? #1A1A1A : #1C1C1C;
+                pulsado => { DatosTareas.volver-a-hoy(); }
+                letras := HorizontalLayout {
+                    padding-left: 9px;
+                    padding-right: 9px;
+                    spacing: 7px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Tema.luz; }
+                    }
+                    Texto { text: "Hoy"; color: Tema.texto-claro; font-size: 12px; accessible-role: none; }
+                }
+            }
+        }
+    }
+    if DatosTareas.vista != "tablero": VerticalLayout {
+        alignment: center;
+        llave := Pulsable {
+            nombre: "Rutinas";
+            height: 18px;
+            width: 37px + rotulo.preferred-width;
+            radio: 8px;
+            accessible-role: switch;
+            accessible-checkable: true;
+            accessible-checked: DatosTareas.con-rutinas;
+            pulsado => { DatosTareas.alternar-rutinas(); }
+            Rectangle {
+                x: 0px;
+                width: 28px;
+                height: 16px;
+                border-radius: 8px;
+                background: DatosTareas.con-rutinas ? Tema.texto-claro : #2E2E2E;
+                animate background { duration: Movimiento.rapido; }
+                Rectangle {
+                    x: DatosTareas.con-rutinas ? 14px : 2px;
+                    width: 12px;
+                    height: 12px;
+                    border-radius: 6px;
+                    background: DatosTareas.con-rutinas ? black : #8D8D8D;
+                    animate x, background { duration: Movimiento.rapido; }
+                }
+            }
+            rotulo := Texto {
+                x: 37px;
+                y: -Tema.sube;
+                height: 100%;
+                text: "Rutinas";
+                color: Tema.texto-medio;
+                font-size: 12px;
+                accessible-role: none;
+            }
+        }
+    }
+}
+
+component MenuProyecto inherits MenuOrden {
+    que: "Proyecto";
+    texto: DatosTareas.proyecto;
+    opciones: DatosTareas.proyectos;
+    desde-derecha: true;
+    elegida(id) => { DatosTareas.elegir-proyecto(id); }
+}
+
+component MasTareas inherits BotonMas {
+    nombre: "Nueva tarea";
+    pulsado => { DatosTareas.nueva(); }
+}
+
+component ColumnaTablero inherits Panel {
+    in property <ColumnaTareas> columna;
+
+    accessible-role: groupbox;
+    accessible-label: root.columna.nombre;
+
+    HorizontalLayout {
+        x: 17px;
+        y: 13px;
+        width: parent.width - 34px;
+        height: 19px;
+        spacing: 8px;
+        Pulsable {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            nombre: root.columna.nombre;
+            activo: root.columna.enlace;
+            radio: 4px;
+            pulsado => { DatosTablero.abrir-proyecto(root.columna.clave); }
+            Texto {
+                x: 0px;
+                y: -Tema.sube;
+                width: 100%;
+                height: 100%;
+                text: root.columna.nombre;
+                color: Tema.texto-claro;
+                font-weight: 500;
+                accessible-role: none;
+            }
+        }
+        Mono {
+            text: root.columna.cuenta;
+            color: root.columna.llena ? Tema.luz-clara : Tema.texto-suave;
+        }
+    }
+    Agregar {
+        x: 11px;
+        y: root.columna.agregar-y;
+        width: parent.width - 22px;
+        columna: root.columna.clave;
+        nombre: "Agregar en " + root.columna.nombre;
+        animate y { duration: DatosTablero.quieto ? 0ms : Movimiento.medio; easing: Movimiento.curva; }
+    }
+}
+
+component TableroTareas inherits Rectangle {
+    clip: true;
+    for columna in DatosTablero.columnas: ColumnaTablero {
+        x: columna.x;
+        width: columna.ancho;
+        height: root.height;
+        columna: columna;
+    }
+    for tarjeta in DatosTablero.tarjetas: TarjetaTarea { tarjeta: tarjeta; }
+}
+
+export component PantallaTareas inherits Pantalla {
+    if !root.angosta: HorizontalLayout {
+        height: 46px;
+        spacing: 14px;
+        Titulo { text: "Tareas"; }
+        VistasTareas { }
+        AjustesVista { separa: 14px; }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            MenuProyecto { }
+        }
+        VerticalLayout {
+            alignment: center;
+            MasTareas { }
+        }
+    }
+    if root.angosta: VerticalLayout {
+        height: 82px;
+        HorizontalLayout {
+            height: 40px;
+            spacing: 10px;
+            Titulo { text: "Tareas"; }
+            VistasTareas { }
+            Rectangle { horizontal-stretch: 1; }
+            MasTareas { }
+        }
+        Rectangle { height: 15px; }
+        HorizontalLayout {
+            height: 26px;
+            spacing: 10px;
+            AjustesVista { separa: 10px; }
+            Rectangle { horizontal-stretch: 1; }
+            MenuProyecto { }
+        }
+        Rectangle { }
+    }
+
+    zona := TouchArea {
+        property <length> sitio-x: self.absolute-position.x;
+        property <length> sitio-y: self.absolute-position.y;
+        function medir() {
+            DatosTablero.medir(self.sitio-x, self.sitio-y, self.width, self.height);
+        }
+
+        vertical-stretch: 1;
+        mouse-cursor: default;
+        init => { self.medir(); }
+        changed sitio-x => { self.medir(); }
+        changed sitio-y => { self.medir(); }
+        changed width => { self.medir(); }
+        changed height => { self.medir(); }
+        scroll-event(evento) => {
+            DatosTablero.rueda(self.mouse-x, self.mouse-y,
+                evento.modifiers.shift ? evento.delta-y : evento.delta-x,
+                evento.modifiers.shift ? 0px : evento.delta-y);
+            accept
+        }
+
+        if DatosTareas.vista == "tablero": TableroTareas { }
+        if DatosTareas.vista == "semana" && !root.angosta: SemanaTareas { }
+        if DatosTareas.vista == "semana" && root.angosta: AgendaTareas { }
+        if DatosTareas.vista == "mes": MesTareas { }
+
+        // Escape suelta lo que se lleva, sin moverlo.
+        teclas := FocusScope {
+            property <bool> llevando: DatosTablero.llevando;
+            width: 0px;
+            height: 0px;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            changed llevando => {
+                if (self.llevando) {
+                    self.focus();
+                }
+            }
+            key-pressed(evento) => {
+                if (evento.text == Key.Escape) {
+                    DatosTareas.escapar();
+                    return accept;
+                }
+                reject
+            }
+        }
+        FantasmaTarea { }
+    }
 }

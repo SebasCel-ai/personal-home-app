@@ -11,7 +11,7 @@ use crate::{
 /// Dónde está el botón ＋ a 1280.
 const MAS: (f32, f32) = (1240.0, 36.0);
 
-fn elementos(app: &App) -> Vec<Elemento> {
+pub fn elementos(app: &App) -> Vec<Elemento> {
     app.ctx.leer(|almacen, _| almacen.elementos()).unwrap()
 }
 
@@ -23,7 +23,7 @@ fn campo(ventana: &VentanaPrincipal) -> String {
     ventana.global::<DatosSelector>().get_campo().into()
 }
 
-fn escribir(app: &App, texto: &str) {
+pub fn escribir(app: &App, texto: &str) {
     for letra in texto.chars() {
         app.tecla(letra);
     }
@@ -156,11 +156,11 @@ fn sin_nombre_no_se_crea() {
     assert!(elementos(&app).is_empty());
 }
 
-fn dia(mas: i64) -> chrono::NaiveDate {
+pub fn dia(mas: i64) -> chrono::NaiveDate {
     reloj::ahora().dia + chrono::TimeDelta::days(mas)
 }
 
-fn crear(almacen: &mut Almacen, nombre: &str, fecha: Fecha) -> Id {
+pub fn crear(almacen: &mut Almacen, nombre: &str, fecha: Fecha) -> Id {
     let detalles = Detalles {
         fecha,
         ..Detalles::default()
@@ -194,11 +194,11 @@ fn abrir(app: &App, id: Id) {
     app.pasar(std::time::Duration::from_millis(400));
 }
 
-fn leer(app: &App, id: Id) -> Elemento {
+pub fn leer(app: &App, id: Id) -> Elemento {
     app.ctx.leer(|almacen, _| almacen.elemento(id)).unwrap()
 }
 
-fn por_titulo(app: &App, titulo: &str) -> Elemento {
+pub fn por_titulo(app: &App, titulo: &str) -> Elemento {
     let todos = elementos(app);
     todos.into_iter().find(|e| e.titulo == titulo).unwrap()
 }
@@ -310,7 +310,7 @@ fn empezar_la_toma_y_va_a_home() {
 
 /// Las capturas para comparar con el diseño. Necesita `MOON_CAPTURAS` y, en
 /// `MOON_DB`, una copia de los datos de ejemplo.
-fn con_ejemplo(ancho: u32) -> Option<App> {
+pub fn con_ejemplo(ancho: u32) -> Option<App> {
     std::env::var_os("MOON_CAPTURAS")?;
     let datos = std::env::var_os("MOON_DB")?;
     let copia = std::env::temp_dir().join(format!("moon-{:?}.db", std::thread::current().id()));

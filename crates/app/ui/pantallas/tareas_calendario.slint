@@ -1,0 +1,323 @@
+import { Movimiento, Tema } from "../tema.slint";
+import { Mono, Panel, Pulsable, Texto } from "../componentes.slint";
+import { DatosTablero, DatosTareas, DiaTareas, ColumnaTareas, RutinaTareas } from "tareas_datos.slint";
+import { Agregar, BarraTarea, TarjetaTarea } from "tareas_tarjeta.slint";
+
+component PuntoRutina inherits Rectangle {
+    in property <bool> hecha;
+    in property <length> lado: 7px;
+    in property <color> borde: #6E6E6E;
+    in property <length> grosor: 1.2px;
+
+    width: root.lado;
+    height: root.lado;
+    border-radius: root.lado / 2;
+    border-width: root.grosor;
+    border-color: root.borde;
+    background: root.hecha ? #8D8D8D : transparent;
+}
+
+// Un punto por cada tarea del día.
+component Carga inherits Rectangle {
+    in property <int> total;
+    in property <bool> pasado;
+
+    height: 6px;
+    for i in min(root.total, 11): Rectangle {
+        x: 0.5px + i * 8px;
+        y: 0.5px;
+        width: 5px;
+        height: 5px;
+        border-radius: 2.5px;
+        background: root.pasado ? Tema.texto-suave : Tema.luz;
+    }
+}
+
+component ColumnaDia inherits Rectangle {
+    in property <ColumnaTareas> columna;
+    in property <bool> ultima;
+
+    background: root.columna.hoy ? rgba(108, 140, 255, 0.07) : transparent;
+    accessible-role: groupbox;
+    accessible-label: root.columna.largo;
+
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: #181818;
+    }
+    Mono {
+        x: 10px;
+        y: 10px;
+        height: 19px;
+        text: root.columna.nombre;
+        color: root.columna.hoy ? Tema.texto-fuerte : Tema.texto-medio;
+        font-size: 13px;
+    }
+    Mono {
+        x: parent.width - self.width - 11px;
+        y: 10px;
+        height: 18px;
+        text: root.columna.cuenta;
+        color: Tema.texto-medio;
+    }
+    Carga {
+        x: 10px;
+        y: 35px;
+        width: 96px;
+        total: root.columna.carga;
+        pasado: root.columna.pasado;
+    }
+    if DatosTareas.con-rutinas: Rectangle {
+        x: 6px;
+        y: root.columna.rutinas-y;
+        width: parent.width - 13px;
+        height: root.columna.rutinas.length * 20px + 7px;
+        animate y { duration: DatosTablero.quieto ? 0ms : Movimiento.medio; easing: Movimiento.curva; }
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Tema.borde-panel;
+        }
+        for rutina[i] in root.columna.rutinas: Rectangle {
+            y: i * 20px;
+            height: 20px;
+            PuntoRutina {
+                x: 4px;
+                hecha: rutina.hecha;
+                borde: #8D8D8D;
+                grosor: 1.4px;
+            }
+            Texto {
+                x: 18px;
+                y: -Tema.sube;
+                width: parent.width - 22px;
+                height: 100%;
+                text: rutina.nombre;
+                color: rutina.hecha ? #707070 : Tema.texto-medio;
+                font-size: 12px;
+                accessible-role: text;
+            }
+        }
+    }
+    Agregar {
+        x: 4px;
+        y: root.columna.agregar-y;
+        width: parent.width - 9px;
+        columna: root.columna.clave;
+        nombre: "Agregar en " + root.columna.largo;
+        animate y { duration: DatosTablero.quieto ? 0ms : Movimiento.medio; easing: Movimiento.curva; }
+    }
+}
+
+export component SemanaTareas inherits Rectangle {
+    Panel {
+        x: 0px;
+        width: 178px;
+        clip: true;
+        accessible-role: groupbox;
+        accessible-label: "Sin fecha";
+        Texto {
+            x: 15px;
+            y: 13px - DatosTablero.desplazo;
+            height: 19px;
+            text: "Sin fecha";
+            color: Tema.texto-claro;
+            font-weight: 500;
+            accessible-role: text;
+        }
+    }
+    Panel {
+        x: 188px;
+        width: parent.width - 188px;
+        clip: true;
+    }
+    // La primera es la de sin fecha, que ya está dibujada.
+    for columna[i] in DatosTablero.columnas: Rectangle {
+        x: columna.x;
+        y: 1px;
+        width: columna.ancho;
+        height: parent.height - 2px;
+        if i > 0: ColumnaDia { columna: columna; }
+    }
+    for tarjeta in DatosTablero.tarjetas: TarjetaTarea { tarjeta: tarjeta; }
+    for barra in DatosTablero.barras: BarraTarea {
+        x: barra.x;
+        y: barra.y;
+        width: barra.ancho;
+        height: barra.alto;
+        barra: barra;
+        animate x, y, width { duration: DatosTablero.quieto ? 0ms : Movimiento.medio; easing: Movimiento.curva; }
+    }
+}
+
+component FilaAgenda inherits Rectangle {
+    in property <DiaTareas> dia;
+    in property <int> numero;
+
+    height: max(caja.preferred-height, DatosTareas.con-rutinas && root.dia.rutinas.length > 0 ? 56px : 49px);
+    background: root.dia.hoy ? rgba(108, 140, 255, 0.07) : transparent;
+    accessible-role: groupbox;
+    accessible-label: root.dia.largo;
+    init => { DatosTablero.medida-fila(root.numero, root.height); }
+    changed height => { DatosTablero.medida-fila(root.numero, self.height); }
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: #181818;
+    }
+    if root.dia.dia != "": Mono {
+        x: 14px;
+        y: 11px;
+        height: 26px;
+        text: root.dia.nombre;
+        color: root.dia.hoy ? Tema.texto-fuerte : Tema.texto-medio;
+    }
+    if root.dia.dia == "": Texto {
+        x: 14px;
+        y: 11px - Tema.sube;
+        height: 26px;
+        text: root.dia.nombre;
+        color: Tema.texto-medio;
+        font-size: 12px;
+        accessible-role: text;
+    }
+    if DatosTareas.con-rutinas: Rectangle {
+        x: 14px;
+        y: 37px;
+        width: 62px;
+        height: 7px;
+        for rutina[i] in root.dia.rutinas: PuntoRutina {
+            x: i * 11px;
+            hecha: rutina.hecha;
+        }
+    }
+    caja := VerticalLayout {
+        x: 88px;
+        y: 0px;
+        width: parent.width - 102px;
+        padding-top: 11px;
+        padding-bottom: 12px;
+        FlexboxLayout {
+            spacing: 6px;
+            alignment: stretch;
+            cross-axis-line-alignment: start;
+            for tarea in root.dia.tareas: BarraTarea {
+                height: 26px;
+                horizontal-stretch: 0;
+                max-width: min(caja.width, self.preferred-width);
+                aire: 9px;
+                barra: tarea;
+            }
+            if root.dia.dia != "": Agregar {
+                height: 26px;
+                preferred-width: 90px;
+                min-width: 90px;
+                horizontal-stretch: 1;
+                columna: root.dia.dia;
+                nombre: "Agregar en " + root.dia.largo;
+            }
+        }
+    }
+}
+
+// La semana cuando la ventana es angosta.
+export component AgendaTareas inherits Panel {
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: "Semana";
+
+    VerticalLayout {
+        x: 1px;
+        y: 1px - DatosTablero.desplazo;
+        width: parent.width - 2px;
+        height: self.preferred-height;
+        for dia[i] in DatosTablero.dias: FilaAgenda { dia: dia; numero: i; }
+    }
+}
+
+component CeldaMes inherits Rectangle {
+    in property <DiaTareas> dia;
+
+    clip: true;
+    background: root.dia.hoy ? rgba(108, 140, 255, 0.07) : transparent;
+    accessible-role: groupbox;
+    accessible-label: root.dia.largo;
+
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: #181818;
+    }
+    Pulsable {
+        x: 5px;
+        y: 6px;
+        width: parent.width - 11px;
+        height: 18px;
+        radio: 4px;
+        nombre: root.dia.largo + ", " + root.dia.carga + (root.dia.pasado ? " hechas" : " tareas");
+        pulsado => { DatosTablero.ver-semana(root.dia.dia); }
+        Mono {
+            x: 5px;
+            text: root.dia.nombre;
+            color: root.dia.hoy ? Tema.texto-fuerte : Tema.texto-medio;
+        }
+        if DatosTareas.con-rutinas: Rectangle {
+            x: parent.width - 5px - self.width;
+            width: root.dia.rutinas.length * 10px - 4px;
+            height: 6px;
+            for rutina[i] in root.dia.rutinas: PuntoRutina {
+                x: i * 10px;
+                lado: 6px;
+                hecha: rutina.hecha;
+            }
+        }
+    }
+    if root.dia.mas != "": Mono {
+        x: 11px;
+        y: root.dia.mas-y;
+        height: 16px;
+        text: root.dia.mas;
+        color: Tema.texto-medio;
+        font-size: 11px;
+    }
+}
+
+export component MesTareas inherits Panel {
+    property <length> ancho: (self.width - 2px) / 7;
+    property <length> alto: (self.height - 32px) / 5;
+
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: "Mes";
+
+    for letra[i] in ["L", "M", "X", "J", "V", "S", "D"]: Mono {
+        x: 1px + i * root.ancho + 12px;
+        y: 1px;
+        height: 30px;
+        text: letra;
+    }
+    for i in 5: Rectangle {
+        x: 1px;
+        y: 31px + i * root.alto;
+        width: parent.width - 2px;
+        height: 1px;
+        background: Tema.borde-panel;
+    }
+    for dia[i] in DatosTablero.dias: CeldaMes {
+        x: 1px + mod(i, 7) * root.ancho;
+        y: 32px + floor(i / 7) * root.alto;
+        width: root.ancho;
+        height: root.alto - 1px;
+        dia: dia;
+    }
+    for barra in DatosTablero.barras: BarraTarea {
+        x: barra.x;
+        y: barra.y;
+        width: barra.ancho;
+        height: barra.alto;
+        barra: barra;
+        animate x, y, width { duration: DatosTablero.quieto ? 0ms : Movimiento.medio; easing: Movimiento.curva; }
+    }
+}

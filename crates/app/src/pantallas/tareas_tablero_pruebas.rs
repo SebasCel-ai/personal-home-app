@@ -1,0 +1,419 @@
+//! El tablero y el calendario con ratón y teclado, en la ventana completa.
+
+use std::time::Duration;
+
+use chrono::NaiveDate;
+use nucleo::{Almacen, Detalles, Estado, Fecha, Friccion, Id};
+use slint::{
+    ComponentHandle, LogicalPosition, Model,
+    platform::{Key, PointerEventButton, WindowEvent},
+};
+
+use super::tareas_pruebas::{con_ejemplo, crear, dia, elementos, escribir, leer, por_titulo};
+use crate::{BarraTareas, DatosTablero, DatosTareas, Seccion, TarjetaTareas, pruebas::App};
+
+/// Dónde empieza el contenido, bajo el encabezado, a 1280.
+const ZONA: (f32, f32) = (242.0, 76.0);
+
+fn con_tablero(ancho: u32, llenar: impl FnOnce(&mut Almacen)) -> App {
+    let app = App::abrir(ancho, llenar);
+    app.ctx.ir(Seccion::Tareas, None);
+    app.pasar(Duration::from_millis(400));
+    app
+}
+
+fn tarjeta(app: &App, titulo: &str) -> TarjetaTareas {
+    let tarjetas = app.ventana.global::<DatosTablero>().get_tarjetas();
+    let suya = tarjetas.iter().find(|t| t.titulo == titulo);
+    suya.unwrap_or_else(|| panic!("no se ve «{titulo}»"))
+}
+
+fn se_ve(app: &App, titulo: &str) -> bool {
+    let tarjetas = app.ventana.global::<DatosTablero>().get_tarjetas();
+    tarjetas.iter().any(|t| t.titulo == titulo)
+}
+
+fn barra(app: &App, texto: &str) -> BarraTareas {
+    let barras = app.ventana.global::<DatosTablero>().get_barras();
+    barras.iter().find(|b| b.texto.starts_with(texto)).unwrap()
+}
+
+/// El centro de una columna, a la altura `y` de la zona.
+fn columna(app: &App, clave: &str, y: f32) -> (f32, f32) {
+    let columnas = app.ventana.global::<DatosTablero>().get_columnas();
+    let suya = columnas.iter().find(|c| c.clave == clave).unwrap();
+    (ZONA.0 + suya.x + suya.ancho / 2.0, ZONA.1 + y)
+}
+
+/// Un punto de una tarjeta donde se toma sin tocar su nombre: el borde de abajo.
+fn asa(tarjeta: &TarjetaTareas) -> (f32, f32) {
+    (ZONA.0 + tarjeta.x + 20.0, ZONA.1 + tarjeta.y + 5.0)
+}
+
+fn tomar(app: &App, desde: (f32, f32), hasta: (f32, f32)) {
+    let en = |(x, y)| LogicalPosition::new(x, y);
+    let button = PointerEventButton::Left;
+    app.evento(WindowEvent::PointerMoved {
+        position: en(desde),
+    });
+    app.evento(WindowEvent::PointerPressed {
+        position: en(desde),
+        button,
+    });
+    let medio = ((desde.0 + hasta.0) / 2.0, (desde.1 + hasta.1) / 2.0);
+    app.evento(WindowEvent::PointerMoved {
+        position: en(medio),
+    });
+    app.evento(WindowEvent::PointerMoved {
+        position: en(hasta),
+    });
+}
+
+fn soltar(app: &App, (x, y): (f32, f32)) {
+    let position = LogicalPosition::new(x, y);
+    let button = PointerEventButton::Left;
+    app.evento(WindowEvent::PointerReleased { position, button });
+    app.pasar(Duration::from_millis(400));
+}
+
+fn arrastrar(app: &App, desde: (f32, f32), hasta: (f32, f32)) {
+    tomar(app, desde, hasta);
+    soltar(app, hasta);
+}
+
+fn con_dos(ancho: u32) -> (App, Id, Id) {
+    let mut ids = None;
+    let app = con_tablero(ancho, |almacen| {
+        let una = crear(almacen, "Una", Fecha::Entrega(dia(0)));
+        let otra = crear(almacen, "Otra", Fecha::Entrega(dia(0)));
+        ids = Some((una, otra));
+    });
+    let (una, otra) = ids.unwrap();
+    (app, una, otra)
+}
+
+#[test]
+fn se_arrastra_entre_columnas() {
+    let (app, una, _) = con_dos(1280);
+    let hechas = columna(&app, Estado::Hecha.clave(), 400.0);
+    arrastrar(&app, asa(&tarjeta(&app, "Una")), hechas);
+    assert_eq!(leer(&app, una).estado, Estado::Hecha);
+    // Y de vuelta.
+    let pendientes = columna(&app, Estado::Pendiente.clave(), 400.0);
+    arrastrar(&app, asa(&tarjeta(&app, "Una")), pendientes);
+    assert_eq!(leer(&app, una).estado, Estado::Pendiente);
+}
+
+#[test]
+fn soltar_en_medio_de_otra_la_mete_dentro() {
+    let (app, una, otra) = con_dos(1280);
+    let otra_tarjeta = tarjeta(&app, "Otra");
+    let medio = (
+        ZONA.0 + otra_tarjeta.x + 60.0,
+        ZONA.1 + otra_tarjeta.y + 20.0,
+    );
+    tomar(&app, asa(&tarjeta(&app, "Una")), medio);
+    assert!(tarjeta(&app, "Otra").recibe);
+    app.guardar("t-mete-prueba");
+    soltar(&app, medio);
+    assert!(!tarjeta(&app, "Otra").recibe);
+    assert_eq!(leer(&app, una).padre, Some(otra));
+    let dice = "“Una” quedó dentro de “Otra”".to_owned();
+    assert_eq!(app.aviso(), Some((dice, "Deshacer".into())));
+    app.ventana
+        .global::<crate::DatosAviso>()
+        .invoke_tocar_accion();
+    assert_eq!(leer(&app, una).padre, None);
+}
+
+#[test]
+fn escape_suelta_sin_mover_y_tocar_el_nombre_abre_la_ficha() {
+    let (app, una, _) = con_dos(1280);
+    let antes = leer(&app, una);
+    let hechas = columna(&app, Estado::Hecha.clave(), 400.0);
+    tomar(&app, asa(&tarjeta(&app, "Una")), hechas);
+    assert!(app.ventana.global::<DatosTablero>().get_llevando());
+    app.tecla(Key::Escape);
+    assert!(!app.ventana.global::<DatosTablero>().get_llevando());
+    soltar(&app, hechas);
+    assert_eq!(leer(&app, una).estado, antes.estado);
+
+    let suya = tarjeta(&app, "Una");
+    app.tocar(ZONA.0 + suya.x + 20.0, ZONA.1 + suya.y + 18.0);
+    let abierta = app.ventana.global::<DatosTareas>().get_abierta();
+    assert_eq!(abierta, una.to_string());
+}
+
+#[test]
+fn la_marca_termina_la_tarea() {
+    let (app, una, _) = con_dos(1280);
+    let suya = tarjeta(&app, "Una");
+    app.tocar(ZONA.0 + suya.x + suya.ancho - 19.0, ZONA.1 + suya.y + 18.0);
+    assert_eq!(leer(&app, una).estado, Estado::Hecha);
+    assert_eq!(app.ventana.global::<DatosTareas>().get_abierta(), "");
+}
+
+#[test]
+fn agregar_nace_con_lo_de_su_columna() {
+    let (app, ..) = con_dos(1280);
+    let datos = app.ventana.global::<DatosTareas>();
+    datos.invoke_elegir_grupo("friccion".into());
+    app.pasar(Duration::from_millis(400));
+    let columnas = app.ventana.global::<DatosTablero>().get_columnas();
+    let dificil = columnas.iter().find(|c| c.nombre == "Difícil").unwrap();
+    app.tocar(
+        ZONA.0 + dificil.x + dificil.ancho / 2.0,
+        ZONA.1 + dificil.agregar_y + 18.0,
+    );
+    escribir(&app, "Nueva");
+    app.tecla(Key::Return);
+    let creada = por_titulo(&app, "Nueva");
+    assert_eq!(creada.friccion, Some(Friccion::Dificil));
+    assert_eq!(creada.fecha, Fecha::Entrega(dia(0)));
+    assert!(se_ve(&app, "Nueva"));
+}
+
+#[test]
+fn el_rango_y_el_proyecto_filtran_y_proponen() {
+    let app = con_tablero(1280, |almacen| {
+        let ahora = crate::reloj::ahora();
+        let (moon, _) = almacen.crear_proyecto("Moon", &ahora).unwrap();
+        crear(almacen, "Ayer", Fecha::Entrega(dia(-1)));
+        crear(almacen, "Suelta", Fecha::Sin);
+        let detalles = Detalles {
+            proyecto: Some(moon),
+            ..Detalles::default()
+        };
+        almacen.crear_tarea("De Moon", detalles, &ahora).unwrap();
+    });
+    // Lo de ayer sigue en hoy, en rojo.
+    assert!(tarjeta(&app, "Ayer").vencida);
+    assert!(!se_ve(&app, "Suelta"));
+    let datos = app.ventana.global::<DatosTareas>();
+    datos.invoke_elegir_rango("sin".into());
+    app.pasar(Duration::from_millis(400));
+    assert!(se_ve(&app, "Suelta") && se_ve(&app, "De Moon") && !se_ve(&app, "Ayer"));
+    let moon = datos.get_proyectos().row_data(1).unwrap().id;
+    datos.invoke_elegir_proyecto(moon);
+    app.pasar(Duration::from_millis(400));
+    assert!(!se_ve(&app, "Suelta") && se_ve(&app, "De Moon"));
+    app.tocar(1240.0, 36.0);
+    escribir(&app, "Otra");
+    app.tecla(Key::Return);
+    let otra = por_titulo(&app, "Otra");
+    assert_eq!(
+        (otra.proyecto, otra.fecha),
+        (por_titulo(&app, "De Moon").proyecto, Fecha::Sin)
+    );
+}
+
+fn semana(app: &App) -> NaiveDate {
+    let datos = app.ventana.global::<DatosTareas>();
+    datos.invoke_ver("semana".into());
+    app.pasar(Duration::from_millis(400));
+    super::tareas_selector::lunes(dia(0))
+}
+
+#[test]
+fn en_la_semana_se_cambia_el_dia_y_se_quita_la_fecha() {
+    let (app, una, _) = con_dos(1280);
+    let lunes = semana(&app);
+    let otro = if dia(0) == lunes {
+        lunes + chrono::Days::new(3)
+    } else {
+        lunes
+    };
+    let ahi = columna(&app, &otro.to_string(), 500.0);
+    arrastrar(&app, asa(&tarjeta(&app, "Una")), ahi);
+    assert_eq!(leer(&app, una).fecha, Fecha::Entrega(otro));
+    assert!(app.aviso().unwrap().0.starts_with("Queda "));
+    arrastrar(
+        &app,
+        asa(&tarjeta(&app, "Una")),
+        (ZONA.0 + 80.0, ZONA.1 + 600.0),
+    );
+    assert_eq!(leer(&app, una).fecha, Fecha::Sin);
+}
+
+#[test]
+fn una_barra_se_mueve_entera_por_el_dia_que_se_toma() {
+    let mut id = None;
+    let app = con_tablero(1280, |almacen| {
+        let lunes = super::tareas_selector::lunes(dia(0));
+        let fecha = Fecha::rango(lunes, lunes + chrono::Days::new(2));
+        id = Some(crear(almacen, "Viaje", fecha));
+    });
+    let lunes = semana(&app);
+    let suya = barra(&app, "Viaje");
+    let toma = (ZONA.0 + suya.x + 10.0, ZONA.1 + suya.y + 12.0);
+    let jueves = lunes + chrono::Days::new(3);
+    arrastrar(&app, toma, columna(&app, &jueves.to_string(), 500.0));
+    let fecha = leer(&app, id.unwrap()).fecha;
+    assert_eq!(fecha, Fecha::rango(jueves, jueves + chrono::Days::new(2)));
+}
+
+#[test]
+fn se_vuelve_a_semanas_pasadas_y_a_hoy() {
+    let app = con_tablero(1280, |almacen| {
+        let vieja = crear(almacen, "Vieja", Fecha::Entrega(dia(-7)));
+        let mut ese_dia = crate::reloj::ahora();
+        ese_dia.dia = dia(-7);
+        ese_dia.utc -= chrono::TimeDelta::days(7);
+        almacen
+            .cambiar_estado(vieja, Estado::Hecha, &ese_dia)
+            .unwrap();
+    });
+    semana(&app);
+    assert!(!se_ve(&app, "Vieja"));
+    let datos = app.ventana.global::<DatosTareas>();
+    let actual = datos.get_periodo();
+    datos.invoke_pasar(false);
+    app.pasar(Duration::from_millis(400));
+    assert!(se_ve(&app, "Vieja") && datos.get_movido());
+    datos.invoke_volver_a_hoy();
+    assert_eq!(datos.get_periodo(), actual);
+}
+
+#[test]
+fn en_el_mes_se_mueve_y_el_dia_lleva_a_su_semana() {
+    let (app, una, _) = con_dos(1280);
+    let datos = app.ventana.global::<DatosTareas>();
+    datos.invoke_ver("mes".into());
+    app.pasar(Duration::from_millis(400));
+    let suya = barra(&app, "Una");
+    let toma = (ZONA.0 + suya.x + 20.0, ZONA.1 + suya.y + 10.0);
+    // Una semana después, en la fila de abajo.
+    let abajo = (toma.0, toma.1 + 144.0);
+    arrastrar(&app, toma, abajo);
+    assert_eq!(leer(&app, una).fecha, Fecha::Entrega(dia(7)));
+    let numero = (ZONA.0 + suya.x + 10.0, ZONA.1 + suya.y - 13.0 + 144.0);
+    app.tocar(numero.0, numero.1);
+    assert_eq!(datos.get_vista(), "semana");
+    assert!(datos.get_movido() && se_ve(&app, "Una"));
+}
+
+#[test]
+fn en_la_agenda_se_mueve_y_se_agrega() {
+    let (app, una, _) = con_dos(640);
+    let lunes = semana(&app);
+    let datos = app.ventana.global::<DatosTablero>();
+    let dias = datos.get_dias();
+    assert_eq!(dias.row_count(), 8);
+    let hoy = (dia(0) - lunes).num_days() as usize;
+    assert_eq!(dias.row_data(hoy).unwrap().tareas.row_count(), 2);
+    assert!(datos.invoke_agregar(lunes.to_string().into(), "Del lunes".into()));
+    assert_eq!(por_titulo(&app, "Del lunes").fecha, Fecha::Entrega(lunes));
+    // La última fila es la de sin fecha.
+    let clave = format!("{una}@{}", dia(0));
+    datos.invoke_tomar(clave.into(), 200.0, 200.0, 60.0, 26.0, 210.0, 210.0);
+    datos.invoke_mover(200.0, 112.0 + 7.0 * 49.0 + 30.0);
+    datos.invoke_soltar();
+    app.pasar(Duration::from_millis(400));
+    assert_eq!(leer(&app, una).fecha, Fecha::Sin);
+}
+
+#[test]
+fn una_columna_larga_se_desplaza_con_la_rueda() {
+    let app = con_tablero(1280, |almacen| {
+        for i in 0..20 {
+            crear(almacen, &format!("Tarea {i}"), Fecha::Entrega(dia(0)));
+        }
+    });
+    let primera = app
+        .ventana
+        .global::<DatosTablero>()
+        .get_tarjetas()
+        .row_data(0)
+        .unwrap();
+    let position = LogicalPosition::new(ZONA.0 + primera.x + 30.0, ZONA.1 + 200.0);
+    let rueda = |delta_y| WindowEvent::PointerScrolled {
+        position,
+        delta_x: 0.0,
+        delta_y,
+    };
+    app.evento(rueda(-60.0));
+    assert_eq!(tarjeta(&app, &primera.titulo).y, primera.y - 60.0);
+    app.evento(rueda(500.0));
+    assert_eq!(tarjeta(&app, &primera.titulo).y, primera.y);
+    assert_eq!(elementos(&app).len(), 20);
+}
+
+#[test]
+fn capturas_del_tablero() {
+    for (ancho, nombre) in [(1280, "t"), (640, "t-media")] {
+        let captura = std::thread::spawn(move || {
+            let Some(app) = con_ejemplo(ancho) else {
+                return;
+            };
+            app.ctx.ir(Seccion::Tareas, None);
+            // Que acabe el latido.
+            app.pasar(Duration::from_secs(5));
+            app.guardar(&format!("{nombre}-tablero"));
+            let medio = tarjeta(&app, "Barrer");
+            let arriba = if ancho == 1280 { ZONA } else { (84.0, 112.0) };
+            let en = |t: &TarjetaTareas, x, y| (arriba.0 + t.x + x, arriba.1 + t.y + y);
+            let desde = en(&tarjeta(&app, "Comprar pan"), 20.0, 5.0);
+            tomar(&app, desde, en(&medio, 60.0, 33.0));
+            app.guardar(&format!("{nombre}-mete"));
+            app.tecla(Key::Escape);
+            soltar(&app, desde);
+            app.tocar(
+                if ancho == 1280 { 552.0 } else { 110.0 },
+                if ancho == 1280 { 39.0 } else { 84.0 },
+            );
+            app.guardar(&format!("{nombre}-rango"));
+            app.tecla(Key::Escape);
+            let datos = app.ventana.global::<DatosTareas>();
+            datos.invoke_elegir_rango("todas".into());
+            for grupo in ["friccion", "proyecto"] {
+                datos.invoke_elegir_grupo(grupo.into());
+                app.pasar(Duration::from_secs(5));
+                app.guardar(&format!("{nombre}-{grupo}"));
+            }
+            for vista in ["semana", "mes"] {
+                datos.invoke_ver(vista.into());
+                app.pasar(Duration::from_secs(5));
+                app.guardar(&format!("{nombre}-{vista}"));
+            }
+            datos.invoke_ver("semana".into());
+            datos.invoke_pasar(false);
+            app.pasar(Duration::from_secs(5));
+            app.guardar(&format!("{nombre}-pasada"));
+        });
+        captura.join().unwrap();
+    }
+}
+
+#[test]
+fn los_botones_del_encabezado_se_tocan_donde_se_ven() {
+    let (app, ..) = con_dos(1280);
+    let datos = app.ventana.global::<DatosTareas>();
+    let tocar = |x| app.tocar(x, 39.0);
+    // El menú de los días, y en él «Todas».
+    tocar(552.0);
+    app.tocar(570.0, 185.0);
+    assert_eq!(datos.get_rango(), "Todas");
+    // El de agrupar, y en él «Por proyecto».
+    tocar(645.0);
+    app.tocar(660.0, 151.0);
+    assert_eq!(datos.get_grupo(), "Por proyecto");
+    tocar(488.0);
+    assert_eq!(datos.get_vista(), "mes");
+    tocar(424.0);
+    assert_eq!(datos.get_vista(), "semana");
+    let actual = datos.get_periodo();
+    tocar(687.0);
+    assert!(datos.get_movido());
+    // Pegado a «Hoy» y más allá no hay nada que tocar.
+    tocar(764.0);
+    assert!(datos.get_movido());
+    tocar(730.0);
+    assert_eq!(datos.get_periodo(), actual);
+    tocar(539.0);
+    assert_ne!(datos.get_periodo(), actual);
+    tocar(730.0);
+    tocar(728.0);
+    assert!(!datos.get_con_rutinas());
+    tocar(350.0);
+    assert_eq!(datos.get_vista(), "tablero");
+}
