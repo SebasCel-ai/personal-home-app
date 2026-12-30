@@ -8,6 +8,9 @@ mod dia;
 mod franja;
 #[path = "home_lista.rs"]
 mod lista;
+#[cfg(test)]
+#[path = "home_pruebas.rs"]
+mod pruebas;
 
 use std::{
     cell::{Cell, RefCell},
@@ -227,9 +230,11 @@ impl Home {
         ui.set_hoy_se_ve(es_hoy);
         ui.set_ahora(franja::minuto(ahora.hora));
         ui.set_filas(franja.filas);
-        let total = (franja.total > 0)
-            .then(|| format!("{} en pomodoro", franja::dura(franja.total)))
-            .unwrap_or_default();
+        let total = if franja.total > 0 {
+            format!("{} en pomodoro", franja::dura(franja.total))
+        } else {
+            String::new()
+        };
         ui.set_total(total.into());
         ui.set_manana(formato::corto(mirado + Days::new(1)).into());
         igualar(
@@ -365,9 +370,10 @@ impl Home {
 
     fn sin_nada_en_proceso(&self, ui: &DatosHome, dias: &Dias, hoy: NaiveDate) {
         let hay_hechas = !dias.hechas.is_empty();
-        let de_hoy: Vec<_> = dias.todas(0).iter().copied().collect();
-        let de_hoy: Vec<_> = de_hoy
-            .into_iter()
+        let todas = dias.todas(0);
+        let de_hoy: Vec<_> = todas
+            .iter()
+            .copied()
             .filter(|t| t.estado != Estado::Proceso && t.para_hoy(hoy))
             .collect();
         let (pregunta, de, sugeridas) = if de_hoy.is_empty() {
