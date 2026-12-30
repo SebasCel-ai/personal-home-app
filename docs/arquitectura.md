@@ -89,7 +89,7 @@ Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
 
 ### Comparar con el diseño
 
-Al desarrollar, la app puede fingir la hora y guardar una imagen de sí misma, aunque la pantalla esté apagada:
+Al desarrollar, la app puede fingir la hora y guardar una imagen de sí misma sin aparecer en la pantalla:
 
 ```powershell
 $env:MOON_DB = "$env:TEMP\moon-prueba.db"
@@ -103,6 +103,8 @@ cargo run -p moon
 ```
 
 Los toques sí cambian la base: usa una copia para cada captura. En release estas variables no hacen nada, salvo `MOON_DB`.
+
+Con `MOON_CAPTURA` la ventana no se ve, no toma el foco ni sale en la barra de tareas. El bloqueo no arranca, para no tapar el navegador de nadie. Si la base no abre, la app termina con el error en la consola.
 
 A 13 px un texto centrado queda un píxel más abajo que en el navegador; `Tema.sube` lo corrige.
 

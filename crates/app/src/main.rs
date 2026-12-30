@@ -27,9 +27,16 @@ slint::include_modules!();
 const PULSO: Duration = Duration::from_secs(30);
 
 fn main() -> Result<(), slint::PlatformError> {
-    bloqueo::preparar()?;
+    if en_captura() {
+        #[cfg(debug_assertions)]
+        captura::esconder()?;
+    } else {
+        bloqueo::preparar()?;
+    }
     let almacen = match abrir_datos() {
         Ok(almacen) => almacen,
+        // Nadie vería la ventana para cerrarla.
+        Err(error) if en_captura() => return Err(error.to_string().into()),
         Err(error) => {
             let ventana = VentanaFallo::new()?;
             ventana.set_mensaje(error.to_string().into());
@@ -41,7 +48,10 @@ fn main() -> Result<(), slint::PlatformError> {
     let ctx = Contexto::nuevo(almacen, &ventana);
     lateral::conectar(&ctx, &ventana);
     pantallas::conectar(&ctx, &ventana);
-    bloqueo::conectar(&ctx, &ventana)?;
+    // En una captura no: podría tapar el navegador de la persona.
+    if !en_captura() {
+        bloqueo::conectar(&ctx, &ventana)?;
+    }
     ctx.refrescar();
 
     #[cfg(debug_assertions)]
@@ -52,6 +62,14 @@ fn main() -> Result<(), slint::PlatformError> {
     ventana.run()?;
     ventana.invoke_cerrando();
     Ok(())
+}
+
+/// La app está guardando una imagen de sí misma, sin mostrarse.
+fn en_captura() -> bool {
+    #[cfg(debug_assertions)]
+    return captura::pedida();
+    #[cfg(not(debug_assertions))]
+    false
 }
 
 fn abrir_datos() -> Result<Almacen, Box<dyn Error>> {

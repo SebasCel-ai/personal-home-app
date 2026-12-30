@@ -1,5 +1,6 @@
 //! Solo al desarrollar: guarda una imagen de la ventana y cierra la app, para
-//! compararla con las capturas del diseño aunque la pantalla esté apagada.
+//! compararla con las capturas del diseño. La ventana no se ve, no toma el foco
+//! ni sale en la barra de tareas.
 //!
 //! - `MOON_CAPTURA`: el PNG que se va a escribir.
 //! - `MOON_TAMANO`: `1280x844` si no se dice.
@@ -11,12 +12,33 @@ use std::{error::Error, fs::File, io::BufWriter, time::Duration};
 use slint::{
     ComponentHandle, LogicalPosition, LogicalSize, Timer,
     platform::{PointerEventButton, WindowEvent},
+    winit_030::winit::{dpi::PhysicalPosition, platform::windows::WindowAttributesExtWindows},
 };
 
 use crate::VentanaPrincipal;
 
-/// Lo que dura la animación más larga, y un poco más.
-const ESPERA: Duration = Duration::from_millis(500);
+/// Entre un toque y otro caben la animación más larga y un poco más.
+const CUADRO: Duration = Duration::from_millis(50);
+const CUADROS: u32 = 10;
+
+/// Más allá de cualquier monitor.
+const LEJOS: PhysicalPosition<i32> = PhysicalPosition::new(-32000, -32000);
+
+pub fn pedida() -> bool {
+    std::env::var_os("MOON_CAPTURA").is_some()
+}
+
+/// Reemplaza a `bloqueo::preparar`. Va antes de crear cualquier ventana.
+pub fn esconder() -> Result<(), slint::PlatformError> {
+    slint::BackendSelector::new()
+        .with_winit_window_attributes_hook(|atributos| {
+            atributos
+                .with_active(false)
+                .with_skip_taskbar(true)
+                .with_position(LEJOS)
+        })
+        .select()
+}
 
 pub fn preparar(ventana: &VentanaPrincipal) {
     let Ok(ruta) = std::env::var("MOON_CAPTURA") else {
@@ -39,15 +61,30 @@ pub fn preparar(ventana: &VentanaPrincipal) {
     toques.reverse();
 
     ventana.window().set_size(LogicalSize::new(ancho, alto));
-    seguir(ventana.as_weak(), toques, ruta);
+    seguir(ventana.as_weak(), toques, ruta, CUADROS);
 }
 
-/// Un toque a la vez; al acabarlos, la foto.
-fn seguir(ventana: slint::Weak<VentanaPrincipal>, mut toques: Vec<(f32, f32, bool)>, ruta: String) {
-    Timer::single_shot(ESPERA, move || {
+/// Un toque a la vez, con `faltan` cuadros antes; al acabarlos, la foto.
+fn seguir(
+    ventana: slint::Weak<VentanaPrincipal>,
+    mut toques: Vec<(f32, f32, bool)>,
+    ruta: String,
+    faltan: u32,
+) {
+    Timer::single_shot(CUADRO, move || {
         let Some(abierta) = ventana.upgrade() else {
             return;
         };
+        if faltan > 0 {
+            if faltan == CUADROS {
+                let activa = WindowEvent::WindowActiveChanged(true);
+                abierta.window().dispatch_event(activa);
+            }
+            // Windows no pide dibujar lo que no se ve, y sin dibujar no avanzan
+            // las animaciones.
+            let _ = abierta.window().take_snapshot();
+            return seguir(ventana, toques, ruta, faltan - 1);
+        }
         if let Some((x, y, apretar)) = toques.pop() {
             let position = LogicalPosition::new(x, y);
             let button = PointerEventButton::Left;
@@ -57,7 +94,7 @@ fn seguir(ventana: slint::Weak<VentanaPrincipal>, mut toques: Vec<(f32, f32, boo
                 w.dispatch_event(WindowEvent::PointerPressed { position, button });
                 w.dispatch_event(WindowEvent::PointerReleased { position, button });
             }
-            return seguir(ventana, toques, ruta);
+            return seguir(ventana, toques, ruta, CUADROS);
         }
         if let Err(error) = guardar(&abierta, &ruta) {
             eprintln!("No se pudo guardar la captura: {error}");
