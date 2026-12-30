@@ -116,6 +116,15 @@ Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
 
 `Selectores` se crea en `pantallas/mod.rs` y se pasa a `conectar`. Solo hay un menú abierto a la vez en toda la app.
 
+### Notas
+
+`notas_lista.rs` convierte carpetas y notas en filas con su altura; Slint crea solo las que están a la vista, porque puede haber miles. Las notas en una carpeta que ya no existe salen sueltas.
+
+- La hoja es la de la ficha: `notas.rs` solo la toca con la pantalla a la vista.
+- `DatosNotas.pide` dice quién debe recibir el teclado. Lo atiende quien exista o quien se dibuje después, como el título de una nota recién creada.
+- El nombre de una carpeta vive en `DatosNotas.nombre`: tocar cualquier otra cosa también lo guarda.
+- Las carpetas abiertas y la nota que se lee se recuerdan mientras la app está abierta.
+
 ### Comparar con el diseño
 
 Al desarrollar, la app puede fingir la hora y guardar una imagen de sí misma sin aparecer en la pantalla:
