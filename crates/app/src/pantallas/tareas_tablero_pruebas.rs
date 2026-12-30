@@ -105,6 +105,38 @@ fn se_arrastra_entre_columnas() {
 }
 
 #[test]
+fn una_rutina_del_lateral_no_va_dentro_de_una_tarea() {
+    let app = con_tablero(1280, |almacen| {
+        crear(almacen, "Una", Fecha::Entrega(dia(0)));
+        let todos = nucleo::DiasSemana::TODOS;
+        let ahora = crate::reloj::ahora();
+        almacen.crear_rutina("Leer", todos, None, &ahora).unwrap();
+    });
+    let rutina = (60.0, 353.0);
+    let una = tarjeta(&app, "Una");
+    let medio = (ZONA.0 + una.x + 60.0, ZONA.1 + una.y + 20.0);
+    tomar(&app, rutina, medio);
+    assert!(tarjeta(&app, "Una").recibe);
+    app.guardar("tareas-rutina-encima");
+    soltar(&app, medio);
+    let aviso = app.aviso().map(|(texto, _)| texto);
+    assert_eq!(aviso.as_deref(), Some("Las rutinas no llevan subtareas"));
+    assert!(!tarjeta(&app, "Una").recibe);
+    app.pasar(Duration::from_secs(3));
+
+    // En una columna no pasa nada, y lo que se resaltó al pasar se apaga.
+    tomar(&app, rutina, medio);
+    let hechas = columna(&app, Estado::Hecha.clave(), 400.0);
+    app.evento(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(hechas.0, hechas.1),
+    });
+    assert!(!tarjeta(&app, "Una").recibe);
+    soltar(&app, hechas);
+    assert_eq!(app.aviso(), None);
+    assert_eq!(elementos(&app).len(), 1);
+}
+
+#[test]
 fn soltar_en_medio_de_otra_la_mete_dentro() {
     let (app, una, otra) = con_dos(1280);
     let otra_tarjeta = tarjeta(&app, "Otra");

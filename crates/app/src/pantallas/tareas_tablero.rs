@@ -732,6 +732,10 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) -> Tablero {
     datos.on_soltar(move || t.soltar());
     let t = tablero.clone();
     datos.on_cancelar(move || t.cancelar());
+    let t = tablero.clone();
+    datos.on_pasar_rutina(move |x, y| t.pasar_rutina(x, y));
+    let t = tablero.clone();
+    datos.on_soltar_rutina(move || t.soltar_rutina());
     tablero
 }
 

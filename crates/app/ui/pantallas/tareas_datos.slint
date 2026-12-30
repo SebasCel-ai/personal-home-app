@@ -298,4 +298,7 @@ export global DatosTablero {
     callback mover(x: length, y: length);
     callback soltar();
     callback cancelar();
+    // Una rutina del lateral. Devuelve si está sobre una tarjeta.
+    callback pasar-rutina(x: length, y: length) -> bool;
+    callback soltar-rutina();
 }

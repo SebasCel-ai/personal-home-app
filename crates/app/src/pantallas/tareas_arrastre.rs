@@ -70,10 +70,36 @@ impl Tablero {
         let mut fantasma = global.get_fantasma();
         (fantasma.x, fantasma.y) = (x - agarre.0, y - agarre.1);
         global.set_fantasma(fantasma);
-        let recibe = match self.sitio_en(id, x, y) {
+        self.resaltar(self.tarjeta_en(Some(id), x, y));
+    }
+
+    /// Una rutina del lateral pasa por ahí, en la ventana. Devuelve si está
+    /// sobre una tarjeta.
+    pub(super) fn pasar_rutina(&self, x: f32, y: f32) -> bool {
+        let zona = self.0.zona.get();
+        let recibe = self.tarjeta_en(None, x - zona.x, y - zona.y);
+        self.resaltar(recibe);
+        recibe.is_some()
+    }
+
+    /// Las rutinas no van dentro de una tarea. En las columnas no hacen nada.
+    pub(super) fn soltar_rutina(&self) {
+        if self.0.recibe.get().is_some() {
+            self.resaltar(None);
+            self.0.ctx.avisar("Las rutinas no llevan subtareas");
+        }
+    }
+
+    /// La que recibiría lo que se suelte ahí.
+    fn tarjeta_en(&self, lleva: Option<Id>, x: f32, y: f32) -> Option<Id> {
+        match self.sitio_en(lleva, x, y) {
             Some(Sitio::Dentro(otra)) => Some(otra),
             _ => None,
-        };
+        }
+    }
+
+    fn resaltar(&self, recibe: Option<Id>) {
+        let i = &*self.0;
         if i.recibe.replace(recibe) != recibe {
             for fila in 0..i.tarjetas.row_count() {
                 if let Some(mut tarjeta) = i.tarjetas.row_data(fila) {
@@ -89,7 +115,7 @@ impl Tablero {
 
     /// Qué hay debajo, en la zona. La mitad del medio de una tarjeta es para
     /// dejarla dentro; sus bordes, para la columna.
-    fn sitio_en(&self, lleva: Id, x: f32, y: f32) -> Option<Sitio> {
+    fn sitio_en(&self, lleva: Option<Id>, x: f32, y: f32) -> Option<Sitio> {
         let i = &*self.0;
         let zona = i.zona.get();
         if !(0.0..zona.ancho).contains(&x) || !(0.0..zona.alto).contains(&y) {
@@ -98,7 +124,7 @@ impl Tablero {
         let plano = i.plano.borrow();
         let encima = plano.tarjetas.iter().find(|(id, tramo, caja)| {
             let tramo = &plano.tramos[*tramo];
-            *id != lleva && caja.tiene(x, y) && tramo.tope <= y && y < tramo.fondo
+            Some(*id) != lleva && caja.tiene(x, y) && tramo.tope <= y && y < tramo.fondo
         });
         if let Some((id, _, caja)) = encima {
             let parte = (y - caja.y) / caja.alto;
@@ -127,7 +153,7 @@ impl Tablero {
         let fantasma = ventana.global::<DatosTablero>().get_fantasma();
         let zona = i.zona.get();
         let raton = (fantasma.x + lleva.agarre.0, fantasma.y + lleva.agarre.1);
-        let sitio = self.sitio_en(lleva.id, raton.0, raton.1);
+        let sitio = self.sitio_en(Some(lleva.id), raton.0, raton.1);
         i.recibe.set(None);
         self.ver_fantasma(None);
         // Se queda un cuadro donde se soltó y de ahí se desliza a su sitio.

@@ -1,5 +1,6 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { BotonMas, Chico, Menu, Mono, Opcion, OpcionMenu, Panel, Pantalla, Pulsable, Texto, Titulo } from "../componentes.slint";
+import { Arrastre } from "../arrastre.slint";
 import { ColumnaTareas, DatosTablero, DatosTareas } from "tareas_datos.slint";
 import { Flecha } from "tareas_selector.slint";
 import { Orden } from "tareas_ficha.slint";
@@ -313,5 +314,26 @@ export component PantallaTareas inherits Pantalla {
             }
         }
         FantasmaTarea { }
+
+        // Una rutina del lateral. No estorba al ratón.
+        DropArea {
+            property <bool> encima: self.has-drag;
+            changed encima => {
+                if (!self.encima) {
+                    DatosTablero.pasar-rutina(-1px, -1px);
+                }
+            }
+            can-drop(evento) => {
+                let x = self.absolute-position.x + evento.position.x;
+                let y = self.absolute-position.y + evento.position.y;
+                Arrastre.mover(x, y);
+                DatosTablero.pasar-rutina(x, y) ? DragAction.move : DragAction.none
+            }
+            dropped(evento) => {
+                Arrastre.soltar();
+                DatosTablero.soltar-rutina();
+                DragAction.none
+            }
+        }
     }
 }
