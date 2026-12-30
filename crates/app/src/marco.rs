@@ -65,9 +65,9 @@ struct Estado {
     al_cambiar: RefCell<Box<dyn FnMut(bool)>>,
 }
 
-/// Muestra la ventana cuando ya no tiene la franja. Necesita que corra el ciclo
-/// de eventos, que empieza después.
-pub fn mostrar(ventana: &VentanaPrincipal) -> Result<(), slint::PlatformError> {
+/// Muestra la ventana cuando ya no tiene la franja, o la deja lista y escondida.
+/// Necesita que corra el ciclo de eventos, que empieza después.
+pub fn mostrar(ventana: &VentanaPrincipal, visible: bool) -> Result<(), slint::PlatformError> {
     let boton = Rc::new(Cell::new([0.0; 4]));
     let marco = ventana.global::<Marco>();
     let b = boton.clone();
@@ -105,7 +105,7 @@ pub fn mostrar(ventana: &VentanaPrincipal) -> Result<(), slint::PlatformError> {
                 }
             }
         }
-        if let Err(error) = ventana.show() {
+        if visible && let Err(error) = ventana.show() {
             eprintln!("No se pudo mostrar la ventana: {error}");
             let _ = slint::quit_event_loop();
         }

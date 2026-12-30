@@ -15,6 +15,7 @@ i-slint-core.workspace = true
 nucleo.workspace = true
 # Solo para las capturas al desarrollar; Slint ya la trae.
 png = "0.18.1"
+sistema.workspace = true
 slint.workspace = true
 windows = { workspace = true, features = [
     "Win32_Graphics_Gdi",

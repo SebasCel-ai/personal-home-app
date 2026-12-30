@@ -82,6 +82,32 @@ component Grande inherits Texto {
     accessible-role: text;
 }
 
+// Sale un momento sobre un navegador al que no se le pudo leer la dirección. Los
+// clics lo atraviesan.
+export component AvisoBloqueo inherits Window {
+    out property <length> ancho: mensaje.preferred-width + 28px;
+    out property <length> alto: 28px;
+
+    title: "Aviso de Moon";
+    icon: @image-url("../iconos/moon.svg");
+    no-frame: true;
+    background: #161616;
+    default-font-family: Tema.letra;
+    default-font-size: Tema.cuerpo;
+    preferred-width: root.ancho;
+    preferred-height: root.alto;
+
+    mensaje := Texto {
+        x: 14px;
+        width: root.width - 28px;
+        height: 100%;
+        text: "El bloqueo está en pausa: no se pudo leer la dirección del navegador";
+        color: Tema.texto-fuerte;
+        accessible-role: text;
+        accessible-live-region: polite;
+    }
+}
+
 // Tapa la página del navegador mientras tiene un sitio cerrado. Rust decide
 // dónde va y cuándo se ve.
 export component VentanaBloqueo inherits Window {

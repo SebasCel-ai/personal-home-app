@@ -20,7 +20,12 @@ use slint::{
 
 use crate::{
     DatosHome, OpcionBloqueo, Seccion, VentanaBloqueo, VentanaPrincipal, contexto::Contexto,
+    residente,
 };
+use aviso::Aviso;
+
+#[path = "bloqueo_aviso.rs"]
+mod aviso;
 
 /// Una tapa nace fuera de la pantalla y de ahí pasa a su sitio.
 const LEJOS: PhysicalPosition = PhysicalPosition {
@@ -46,8 +51,7 @@ struct Bloqueo {
     sigue: RefCell<Sigue>,
     /// Lo medido que todavía no se pudo guardar.
     por_guardar: RefCell<Vec<Uso>>,
-    /// El navegador en que se avisó que no hay barra.
-    sin_barra: Cell<Option<Ventana>>,
+    aviso: Rc<Aviso>,
 }
 
 struct Tapa {
@@ -95,26 +99,22 @@ pub fn conectar(ctx: &Contexto, principal: &VentanaPrincipal) {
         tapas: RefCell::default(),
         sigue: RefCell::default(),
         por_guardar: RefCell::default(),
-        sin_barra: Cell::default(),
+        aviso: Rc::default(),
     });
     ACTUAL.set(Rc::downgrade(&bloqueo));
 
-    // Una tapa oculta no debe dejar la app abierta sin que se vea.
-    let b = bloqueo.clone();
-    principal.window().on_close_requested(move || {
-        if !b.ctx.puede_cerrar() {
-            return CloseRequestResponse::KeepWindowShown;
-        }
-        b.ctx.refrescar();
-        for tapa in b.tapas.borrow().iter() {
-            tapa.ocultar();
-        }
-        let _ = slint::quit_event_loop();
-        CloseRequestResponse::HideWindow
-    });
-
     ctx.al_refrescar(move |_, almacen, ahora| bloqueo.refrescar(almacen, ahora));
     avisar();
+}
+
+/// Al salir de Moon no queda nada tapado.
+pub fn destapar() {
+    if let Some(bloqueo) = ACTUAL.with_borrow(Weak::upgrade) {
+        for tapa in bloqueo.tapas.borrow().iter() {
+            tapa.ocultar();
+        }
+        bloqueo.aviso.ocultar();
+    }
 }
 
 /// Pide actualizar las tapas desde cualquier hilo.
@@ -158,12 +158,7 @@ impl Bloqueo {
 
     fn actualizar(self: &Rc<Self>) {
         let estado = self.guardian.estado();
-        // Solo al cambiar, para no repetir el aviso.
-        let antes = self.sin_barra.replace(estado.sin_barra);
-        if antes.is_none() && estado.sin_barra.is_some() {
-            self.ctx
-                .avisar("El bloqueo está en pausa: no se pudo leer la dirección del navegador");
-        }
+        self.aviso.actualizar(estado.sin_barra);
         for tapa in self.tapas.borrow().iter() {
             let sobra = |c: &Cubierta| estado.cubiertas.iter().all(|e| e.navegador != c.navegador);
             if tapa.sobre.borrow().as_ref().is_some_and(sobra) {
@@ -264,9 +259,7 @@ impl Bloqueo {
         // Con la ventana angosta, la tarea es una de las pestañas.
         principal.global::<DatosHome>().set_pestana("nota".into());
         self.ctx.ir(Seccion::Home, None);
-        if let Some(ventana) = numero(principal.window()) {
-            ventana.traer_al_frente();
-        }
+        residente::abrir();
     }
 }
 

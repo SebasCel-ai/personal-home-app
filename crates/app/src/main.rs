@@ -14,14 +14,17 @@ mod papeles;
 #[cfg(test)]
 mod pruebas;
 mod reloj;
+mod residente;
 mod rutas;
 
 use std::{error::Error, time::Duration};
 
 use nucleo::Almacen;
-use slint::{CloseRequestResponse, ComponentHandle, Timer, TimerMode};
+use sistema::{inicio::ESCONDIDA, unica::Unica};
+use slint::{ComponentHandle, Timer, TimerMode};
 
 use contexto::Contexto;
+use residente::AlCerrar;
 
 slint::include_modules!();
 
@@ -29,6 +32,23 @@ slint::include_modules!();
 const PULSO: Duration = Duration::from_secs(30);
 
 fn main() -> Result<(), slint::PlatformError> {
+    let escondida = std::env::args().any(|argumento| argumento == ESCONDIDA);
+    let al_cerrar = match (en_captura(), navegador_de_prueba()) {
+        (false, _) => AlCerrar::Esconder,
+        (true, true) => AlCerrar::EsconderEnPrueba,
+        (true, false) => AlCerrar::Salir,
+    };
+    let mut unica = None;
+    if al_cerrar != AlCerrar::Salir
+        && let Ok(base) = rutas::base_de_datos()
+        && let Ok(tomada) = Unica::tomar(&base, !escondida)
+    {
+        if tomada.is_none() {
+            // Ya hay una Moon con estos datos, y ya se mostró.
+            return Ok(());
+        }
+        unica = tomada;
+    }
     if en_captura() {
         #[cfg(debug_assertions)]
         captura::esconder()?;
@@ -50,20 +70,23 @@ fn main() -> Result<(), slint::PlatformError> {
     let ctx = Contexto::nuevo(almacen, &ventana);
     lateral::conectar(&ctx, &ventana);
     pantallas::conectar(&ctx, &ventana);
-    let c = ctx.clone();
-    ventana.window().on_close_requested(move || {
-        if c.puede_cerrar() {
-            CloseRequestResponse::HideWindow
-        } else {
-            CloseRequestResponse::KeepWindowShown
-        }
-    });
-    // En una captura no: podría tapar el navegador de la persona. También
-    // atiende el cierre, para ocultar su ventana.
+    residente::conectar(&ctx, &ventana, al_cerrar);
+    // En una captura no: podría tapar el navegador de la persona.
     if !en_captura() || navegador_de_prueba() {
         bloqueo::conectar(&ctx, &ventana);
     }
     ctx.refrescar();
+    if se_instala() {
+        residente::iniciar_con_windows(&ctx);
+    }
+    if let Some(unica) = &mut unica {
+        let _ = unica.atender(|| slint::invoke_from_event_loop(residente::abrir).is_ok());
+    }
+    if escondida {
+        // Lo que terminó con el equipo apagado no se avisa ahora.
+        ctx.cambiar(Almacen::avanzar_pomodoro);
+        ctx.poner_a_la_vista(false);
+    }
 
     #[cfg(debug_assertions)]
     let _tapa = match bloqueo::para_captura(&ctx)? {
@@ -80,9 +103,11 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let pulso = Timer::default();
     pulso.start(TimerMode::Repeated, PULSO, move || ctx.refrescar());
-    marco::mostrar(&ventana)?;
-    slint::run_event_loop()?;
+    marco::mostrar(&ventana, !escondida)?;
+    // Sigue aunque no haya ninguna ventana a la vista.
+    slint::run_event_loop_until_quit()?;
     ventana.invoke_cerrando();
+    residente::terminar();
     Ok(())
 }
 
@@ -97,6 +122,13 @@ fn en_captura() -> bool {
 /// Al desarrollar, el bloqueo mira solo un navegador abierto para probarlo.
 fn navegador_de_prueba() -> bool {
     cfg!(debug_assertions) && std::env::var_os("MOON_NAVEGADOR_PID").is_some()
+}
+
+/// Es la Moon de la persona, no una compilada para desarrollar ni una de prueba.
+fn se_instala() -> bool {
+    let hay = |nombre| std::env::var_os(nombre).is_some();
+    // Cargo pone la segunda en lo que corre.
+    !cfg!(debug_assertions) && !hay("MOON_DB") && !hay("CARGO_MANIFEST_DIR")
 }
 
 fn abrir_datos() -> Result<Almacen, Box<dyn Error>> {

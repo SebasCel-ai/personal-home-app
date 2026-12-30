@@ -24,7 +24,7 @@ use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use super::{home, texto};
 use crate::{
     DatosPomodoro, FasePomodoro, PasoPomodoro, TareaPomodoro, VentanaPrincipal, contexto::Contexto,
-    modelos::igualar, reloj,
+    modelos::igualar, reloj, residente,
 };
 
 /// Cada cuánto se mira el reloj: así ningún segundo se salta.
@@ -233,8 +233,20 @@ impl Pantalla {
         if restan != Some(0) {
             return;
         }
-        let avance = self.0.ctx.cambiar(Almacen::avanzar_pomodoro);
-        if avance.is_some_and(|avance| avance.termino_descanso) {
+        let escondida = !self.0.ctx.se_ve();
+        let Some(avance) = self.0.ctx.cambiar(Almacen::avanzar_pomodoro) else {
+            return;
+        };
+        // Con el equipo suspendido pueden terminar los dos a la vez.
+        if escondida && avance.termino_descanso {
+            residente::avisar(
+                "Se acabó el descanso",
+                "Abre Moon para empezar otro pomodoro",
+            );
+        } else if escondida && avance.termino_trabajo {
+            residente::avisar("Terminaste. Descansa", "Se acabó el pomodoro");
+        }
+        if avance.termino_descanso {
             self.preparar();
             self.0.ctx.refrescar();
             if !ui.get_abierto() {
