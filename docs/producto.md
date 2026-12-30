@@ -1,20 +1,37 @@
-# Quiet Home, cliente de Windows
+# Moon, cliente de Windows
 
-**Propósito:** que las redes estén cerradas por defecto y que siempre sea obvio cuál es la única cosa que sigue.
+**Propósito:** que las redes estén cerradas por defecto y que siempre sea obvio qué sigue.
 
 App nativa en Rust con interfaz en Slint. Cómo está hecha: [arquitectura.md](arquitectura.md).
 
-## Reglas
-- El plan es flexible, el ocio no. Cambiar o borrar tareas nunca adelanta el cierre del día.
-- Cero pasos obligatorios: si no se planeó nada, la app ofrece lo pendiente y funciona igual.
-- La app nunca muestra cuánto falta para abrir redes ni recuerda el ocio disponible. Solo se mencionan al intentar entrar a un sitio bloqueado, y en Ajustes.
-- Hoy admite 3 tareas contando la que está En curso, y En curso admite 1. Sin horas, salvo cosas que de verdad la tienen.
-- Cerrar el día se activa al cumplir lo elegido o desde la hora configurada en Ajustes (21:00 de entrada). Abre Instagram 20 minutos (máximo 30). Después se puede seguir trabajando; no se renueva el cupo.
-- TikTok, siempre bloqueado: no se puede quitar. YouTube empieza bloqueado y se puede quitar en Ajustes, con efecto desde mañana. Los videos se ven solo desde "Para ver", uno a la vez y sin recomendaciones.
-- Aflojar un bloqueo vale desde mañana; endurecerlo, al instante.
-- Una línea `[ ]` en una nota crea una tarea enlazada en la Bandeja. Marcarla en un lado la marca en el otro.
-- Registro de sitios: solo dominio y tiempo, guardado en el equipo.
+## Pantallas
+Home, Tareas, Proyectos, Notas, Rutinas y Ajustes. Todas funcionan también a 640 px de ancho, la mitad de la pantalla. El pomodoro y el sitio bloqueado cubren lo demás mientras hacen falta.
+
+## Tareas y notas
+- Una tarea solo necesita título. Lo demás es opcional: proyecto, fricción de 1 a 3, hora, y una fecha de entrega **o** un rango de días, nunca los dos.
+- Estados: pendiente, en proceso y hecha. En proceso caben 3; se puede cambiar de 1 a 5. Las rutinas en proceso también cuentan.
+- Una subtarea es una tarea completa dentro de otra, con su propio proyecto y su propia fecha. Dos niveles como máximo.
+- Nota y tarea son el mismo elemento. El ícono vuelve tarea una nota, y al revés, sin perder nada.
+- En una tarea, cada `[ ]` del texto es una subtarea y recuerda el subtítulo donde está. La casilla y la subtarea cambian juntas. En una nota son solo casillas.
+- Las carpetas ordenan notas. Los proyectos van aparte, con nombre y descripción. No hay enlaces entre notas.
+- En rojo va solo lo que quedó de ayer o antes.
+
+## Pomodoro
+- No pertenece a una tarea: se elige qué se hará en él. Cubre la app y no deja salir hasta pausar.
+- Trabajo de 10 a 90 minutos y descanso de 5 a 30, de 5 en 5.
+
+## Rutinas
+- Nombre, días de la semana y hora opcional. Sin rachas.
+- Cambiar los días vale desde hoy: lo anterior no se vuelve un fallo. Un día pasado se puede corregir.
+
+## Bloqueo
+- TikTok y YouTube, siempre. Otro sitio se agrega al instante y se quita desde mañana.
+- Instagram: 20 minutos al día desde las 19:00, con un máximo de 30. Bajar el tiempo o abrir más tarde vale ya. Subirlo o abrir más temprano se puede una vez cada 2 semanas.
+- El registro de sitios guarda solo dominio y tiempo, en el equipo.
+
+## En general
+- No hay "cerrar el día" ni pasos obligatorios.
 - Todo funciona sin internet y sin IA.
 
 ## Diseño
-Negro puro, texto claro, limpio. Colores y medidas en `crates/app/ui/tema.slint`. Un solo punto rojo por pantalla: lo que toca ahora. Los puntos se usan solo para tiempo y avance, nunca como adorno. Animaciones de 160 a 400 ms que explican un cambio. Texto en español, claro y breve.
+Negro puro, luna azul y poco texto. Geist para leer, JetBrains Mono para números y Geist Pixel solo para el nombre. Colores, letras y duraciones en `crates/app/ui/tema.slint`. Nada es adorno: los puntos son tiempo, avance o fricción, y las animaciones explican un cambio sin pasar de 400 ms. Texto en español, claro y breve.
