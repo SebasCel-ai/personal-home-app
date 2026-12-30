@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/nucleo", "crates/app", "crates/guardian", "crates/editor"]
+members = ["crates/nucleo", "crates/app", "crates/guardian", "crates/editor", "crates/sistema"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,6 +10,7 @@ publish = false
 [workspace.dependencies]
 nucleo = { path = "crates/nucleo" }
 guardian = { path = "crates/guardian" }
+sistema = { path = "crates/sistema" }
 chrono = "0.4.46"
 directories = "6.0.0"
 rusqlite = { version = "0.44.0", features = ["bundled", "chrono"] }

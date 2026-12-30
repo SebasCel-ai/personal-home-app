@@ -2607,6 +2607,7 @@ dependencies = [
  "i-slint-core",
  "nucleo",
  "png",
+ "sistema",
  "slint",
  "slint-build",
  "windows",
@@ -3965,6 +3966,13 @@ checksum = "fe0bb60b4d32f2b470fe03345e9595395ea33f6ae1e41d2b2d83a8d7efe03fab"
 dependencies = [
  "adler32furious",
  "crc32fast",
+]
+
+[[package]]
+name = "sistema"
+version = "0.1.0"
+dependencies = [
+ "windows",
 ]
 
 [[package]]
