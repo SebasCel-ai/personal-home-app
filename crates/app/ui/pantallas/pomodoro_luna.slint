@@ -48,10 +48,21 @@ export component Cuadros inherits Path {
     viewbox-height: 144;
 }
 
+// A 24 px el navegador junta los cuadros, algo más oscuros.
+component Juntos inherits Cuadros {
+    stroke: self.fill;
+    stroke-width: 0.6px;
+}
+
 export global TintaLuna {
     out property <color> apagada: #1B1E30;
     out property <color> apagada-azul: #121A3D;
     out property <color> clara: #DCDCDC;
+    out property <color> clara-junta: #C0C0C0;
+    out property <color> azul-junta: #364CAC;
+    out property <color> apagada-junta: #1A1C2C;
+    out property <color> apagada-azul-junta: #121937;
+    out property <color> sigue-junta: #607CDF;
 }
 
 // Llena hasta donde va el pomodoro.
@@ -127,17 +138,22 @@ export component LunaViva inherits Rectangle {
             opacity: root.encima ? 1 : 0;
             animate opacity { duration: 300ms; }
         }
-        if root.ocupada: Luna {
-            dibujo: DatosPomodoro.luna;
+        if root.ocupada: Rectangle {
+            property <DibujoLuna> dibujo: DatosPomodoro.luna;
+            Juntos { commands: parent.dibujo.apagada; fill: TintaLuna.apagada-junta; }
+            Juntos { commands: parent.dibujo.apagada-azul; fill: TintaLuna.apagada-azul-junta; }
+            Juntos { commands: parent.dibujo.sigue; fill: TintaLuna.sigue-junta; opacity: Pulso.respira; }
+            Juntos { commands: parent.dibujo.clara; fill: TintaLuna.clara-junta; }
+            Juntos { commands: parent.dibujo.azul; fill: TintaLuna.azul-junta; }
         }
         if !root.ocupada: Rectangle {
-            Cuadros { commands: DatosPomodoro.llena.apagada; fill: TintaLuna.apagada; }
-            Cuadros { commands: DatosPomodoro.llena.apagada-azul; fill: TintaLuna.apagada-azul; }
+            Juntos { commands: DatosPomodoro.llena.apagada; fill: TintaLuna.apagada-junta; }
+            Juntos { commands: DatosPomodoro.llena.apagada-azul; fill: TintaLuna.apagada-azul-junta; }
             for onda[i] in DatosPomodoro.ondas: Rectangle {
                 visible: root.marea > i;
                 opacity: Pulso.brillo(i);
-                Cuadros { commands: onda.clara; fill: TintaLuna.clara; }
-                Cuadros { commands: onda.azul; fill: Tema.acento; }
+                Juntos { commands: onda.clara; fill: TintaLuna.clara-junta; }
+                Juntos { commands: onda.azul; fill: TintaLuna.azul-junta; }
             }
         }
         Estrella { unidad: root.unidad; en-x: -22; en-y: 26; lado: 9; opacity: Pulso.estrella(0, root.encima); }

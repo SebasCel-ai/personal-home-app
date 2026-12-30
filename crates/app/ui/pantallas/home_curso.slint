@@ -73,7 +73,7 @@ export component EnProceso inherits Activa {
     }
     Mono {
         x: 21px + titulo.preferred-width + 10px;
-        y: 11px;
+        y: 10px;
         height: 32px;
         text: DatosHome.ocupadas + "/" + DatosHome.tope;
         color: DatosHome.ocupadas >= DatosHome.tope ? Tema.luz-clara : Tema.texto-suave;
@@ -239,8 +239,8 @@ export component NotaElegida inherits Panel {
                 }
             }
             if DatosHome.subtareas.length > 0: VerticalLayout {
-                padding-top: 14px - Tema.sube;
-                padding-bottom: 4px + Tema.sube;
+                padding-top: 13px;
+                padding-bottom: 5px;
                 Texto {
                     height: 19px;
                     text: "Subtareas";
@@ -319,9 +319,10 @@ export component Pregunta inherits Activa {
             border-radius: 27px;
             background: Tema.fondo;
             HorizontalLayout {
-                padding-left: 21px;
+                padding-left: 23px;
                 padding-right: 7px;
                 idea := Campo {
+                    height: 51.6px;
                     nombre: DatosHome.pregunta;
                     pista: "Escribe una tarea";
                     letra: 16px;
@@ -342,7 +343,7 @@ export component Pregunta inherits Activa {
             spacing: 8px;
             Texto {
                 width: self.preferred-width + 4px;
-                height: 32px;
+                height: 28px;
                 text: DatosHome.de-sugerencias;
                 color: Tema.texto-suave;
                 accessible-role: text;
@@ -356,5 +357,7 @@ export component Pregunta inherits Activa {
 }
 
 export component LunaVacia inherits Panel {
-    LunaQuieta { }
+    LunaQuieta {
+        y: floor((parent.height - self.height) / 2 / 1phx) * 1phx;
+    }
 }

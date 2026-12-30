@@ -3,7 +3,7 @@ import { Icono } from "../iconos.slint";
 import { BotonMas, Campo, Mono, Opcion, Panel, Pantalla, Pulsable, Texto, Titulo } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { DatosHome, DiaHome } from "home_datos.slint";
-import { Renglon } from "home_textos.slint";
+import { Cuenta, Renglon } from "home_textos.slint";
 import { TuDia } from "home_dia.slint";
 import { FilaHecha, Tarjeta } from "home_filas.slint";
 import { EnProceso, LunaVacia, NotaElegida, Pregunta } from "home_curso.slint";
@@ -100,6 +100,8 @@ component Nueva inherits Rectangle {
         padding-left: 19px;
         padding-right: 5px;
         Campo {
+            // El texto va 1 px más arriba, como en el navegador.
+            height: 37px;
             pista: "Nueva tarea";
             texto <=> DatosHome.nueva;
             aceptado(texto) => { DatosHome.crear(texto); }
@@ -231,7 +233,7 @@ component PorHacer inherits Panel {
         accessible-role: text;
         Mono {
             x: parent.preferred-width + 8px;
-            y: (parent.height - self.height) / 2 + Tema.sube;
+            y: (parent.height - self.height) / 2 + Tema.sube - 1px;
             text: DatosHome.cuantas;
             font-size: 13px;
         }
@@ -303,7 +305,8 @@ component PorHacer inherits Panel {
                             tinta: Tema.texto-suave;
                         }
                     }
-                    Mono {
+                    Cuenta {
+                        caja: 36px;
                         text: rutina.hora;
                         accessible-role: text;
                     }
@@ -312,10 +315,11 @@ component PorHacer inherits Panel {
             if DatosHome.cuantas == 0: Rectangle {
                 height: 74px;
                 Path {
-                    property <float> w: self.width / 1px;
+                    // Slint ya mete el trazo medio píxel.
+                    property <float> w: self.width / 1px - 1;
                     viewbox-width: self.w;
-                    viewbox-height: 74;
-                    commands: "M12.5 .5H" + (self.w - 12.5) + "a12 12 0 0 1 12 12v49a12 12 0 0 1-12 12H12.5a12 12 0 0 1-12-12v-49a12 12 0 0 1 12-12z";
+                    viewbox-height: 73;
+                    commands: "M11.5 0H" + (self.w - 11.5) + "a11.5 11.5 0 0 1 11.5 11.5v50a11.5 11.5 0 0 1-11.5 11.5H11.5a11.5 11.5 0 0 1-11.5-11.5v-50a11.5 11.5 0 0 1 11.5-11.5z";
                     stroke: #262626;
                     stroke-width: 1px;
                     stroke-dash-array: [3px, 3px];
@@ -337,7 +341,7 @@ component Hecho inherits Panel {
     }
     Texto {
         x: 19px;
-        y: 15px - Tema.sube;
+        y: 13px;
         height: 19px;
         text: "Hecho";
         color: Tema.texto-claro;
@@ -346,7 +350,7 @@ component Hecho inherits Panel {
     }
     Mono {
         x: parent.width - self.width - 19px;
-        y: 15px;
+        y: 14px;
         height: 19px;
         text: DatosHome.cuantas-hechas;
         font-size: 13px;
@@ -374,7 +378,7 @@ component Pomodoros inherits Panel {
     height: 212px;
     Texto {
         x: 19px;
-        y: 15px - Tema.sube;
+        y: 13px;
         height: 19px;
         text: "Pomodoros";
         color: Tema.texto-claro;
@@ -383,7 +387,7 @@ component Pomodoros inherits Panel {
     }
     Texto {
         x: parent.width - self.width - 19px;
-        y: 15px - Tema.sube;
+        y: 13px;
         height: 19px;
         text: DatosHome.pomodoros-hoy + " hoy";
         color: Tema.texto-suave;

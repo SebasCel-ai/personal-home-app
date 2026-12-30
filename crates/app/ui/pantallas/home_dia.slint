@@ -24,7 +24,7 @@ component NombreBloque inherits Pulsable {
             text: root.dato.nombre;
             color: root.tinta;
             font-size: 11px;
-            max-width: root.width - (root.dato.mas != "" ? 20px : 0px);
+            max-width: root.width - (root.dato.mas != "" ? 20px : 4px);
             accessible-role: none;
         }
         if root.dato.mas != "": Texto {
@@ -76,6 +76,8 @@ export component TuDia inherits Panel {
         : 420), 0, root.tope);
     property <length> alto-nombres: DatosHome.filas > 0 ? DatosHome.filas * 18px + 6px : 0px;
     property <length> alto-puntos: 100 * root.escala;
+    // La cinta va en píxeles enteros; los textos, donde de verdad caen.
+    property <length> resto: round(root.vista * root.escala / 1phx) * 1phx - root.vista * root.escala;
     // El minuto que se señala, o -1.
     property <int> mira: -1;
     property <string> mirado: DatosHome.quien(root.mira, DatosHome.version);
@@ -315,7 +317,7 @@ export component TuDia inherits Panel {
 
             for i in 13: Mono {
                 property <int> hora: (i + 1) * 2;
-                x: self.hora * 60 * root.escala - self.width / 2;
+                x: self.hora * 60 * root.escala - self.width / 2 + root.resto + 0.4px;
                 y: root.alto-nombres + root.alto-puntos + 8px;
                 height: 14px;
                 text: self.hora == 24 ? DatosHome.manana

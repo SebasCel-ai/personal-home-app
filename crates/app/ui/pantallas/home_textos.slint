@@ -1,9 +1,15 @@
 import { Tema } from "../tema.slint";
-import { Texto } from "../componentes.slint";
+import { Mono, Texto } from "../componentes.slint";
 
 // Un texto de 13 px dentro de una fila, a la altura de las capturas. `caja` es
 // el alto de la fila.
 export component Renglon inherits Texto {
     in property <length> caja;
     height: root.caja - 2 * Tema.sube;
+}
+
+// Una cuenta o una hora al lado de un nombre.
+export component Cuenta inherits Mono {
+    in property <length> caja;
+    height: root.caja - 2px;
 }

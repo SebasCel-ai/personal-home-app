@@ -1,9 +1,9 @@
 // Las filas de Por hacer, En proceso y Hecho, y sus animaciones.
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Chico, Consejo, Latido, Marca, Mono, Pulsable, Texto } from "../componentes.slint";
+import { Chico, Consejo, Latido, Marca, Pulsable, Texto } from "../componentes.slint";
 import { Arrastre, Llevable } from "../arrastre.slint";
-import { Renglon } from "home_textos.slint";
+import { Cuenta, Renglon } from "home_textos.slint";
 import { DatosHome, FaseFila, FilaHome } from "home_datos.slint";
 
 // Dónde se soltaría lo que se lleva.
@@ -193,7 +193,8 @@ export component Tarjeta inherits Movil {
                         accessible-role: none;
                     }
                 }
-                if root.fila.lado != "": Mono {
+                if root.fila.lado != "": Cuenta {
+                    caja: 42px;
                     text: root.fila.lado;
                     color: root.fila.ayer ? Tema.ayer : root.fila.tenue ? Tema.texto-suave : Tema.texto-claro;
                     accessible-role: text;
@@ -289,7 +290,8 @@ export component FilaCurso inherits Movil {
                     accessible-role: none;
                 }
             }
-            Mono {
+            Cuenta {
+                caja: root.alto;
                 text: root.fila.lado;
                 color: root.fila.ayer ? Tema.ayer : Tema.texto-suave;
                 accessible-role: text;
