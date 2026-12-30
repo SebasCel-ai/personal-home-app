@@ -1,23 +1,522 @@
-import { Mono, Pantalla, Titulo } from "../componentes.slint";
-import { DatosHome } from "home_datos.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Icono } from "../iconos.slint";
+import { BotonMas, Campo, Mono, Opcion, Panel, Pantalla, Pulsable, Texto, Titulo } from "../componentes.slint";
+import { Arrastre } from "../arrastre.slint";
+import { DatosHome, DiaHome } from "home_datos.slint";
+import { TuDia } from "home_dia.slint";
+import { FilaHecha, Tarjeta } from "home_filas.slint";
+import { EnProceso, LunaVacia, NotaElegida, Pregunta } from "home_curso.slint";
 
-export component PantallaHome inherits Pantalla {
+// Recibe lo que se suelte en cualquier parte suya que no lo reciba antes.
+component Recibe inherits DropArea {
+    callback llega(id: string);
+    can-drop(evento) => {
+        Arrastre.mover(
+            self.absolute-position.x + evento.position.x, self.absolute-position.y + evento.position.y);
+        Arrastre.abrir(evento.data) != "" ? DragAction.move : DragAction.none
+    }
+    dropped(evento) => {
+        let id = Arrastre.abrir(evento.data);
+        Arrastre.soltar();
+        root.llega(id);
+        DragAction.move
+    }
+}
+
+component Dia inherits Pulsable {
+    in property <DiaHome> dato;
+    in property <int> lugar;
+    property <bool> aqui: DatosHome.dia == root.lugar;
+    property <color> tinta: root.aqui ? Tema.texto-fuerte : Tema.texto-suave;
+
+    nombre: root.dato.dicho;
+    width: root.lugar == 7 ? 84px : 44px;
+    height: 44px;
+    radio: 10px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: root.aqui ? #2E2E2E : transparent;
+    background: root.aqui ? #161616 : root.encima ? #111111 : transparent;
+    animate background, border-color { duration: Movimiento.rapido; }
+    pulsado => { DatosHome.ver-dia(root.lugar); }
+
+    Mono {
+        y: 11.5px;
+        height: 12px;
+        text: root.dato.nombre;
+        color: root.tinta;
+    }
+    for i in root.dato.puntos: Rectangle {
+        x: parent.width / 2 + (i - (root.dato.puntos - 1) / 2) * 6px - 1.7px;
+        y: 28.8px;
+        width: 3.4px;
+        height: 3.4px;
+        border-radius: 1.7px;
+        background: root.tinta;
+    }
+    Recibe {
+        llega(id) => { DatosHome.mover(id, root.lugar); }
+    }
+}
+
+component Fecha inherits Rectangle {
+    width: 230px;
+    height: 29px;
+    dia := Titulo {
+        x: 0px;
+        text: DatosHome.titulo;
+        overflow: clip;
+    }
+    Mono {
+        x: dia.preferred-width + 12px;
+        // Sobre la misma línea que el día.
+        y: (parent.height - self.height) / 2 + 2px;
+        text: DatosHome.reloj;
+        font-size: 13px;
+        accessible-role: text;
+    }
+}
+
+component Semana inherits HorizontalLayout {
+    spacing: 4px;
+    accessible-role: groupbox;
+    accessible-label: "Días";
+    for dato[i] in DatosHome.dias: Dia {
+        dato: dato;
+        lugar: i;
+    }
+}
+
+component Nueva inherits Rectangle {
+    width: 230px;
+    height: 40px;
+    border-width: 1px;
+    border-color: #262626;
+    border-radius: 20px;
+    background: #0D0D0D;
     HorizontalLayout {
-        // En angosto los días bajan a otra fila y queda el alto del campo.
-        height: root.angosta ? 40px : 44px;
-        spacing: 12px;
-        Titulo { text: DatosHome.dia; }
-        Rectangle {
-            horizontal-stretch: 1;
-            // Sobre la misma línea que el día.
-            Mono {
-                x: 0px;
-                y: (parent.height - self.height) / 2 + 2px;
-                text: DatosHome.reloj;
-                font-size: 13px;
-                accessible-role: text;
+        padding-left: 17px;
+        padding-right: 5px;
+        Campo {
+            pista: "Nueva tarea";
+            texto <=> DatosHome.nueva;
+            aceptado(texto) => { DatosHome.crear(texto); }
+        }
+        VerticalLayout {
+            alignment: center;
+            BotonMas {
+                lado: 32px;
+                nombre: "Nueva tarea con opciones";
+                pulsado => { DatosHome.abrir-nueva(DatosHome.nueva); }
             }
         }
     }
-    Rectangle { }
+}
+
+component FilaOrden inherits Pulsable {
+    in property <string> texto;
+    in property <bool> elegida;
+    nombre: root.texto;
+    height: 32px;
+    radio: 8px;
+    border-radius: 8px;
+    background: root.encima ? #222222 : root.elegida ? #1C1C1C : transparent;
+    accessible-checkable: true;
+    accessible-checked: root.elegida;
+    Texto {
+        x: 10px;
+        text: root.texto;
+        color: root.encima || root.elegida ? Tema.texto-fuerte : Tema.texto-medio;
+        accessible-role: none;
+    }
+}
+
+component BotonOrden inherits Pulsable {
+    // Dónde queda el menú, contado desde este botón.
+    in property <length> menu-x;
+    in property <length> menu-y;
+    property <string> texto: DatosHome.por-friccion ? "Fricción" : "Mi orden";
+    property <color> tinta: root.encima ? Tema.texto-fuerte : Tema.texto-medio;
+
+    nombre: "Orden: " + root.texto;
+    height: 26px;
+    width: letrero.preferred-width + 37px;
+    radio: 13px;
+    border-radius: 13px;
+    background: root.encima ? #1A1A1A : transparent;
+    accessible-expandable: true;
+    accessible-expanded: menu.is-open;
+    pulsado => { menu.show(); }
+
+    Icono {
+        x: 9px;
+        width: 12px;
+        caja-ancho: 12;
+        dibujo: "M1.5 3h9M3 6h6M4.5 9h3";
+        tinta: root.tinta;
+    }
+    letrero := Texto {
+        x: 28px;
+        text: root.texto;
+        color: root.tinta;
+        font-size: 12px;
+        overflow: clip;
+        accessible-role: none;
+    }
+    menu := PopupWindow {
+        x: root.menu-x;
+        y: root.menu-y;
+        width: 162px;
+        height: 76px;
+        close-policy: close-on-click-outside;
+
+        function elegir(friccion: bool) {
+            menu.close();
+            DatosHome.ordenar-por-friccion(friccion);
+        }
+
+        Rectangle {
+            border-radius: 12px;
+            background: #141414;
+            drop-shadow-offset-y: 16px;
+            drop-shadow-blur: 40px;
+            drop-shadow-color: black;
+        }
+        Rectangle {
+            border-width: 1px;
+            border-color: Tema.borde;
+            border-radius: 12px;
+            background: #141414;
+            accessible-role: list;
+            VerticalLayout {
+                padding: 6px;
+                FilaOrden {
+                    texto: "Mi orden";
+                    elegida: !DatosHome.por-friccion;
+                    pulsado => { menu.elegir(false); }
+                }
+                FilaOrden {
+                    texto: "Fricción";
+                    elegida: DatosHome.por-friccion;
+                    pulsado => { menu.elegir(true); }
+                }
+            }
+        }
+    }
+}
+
+component PorHacer inherits Panel {
+    in property <bool> angosta;
+    property <int> columnas: root.angosta ? 2 : 1;
+    property <length> ancho: (vista.width - 2px - (root.columnas - 1) * 8px) / root.columnas;
+    property <int> renglones: ceil(DatosHome.cuantas / root.columnas);
+    property <length> alto: root.renglones * 52px - (root.renglones > 0 ? 8px : 0px) + 2px;
+
+    Recibe {
+        llega(id) => { DatosHome.mover(id, DatosHome.dia); }
+    }
+
+    if !root.angosta: Texto {
+        x: 19px;
+        y: 11px;
+        height: 26px;
+        max-width: parent.width - 150px;
+        text: DatosHome.nombre-dia;
+        color: Tema.texto-claro;
+        font-weight: 500;
+        accessible-role: text;
+        Mono {
+            x: parent.preferred-width + 8px;
+            text: DatosHome.cuantas;
+            font-size: 13px;
+        }
+    }
+    BotonOrden {
+        x: parent.width - self.width - 11px;
+        y: 11px;
+        menu-x: self.width - 162px + 2px;
+        menu-y: 30px;
+    }
+
+    vista := Flickable {
+        x: 11px;
+        y: 47px;
+        width: parent.width - 22px;
+        height: parent.height - 58px;
+        content-width: self.width;
+        content-height: max(self.height, otras.y + otras.preferred-height);
+        mouse-drag-pan-enabled: false;
+
+        for fila in DatosHome.por-hacer: Tarjeta {
+            width: root.ancho;
+            fila: fila;
+            meta-x: 1px + mod(fila.lugar, root.columnas) * (root.ancho + 8px);
+            meta-y: 1px + floor(fila.lugar / root.columnas) * 52px;
+        }
+
+        otras := VerticalLayout {
+            y: root.alto;
+            width: vista.width;
+            height: self.preferred-height;
+            alignment: start;
+
+            if DatosHome.rutinas-del-dia.length > 0: Texto {
+                height: 43px;
+                text: "  Rutinas de ese día";
+                color: Tema.texto-suave;
+                font-size: 12px;
+                vertical-alignment: bottom;
+                accessible-role: text;
+            }
+            if DatosHome.rutinas-del-dia.length > 0: Rectangle { height: 0px; }
+            for rutina in DatosHome.rutinas-del-dia: Rectangle {
+                height: 36px;
+                border-radius: 8px;
+                background: encima.has-hover ? #141414 : transparent;
+                encima := TouchArea { }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 10px;
+                    Texto {
+                        horizontal-stretch: 1;
+                        text: rutina.nombre;
+                        color: Tema.texto-suave;
+                        accessible-role: text;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Icono {
+                            width: 12px;
+                            caja-ancho: 12;
+                            grosor: 1.3;
+                            dibujo: "M2 5.5A4 4 0 0 1 9.3 3.7M10 6.5a4 4 0 0 1-7.3 1.8M9.5 1.5v2.3H7.2M2.5 10.5V8.2h2.3";
+                            tinta: Tema.texto-suave;
+                        }
+                    }
+                    Mono {
+                        text: rutina.hora;
+                        accessible-role: text;
+                    }
+                }
+            }
+            if DatosHome.cuantas == 0: Rectangle {
+                height: 74px;
+                Path {
+                    property <float> w: self.width / 1px;
+                    viewbox-width: self.w;
+                    viewbox-height: 74;
+                    commands: "M12.5 .5H" + (self.w - 12.5) + "a12 12 0 0 1 12 12v49a12 12 0 0 1-12 12H12.5a12 12 0 0 1-12-12v-49a12 12 0 0 1 12-12z";
+                    stroke: #262626;
+                    stroke-width: 1px;
+                    stroke-dash-array: [3px, 3px];
+                }
+                Texto {
+                    text: "Suelta una tarea aquí";
+                    color: Tema.pista;
+                    accessible-role: text;
+                }
+            }
+        }
+    }
+}
+
+component Hecho inherits Panel {
+    Recibe {
+        llega(id) => { DatosHome.terminar(id); }
+    }
+    Texto {
+        x: 19px;
+        y: 15px;
+        height: 19px;
+        text: "Hecho";
+        color: Tema.texto-claro;
+        font-weight: 500;
+        accessible-role: text;
+    }
+    Mono {
+        x: parent.width - self.width - 19px;
+        y: 15px;
+        height: 19px;
+        text: DatosHome.cuantas-hechas;
+        font-size: 13px;
+        accessible-role: text;
+    }
+    Flickable {
+        x: 11px;
+        y: 42px;
+        width: parent.width - 22px;
+        height: parent.height - 53px;
+        content-width: self.width;
+        content-height: max(self.height, DatosHome.cuantas-hechas * 36px);
+        mouse-drag-pan-enabled: false;
+        for fila in DatosHome.hechas: FilaHecha {
+            width: parent.width;
+            fila: fila;
+            meta-y: fila.lugar * 36px;
+        }
+    }
+}
+
+component Pomodoros inherits Panel {
+    property <float> k: 184 / 186;
+    width: 222px;
+    height: 212px;
+    Texto {
+        x: 19px;
+        y: 15px;
+        height: 19px;
+        text: "Pomodoros";
+        color: Tema.texto-claro;
+        font-weight: 500;
+        accessible-role: text;
+    }
+    Texto {
+        x: parent.width - self.width - 19px;
+        y: 15px;
+        height: 19px;
+        text: DatosHome.pomodoros-hoy + " hoy";
+        color: Tema.texto-suave;
+        accessible-role: text;
+    }
+    Rectangle {
+        x: 19px;
+        y: 48px;
+        width: 184px;
+        height: 126px;
+        accessible-role: image;
+        accessible-label: "Pomodoros de los últimos siete días";
+        for cuantos[c] in DatosHome.pomodoros: Rectangle {
+            x: 0px;
+            y: 0px;
+            for f in 8: Rectangle {
+                x: (c * 29.3 + 1) * root.k * 1px;
+                y: 0.7px + (117 - f * 16.4) * root.k * 1px;
+                width: 8px * root.k;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: f >= cuantos ? #262626 : c == 6 ? Tema.texto-fuerte : Tema.texto-suave;
+            }
+        }
+    }
+    for letra[c] in DatosHome.letras: Mono {
+        x: 19px + c * 29px + 5px - self.width / 2;
+        y: 182px;
+        height: 16px;
+        text: letra;
+        color: #7A7A7A;
+        font-size: 11px;
+    }
+}
+
+component Pestanas inherits HorizontalLayout {
+    in property <string> pestana;
+    in property <bool> con-nota;
+    alignment: start;
+    spacing: 6px;
+    if root.con-nota: Opcion {
+        texto: "Nota";
+        elegida: root.pestana == "nota";
+        pulsado => { DatosHome.pestana = "nota"; }
+    }
+    Opcion {
+        texto: DatosHome.nombre-dia + " " + DatosHome.cuantas;
+        elegida: root.pestana == "hacer";
+        pulsado => { DatosHome.pestana = "hacer"; }
+    }
+    Opcion {
+        texto: "Hecho " + DatosHome.cuantas-hechas;
+        elegida: root.pestana == "hecho";
+        pulsado => { DatosHome.pestana = "hecho"; }
+    }
+}
+
+export component PantallaHome inherits Pantalla {
+    property <bool> hay: DatosHome.ocupadas > 0;
+    property <string> pestana: DatosHome.pestana == "nota" && !root.hay ? "hacer" : DatosHome.pestana;
+    // La semana y el campo no caben en una sola fila.
+    property <bool> partida: root.angosta || root.width < 960px;
+
+    if !root.partida: HorizontalLayout {
+        height: 44px;
+        alignment: space-between;
+        VerticalLayout { alignment: center; Fecha { } }
+        Semana { }
+        VerticalLayout { alignment: center; Nueva { } }
+    }
+    if root.partida: VerticalLayout {
+        spacing: 10px;
+        HorizontalLayout {
+            height: root.angosta ? 40px : 44px;
+            alignment: space-between;
+            VerticalLayout { alignment: center; Fecha { } }
+            if root.angosta: Nueva { }
+            if !root.angosta: Semana { }
+        }
+        HorizontalLayout {
+            alignment: start;
+            if root.angosta: Semana { }
+            if !root.angosta: Nueva { }
+        }
+    }
+
+    TuDia { angosta: root.angosta; }
+
+    if !root.angosta: HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: 14px;
+        PorHacer {
+            width: 256px;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            Recibe {
+                llega(id) => { DatosHome.tomar(id); }
+            }
+            VerticalLayout {
+                spacing: 14px;
+                if root.hay: EnProceso { }
+                if root.hay: NotaElegida { vertical-stretch: 1; }
+                if !root.hay: Pregunta { }
+                if !root.hay: LunaVacia { vertical-stretch: 1; }
+            }
+        }
+        VerticalLayout {
+            width: 222px;
+            spacing: 14px;
+            Hecho { vertical-stretch: 1; }
+            Pomodoros { }
+        }
+    }
+
+    if root.angosta: Rectangle {
+        vertical-stretch: 1;
+        VerticalLayout {
+            spacing: 14px;
+                Rectangle {
+                    Recibe {
+                        llega(id) => { DatosHome.tomar(id); }
+                    }
+                    VerticalLayout {
+                        if root.hay: EnProceso { angosta: true; }
+                        if !root.hay: Pregunta { angosta: true; }
+                    }
+                }
+            Pestanas {
+                pestana: root.pestana;
+                con-nota: root.hay;
+            }
+            if root.pestana == "nota": NotaElegida { vertical-stretch: 1; }
+            if root.pestana == "hacer": PorHacer {
+                vertical-stretch: 1;
+                angosta: true;
+            }
+            if root.pestana == "hecho": HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 14px;
+                Hecho { horizontal-stretch: 1; }
+                Pomodoros { }
+            }
+        }
+    }
 }

@@ -4,10 +4,156 @@ export {
     AccionEditor, ClicEditor, Editores, Enlaces, FiguraEditor, HojaEditor, LetrasEditor, MarcaEditor,
     RectanguloEditor, TemaEditor, TonoEditor
 } from "../papeles.slint";
+export { Arrastre } from "../arrastre.slint";
+
+export struct DiaHome {
+    // "L 28" o "Sin fecha".
+    nombre: string,
+    // Hasta tres: cuántas tareas faltan.
+    puntos: int,
+    // Lo que dice un lector de pantalla.
+    dicho: string,
+}
+
+// Cómo va una fila que cambia de sitio.
+export enum FaseFila {
+    quieta,
+    // Acaba de llegar.
+    entra,
+    // Se terminó: se llena su círculo antes de cerrarse.
+    llena,
+    // Se va cerrando.
+    sale,
+}
+
+// Una tarea o rutina de Por hacer, En proceso o Hecho.
+export struct FilaHome {
+    id: string,
+    nombre: string,
+    // A la derecha: "ayer", la hora, la fricción o las subtareas.
+    lado: string,
+    // Lo de la derecha es un dato secundario.
+    tenue: bool,
+    ayer: bool,
+    elegida: bool,
+    // Su lugar en la lista, desde 0.
+    lugar: int,
+    fase: FaseFila,
+}
+
+export struct RutinaHome {
+    nombre: string,
+    hora: string,
+}
+
+export struct SubtareaHome {
+    id: string,
+    nombre: string,
+    // El subtítulo que va encima, si empieza uno.
+    subtitulo: string,
+    hecha: bool,
+}
+
+export struct SugerenciaHome {
+    id: string,
+    nombre: string,
+}
+
+// Un nombre encima de los puntos de «Tu día». `x` y `ancho` son fracciones de
+// la franja.
+export struct NombreDia {
+    nombre: string,
+    // "+1" si el pomodoro llevaba más tareas.
+    mas: string,
+    fila: int,
+    x: float,
+    ancho: float,
+    minuto: int,
+}
 
 // Lo que Home comparte con Rust.
 export global DatosHome {
-    // El día que se mira, como "Lunes 28".
-    in property <string> dia;
+    // El día que se mira, como "Lunes 28", y la hora si es hoy.
+    in property <string> titulo;
     in property <string> reloj;
+    in property <[DiaHome]> dias;
+    // 0 es hoy y 7, sin fecha.
+    in property <int> dia;
+    callback ver-dia(dia: int);
+
+    // Nueva tarea
+    in-out property <string> nueva;
+    callback crear(nombre: string);
+    callback abrir-nueva(nombre: string);
+
+    // Tu día. Los minutos van desde las 00:00.
+    in property <bool> hoy-se-ve;
+    in property <int> ahora;
+    // Sube cada vez que cambia el dibujo.
+    in property <int> version;
+    in property <string> total;
+    in property <int> filas;
+    in property <[NombreDia]> bloques;
+    in property <[NombreDia]> citas;
+    in property <string> manana;
+    in property <string> resumen;
+    // Desde qué minuto se ve, si se movió; si no, -1.
+    in-out property <float> desde: -1;
+    pure callback dibujar(ancho: int, alto: int, version: int) -> image;
+    pure callback quien(minuto: int, version: int) -> string;
+    pure callback hora(minuto: int) -> string;
+    callback poner-hora(id: string, minuto: float);
+
+    // Por hacer
+    in property <string> nombre-dia;
+    in property <[FilaHome]> por-hacer;
+    in property <int> cuantas;
+    in property <[RutinaHome]> rutinas-del-dia;
+    in property <bool> por-friccion;
+    callback ordenar-por-friccion(si: bool);
+    // Al día que se mira.
+    callback mover(id: string, dia: int);
+    callback ordenar(id: string, otra: string, despues: bool);
+    callback meter(id: string, en: string);
+
+    // En proceso
+    in property <[FilaHome]> en-proceso;
+    in property <int> tope;
+    in property <int> ocupadas;
+    in property <int> lugar-elegida;
+    callback elegir(id: string);
+    callback tomar(id: string);
+    callback devolver(id: string);
+    callback terminar(id: string);
+    // Su ficha, o Rutinas si es una.
+    callback abrir(id: string);
+
+    // La elegida
+    in property <string> proyecto;
+    in property <string> de-donde;
+    in property <int> pasos;
+    in property <int> pasos-hechos;
+    in property <[SubtareaHome]> subtareas;
+    callback abrir-proyecto();
+    callback marcar(id: string, hecha: bool);
+
+    // Nada en proceso
+    in property <string> pregunta;
+    in property <string> de-sugerencias;
+    in property <[SugerenciaHome]> sugerencias;
+    in-out property <string> idea;
+    callback agregar(nombre: string);
+
+    // Hecho
+    in property <[FilaHome]> hechas;
+    in property <int> cuantas-hechas;
+    callback volver-a-pendiente(id: string);
+
+    // Pomodoros de los últimos siete días: hasta ocho puntos cada uno.
+    in property <[int]> pomodoros;
+    in property <[string]> letras;
+    in property <int> pomodoros-hoy;
+
+    // En angosto: "nota", "hacer" o "hecho".
+    in-out property <string> pestana: "hacer";
 }

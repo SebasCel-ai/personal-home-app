@@ -1,0 +1,356 @@
+// La columna del centro: En proceso, la nota de la elegida y, si no hay nada,
+// la pregunta.
+import { Movimiento, Tema } from "../tema.slint";
+import { Icono, Iconos } from "../iconos.slint";
+import { Campo, Consejo, Etiqueta, Marca, Mono, Panel, Primario, Pulsable, Texto } from "../componentes.slint";
+import { Arrastre } from "../arrastre.slint";
+import { Editor, Editores } from "../papeles.slint";
+import { DatosHome, SubtareaHome } from "home_datos.slint";
+import { DatosPomodoro, FasePomodoro } from "pomodoro_datos.slint";
+import { FilaCurso } from "home_filas.slint";
+import { LunaQuieta, LunaViva } from "pomodoro_luna.slint";
+
+component Activa inherits Rectangle {
+    border-width: 1px;
+    border-color: Tema.borde;
+    border-radius: 14px;
+    background: @radial-gradient(ellipse self.width * 1.2 self.height * 1.5 at 0px 0px,
+        #1A2142 0%, #131313 52%, #0D0D0D 100%);
+    inner-shadow-offset-y: 1px;
+    inner-shadow-color: rgba(255, 255, 255, 0.07);
+    drop-shadow-offset-y: 18px;
+    drop-shadow-blur: 40px;
+    drop-shadow-color: rgba(0, 0, 0, 0.6);
+}
+
+component BotonLuna inherits Pulsable {
+    property <bool> ocupada: DatosPomodoro.fase != FasePomodoro.quieto;
+
+    radio: 4px;
+    height: 32px;
+    width: cara.width + (root.ocupada ? tiempo.preferred-width + 12px : 0px);
+    nombre: root.ocupada ? "Volver al pomodoro, " + DatosPomodoro.quedan : "Abrir pomodoro";
+    pulsado => {
+        DatosPomodoro.abrir(
+            cara.absolute-position.x + cara.width / 2, cara.absolute-position.y + cara.height / 2);
+    }
+    tiempo := Mono {
+        x: 0px;
+        visible: root.ocupada;
+        text: DatosPomodoro.quedan;
+        color: root.encima ? Tema.texto-fuerte : Tema.texto;
+        font-size: 13px;
+    }
+    cara := LunaViva {
+        x: parent.width - self.width;
+        y: 4px;
+        encima: root.encima || root.enfocado;
+        apretada: root.apretado;
+        ocupada: root.ocupada;
+    }
+    Tooltip {
+        Consejo { texto: root.ocupada ? "Seguir el pomodoro" : "Empezar un pomodoro"; }
+    }
+}
+
+export component EnProceso inherits Activa {
+    in property <bool> angosta;
+    property <int> filas: DatosHome.en-proceso.length;
+    property <length> alto-filas: max(0px, DatosHome.ocupadas * 40px + 10px);
+
+    height: 62px + min(130px, root.alto-filas);
+    animate height { duration: Movimiento.medio; easing: Movimiento.curva; }
+
+    Texto {
+        x: 21px;
+        y: 11px;
+        height: 32px;
+        text: "En proceso";
+        color: Tema.texto-claro;
+        font-weight: 500;
+        accessible-role: text;
+    }
+    Mono {
+        x: 21px + titulo.preferred-width + 10px;
+        y: 11px;
+        height: 32px;
+        text: DatosHome.ocupadas + "/" + DatosHome.tope;
+        color: DatosHome.ocupadas >= DatosHome.tope ? Tema.luz-clara : Tema.texto-suave;
+        accessible-role: text;
+    }
+    titulo := Texto {
+        visible: false;
+        text: "En proceso";
+        font-weight: 500;
+    }
+    BotonLuna {
+        x: root.width - self.width - 23px;
+        y: 9.5px;
+    }
+    Flickable {
+        x: 11px;
+        y: 49px;
+        width: parent.width - 22px;
+        height: parent.height - 62px;
+        content-width: self.width;
+        content-height: root.alto-filas;
+        mouse-drag-pan-enabled: false;
+
+        for fila in DatosHome.en-proceso: FilaCurso {
+            width: parent.width;
+            fila: fila;
+            a-la-vista: !root.angosta || DatosHome.pestana == "nota";
+            meta-y: fila.lugar * 40px
+                + (DatosHome.lugar-elegida >= 0 && fila.lugar > DatosHome.lugar-elegida ? 12px : 0px);
+        }
+    }
+}
+
+component Subtarea inherits VerticalLayout {
+    in property <SubtareaHome> dato;
+
+    if root.dato.subtitulo != "": HorizontalLayout {
+        padding-left: 8px;
+        Texto {
+            height: 31px;
+            text: root.dato.subtitulo;
+            color: Tema.texto-suave;
+            font-size: 12px;
+            font-weight: 500;
+            vertical-alignment: bottom;
+            accessible-role: text;
+        }
+    }
+    Rectangle {
+        height: 36px;
+        border-radius: 8px;
+        background: zona.has-hover ? #141414 : transparent;
+        zona := TouchArea { }
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                Marca {
+                    puesta: root.dato.hecha;
+                    nombre: (root.dato.hecha ? "Volver a pendiente: " : "Marcar como hecha: ") + root.dato.nombre;
+                    pulsado => { DatosHome.marcar(root.dato.id, !root.dato.hecha); }
+                }
+            }
+            Pulsable {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                radio: 4px;
+                nombre: root.dato.nombre;
+                pulsado => { DatosHome.abrir(root.dato.id); }
+                Texto {
+                    width: parent.width;
+                    text: root.dato.nombre;
+                    color: root.dato.hecha ? Tema.texto-suave : Tema.texto-claro;
+                    font-size: 14px;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+}
+
+// La nota de la elegida y sus subtareas.
+export component NotaElegida inherits Panel {
+    // El ancho del cero: la nota mide 62.
+    property <length> letra: cero.preferred-width;
+    cero := Text {
+        visible: false;
+        text: "0";
+        font-size: Tema.cuerpo;
+    }
+
+    vista := Flickable {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        content-width: self.width;
+        content-height: max(self.height, todo.preferred-height);
+        mouse-drag-pan-enabled: false;
+
+        todo := VerticalLayout {
+            y: 0px;
+            width: vista.width;
+            height: self.preferred-height;
+            padding: 24px;
+            padding-top: 16px;
+            padding-bottom: 8px;
+            alignment: start;
+
+            HorizontalLayout {
+                height: 26px;
+                spacing: 16px;
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 10px;
+                    if DatosHome.proyecto != "": Etiqueta {
+                        grande: true;
+                        texto: DatosHome.proyecto;
+                        pulsado => { DatosHome.abrir-proyecto(); }
+                        Tooltip { Consejo { texto: "Abrir el proyecto"; } }
+                    }
+                    Texto {
+                        horizontal-stretch: 1;
+                        text: DatosHome.de-donde;
+                        color: Tema.texto-suave;
+                        accessible-role: text;
+                    }
+                }
+                Rectangle {
+                    width: DatosHome.pasos * 11px;
+                    accessible-role: image;
+                    accessible-label: DatosHome.pasos-hechos + " de " + DatosHome.pasos + " listos";
+                    for i in DatosHome.pasos: Rectangle {
+                        x: i * 11px + 1px;
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: i < DatosHome.pasos-hechos ? Tema.texto-claro : #383838;
+                    }
+                }
+            }
+            hoja := HorizontalLayout {
+                padding-top: 12px;
+                padding-bottom: 14px;
+                alignment: start;
+                papel := Editor {
+                    width: min(62 * root.letra, vista.width - 48px);
+                    height: self.preferred-height;
+                    cual: 0;
+                    rotulo: "Nota de la tarea";
+                    color-texto: #B8B8B8;
+                    tamano: 14px;
+                    visible-desde: -vista.content-y - 54px;
+                    visible-alto: vista.height;
+                    mostrar(y, alto) => {
+                        vista.content-y = Editores.desplazar(
+                            vista.content-y, vista.height, vista.content-height, 54px, y, alto);
+                    }
+                }
+            }
+            if DatosHome.subtareas.length > 0: VerticalLayout {
+                padding-top: 14px;
+                padding-bottom: 4px;
+                Texto {
+                    height: 19px;
+                    text: "Subtareas";
+                    color: Tema.texto-claro;
+                    font-weight: 500;
+                    accessible-role: text;
+                }
+            }
+            for dato in DatosHome.subtareas: HorizontalLayout {
+                // Las filas salen ocho píxeles a cada lado.
+                Rectangle {
+                    height: fila.preferred-height;
+                    fila := Subtarea {
+                        x: -8px;
+                        width: parent.width + 16px;
+                        dato: dato;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Sugerencia inherits Pulsable {
+    in property <string> id;
+    in property <string> texto;
+
+    nombre: root.texto;
+    height: 32px;
+    preferred-width: letrero.preferred-width + 22px;
+    max-width: 440px;
+    min-width: 0px;
+    radio: 16px;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: root.encima ? Tema.texto-suave : #303030;
+    pulsado => {
+        Arrastre.partir(root.id, root.texto, false, root.absolute-position.x, root.absolute-position.y,
+            root.width, root.height);
+        DatosHome.tomar(root.id);
+    }
+    letrero := Texto {
+        x: 11px;
+        width: parent.width - 22px;
+        text: root.texto;
+        color: root.encima ? Tema.texto-fuerte : #B8B8B8;
+        font-size: 12px;
+        accessible-role: none;
+    }
+}
+
+export component Pregunta inherits Activa {
+    in property <bool> angosta;
+    height: todo.preferred-height;
+
+    todo := VerticalLayout {
+        padding: 25px;
+        padding-top: 27px;
+        spacing: 0px;
+
+        Texto {
+            height: 28.75px;
+            text: DatosHome.pregunta;
+            color: Tema.texto-fuerte;
+            font-size: 23px;
+            font-weight: 600;
+            letter-spacing: -0.46px;
+            accessible-role: text;
+        }
+        Rectangle { height: 18px; }
+        Rectangle {
+            height: 54px;
+            border-width: 1px;
+            border-color: Tema.borde;
+            border-radius: 27px;
+            background: Tema.fondo;
+            HorizontalLayout {
+                padding-left: 21px;
+                padding-right: 7px;
+                idea := Campo {
+                    nombre: DatosHome.pregunta;
+                    pista: "Escribe una tarea";
+                    letra: 16px;
+                    texto <=> DatosHome.idea;
+                    aceptado(texto) => { DatosHome.agregar(texto); }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Primario {
+                        texto: "Agregar";
+                        pulsado => { DatosHome.agregar(DatosHome.idea); }
+                    }
+                }
+            }
+        }
+        if DatosHome.sugerencias.length > 0: FlexboxLayout {
+            padding-top: 16px;
+            spacing: 8px;
+            Texto {
+                width: self.preferred-width + 4px;
+                height: 32px;
+                text: DatosHome.de-sugerencias;
+                color: Tema.texto-suave;
+                accessible-role: text;
+            }
+            for dato in DatosHome.sugerencias: Sugerencia {
+                id: dato.id;
+                texto: dato.nombre;
+            }
+        }
+    }
+}
+
+export component LunaVacia inherits Panel {
+    LunaQuieta { }
+}

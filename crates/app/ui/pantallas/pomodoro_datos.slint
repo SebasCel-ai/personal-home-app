@@ -1,8 +1,79 @@
 // Sigue la cadena de `app.slint`: esta línea no se toca.
 export * from "tareas_datos.slint";
 
+// Una fila de cuadros de la luna, de abajo arriba.
+export struct OndaLuna {
+    clara: string,
+    azul: string,
+}
+
+// Los cuadros de la luna, según lo llena que va. En una caja de 144 × 144.
+export struct DibujoLuna {
+    apagada: string,
+    apagada-azul: string,
+    // El cuadro que sigue.
+    sigue: string,
+    clara: string,
+    azul: string,
+}
+
+export enum FasePomodoro {
+    quieto,
+    corre,
+    pausa,
+    descanso,
+}
+
+export struct PasoPomodoro {
+    id: string,
+    // En una rutina, qué casilla de su texto es.
+    casilla: int,
+    nombre: string,
+    subtitulo: string,
+    hecho: bool,
+}
+
+export struct TareaPomodoro {
+    id: string,
+    nombre: string,
+    hecha: bool,
+    // Va en este pomodoro.
+    incluida: bool,
+}
+
 // Lo que el pomodoro comparte con Rust.
 export global DatosPomodoro {
     // Cubre toda la ventana, también el lateral.
     in-out property <bool> abierto;
+    // Desde dónde crece.
+    in-out property <length> desde-x;
+    in-out property <length> desde-y;
+
+    in property <FasePomodoro> fase;
+    // "24:59"
+    in property <string> quedan;
+    in property <string> minutos;
+    in property <string> segundos;
+    in property <int> por-ciento;
+    in property <DibujoLuna> luna;
+    in property <DibujoLuna> llena;
+    in property <[OndaLuna]> ondas;
+
+    in property <[TareaPomodoro]> tareas;
+    // La que muestra su texto y sus pasos.
+    in property <string> desplegada;
+    in property <string> texto;
+    in property <[PasoPomodoro]> pasos;
+
+    callback abrir(x: length, y: length);
+    callback cerrar();
+    callback empezar();
+    callback pausar();
+    callback seguir();
+    callback terminar();
+    callback cambiar-minutos(cuantos: int);
+    callback alternar(id: string);
+    callback desplegar(id: string);
+    callback marcar(id: string, hecha: bool);
+    callback marcar-paso(id: string, casilla: int, hecho: bool);
 }

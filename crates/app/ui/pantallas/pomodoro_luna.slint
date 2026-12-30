@@ -1,0 +1,167 @@
+// La luna de cuadros: el botón de Home, el fondo vacío y el pomodoro.
+import { Movimiento, Tema } from "../tema.slint";
+import { DatosPomodoro, DibujoLuna, OndaLuna } from "pomodoro_datos.slint";
+
+// Lo que se mueve sin parar. Avanza 20 veces por segundo y no en cada cuadro,
+// para no gastar batería.
+export global Pulso {
+    in-out property <int> ms;
+
+    // Baja a la mitad y vuelve, cada 2,8 segundos.
+    out property <float> respira: 0.75 + 0.25 * cos(360deg * mod(root.ms, 2800) / 2800);
+
+    // Una sombra que sube por la luna cada siete segundos.
+    public pure function brillo(onda: int) -> float {
+        let va = root.ms - 2000 - onda * 70;
+        va < 0 || mod(va, 7000) > 350 ? 1 : 0.42 + 0.58 * abs(mod(va, 7000) - 175) / 175
+    }
+
+    // Una estrella que aparece y se va, en tres pasos.
+    public pure function estrella(cual: int, aprisa: bool) -> float {
+        let dura = aprisa ? 1200 : 5600;
+        let va = root.ms - cual * (aprisa ? 200 : 1400);
+        let t = mod(max(0, va), dura) / dura;
+        va < 0 ? 0
+            : t < 0.2 ? 0.95 * floor(t * 15) / 3
+            : t < 0.46 ? 0.95 * (1 - floor((t - 0.2) / 0.26 * 3) / 3)
+            : 0
+    }
+}
+
+// Va en cada pantalla donde algo se mueve sin parar.
+export component Latidos inherits Rectangle {
+    width: 0px;
+    height: 0px;
+    Timer {
+        interval: 50ms;
+        running: true;
+        triggered => { Pulso.ms = mod(Pulso.ms + 50, 100000000); }
+    }
+}
+
+export component Cuadros inherits Path {
+    x: 0px;
+    y: 0px;
+    width: 100%;
+    height: 100%;
+    viewbox-width: 144;
+    viewbox-height: 144;
+}
+
+export global TintaLuna {
+    out property <color> apagada: #1B1E30;
+    out property <color> apagada-azul: #121A3D;
+    out property <color> clara: #DCDCDC;
+}
+
+// Llena hasta donde va el pomodoro.
+export component Luna inherits Rectangle {
+    in property <DibujoLuna> dibujo;
+
+    Cuadros { commands: root.dibujo.apagada; fill: TintaLuna.apagada; }
+    Cuadros { commands: root.dibujo.apagada-azul; fill: TintaLuna.apagada-azul; }
+    Cuadros { commands: root.dibujo.sigue; fill: Tema.luz; opacity: Pulso.respira; }
+    Cuadros { commands: root.dibujo.clara; fill: TintaLuna.clara; }
+    Cuadros { commands: root.dibujo.azul; fill: Tema.acento; }
+}
+
+component Estrella inherits Rectangle {
+    in property <length> unidad;
+    in property <float> en-x;
+    in property <float> en-y;
+    in property <float> lado;
+
+    x: root.en-x * root.unidad;
+    y: root.en-y * root.unidad;
+    width: root.lado * root.unidad;
+    height: root.lado * root.unidad;
+    background: Tema.borde-luz;
+}
+
+// La que se mece en Home. Al pasar el ratón se vuelve a llenar.
+export component LunaViva inherits Rectangle {
+    in property <bool> encima;
+    in property <bool> apretada;
+    // Hay un pomodoro: muestra cuánto va.
+    in property <bool> ocupada;
+    property <length> unidad: 24px / 144;
+    property <int> marea: 0;
+    property <int> fugaz: 12;
+    // Se mece cada seis segundos.
+    property <float> vaiven: 0.5 - 0.5 * cos(360deg * mod(Pulso.ms, 6000) / 6000);
+    property <float> crece: root.apretada ? 0.94 : root.encima ? 1.14 : 1;
+
+    width: 24px;
+    height: 24px;
+    animate crece { duration: 300ms; easing: cubic-bezier(0.3, 1.7, 0.5, 1); }
+
+    changed encima => {
+        if (self.encima) {
+            self.marea = 0;
+            self.fugaz = 0;
+        }
+    }
+    Timer {
+        interval: 30ms;
+        running: root.marea < 12 || root.fugaz < 12;
+        triggered => {
+            root.marea = min(12, root.marea + 1);
+            root.fugaz = min(12, root.fugaz + 1);
+        }
+    }
+
+    Rectangle {
+        y: 1px - 2.5px * root.vaiven;
+        width: 24px;
+        height: 24px;
+        transform-rotation: -3deg + 7deg * root.vaiven;
+        transform-scale-x: root.crece;
+        transform-scale-y: root.crece;
+
+        Rectangle {
+            x: -14px;
+            y: -14px;
+            width: 52px;
+            height: 52px;
+            background: @radial-gradient(circle, rgba(108, 140, 255, 0.42) 0%, rgba(108, 140, 255, 0.2) 45%, transparent 70%);
+            opacity: root.encima ? 1 : 0;
+            animate opacity { duration: 300ms; }
+        }
+        if root.ocupada: Luna {
+            dibujo: DatosPomodoro.luna;
+        }
+        if !root.ocupada: Rectangle {
+            Cuadros { commands: DatosPomodoro.llena.apagada; fill: TintaLuna.apagada; }
+            Cuadros { commands: DatosPomodoro.llena.apagada-azul; fill: TintaLuna.apagada-azul; }
+            for onda[i] in DatosPomodoro.ondas: Rectangle {
+                visible: root.marea > i;
+                opacity: Pulso.brillo(i);
+                Cuadros { commands: onda.clara; fill: TintaLuna.clara; }
+                Cuadros { commands: onda.azul; fill: Tema.acento; }
+            }
+        }
+        Estrella { unidad: root.unidad; en-x: -22; en-y: 26; lado: 9; opacity: Pulso.estrella(0, root.encima); }
+        Estrella { unidad: root.unidad; en-x: 150; en-y: 74; lado: 9; opacity: Pulso.estrella(1, root.encima); }
+        Estrella { unidad: root.unidad; en-x: 126; en-y: 6; lado: 7; opacity: Pulso.estrella(2, root.encima); }
+        Estrella { unidad: root.unidad; en-x: -14; en-y: 122; lado: 7; opacity: Pulso.estrella(3, root.encima); }
+        if root.fugaz < 12: Rectangle {
+            property <float> va: root.fugaz / 12;
+            x: -190 * self.va * root.unidad;
+            y: 190 * self.va * root.unidad;
+            opacity: self.va < 0.15 ? self.va / 0.15 : (1 - self.va) / 0.85;
+            Estrella { unidad: root.unidad; en-x: 168; en-y: -26; lado: 9; }
+            Estrella { unidad: root.unidad; en-x: 180; en-y: -38; lado: 9; }
+            Estrella { unidad: root.unidad; en-x: 192; en-y: -50; lado: 9; }
+        }
+    }
+}
+
+// La luna grande de cuando no hay nada en proceso.
+export component LunaQuieta inherits Rectangle {
+    width: 150px;
+    height: 150px;
+    for onda in DatosPomodoro.ondas: Rectangle {
+        Cuadros { commands: onda.clara; fill: Tema.texto; }
+        Cuadros { commands: onda.azul; fill: Tema.acento; opacity: Pulso.respira; }
+    }
+}

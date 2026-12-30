@@ -1,0 +1,372 @@
+// «Tu día»: un punto por minuto, de 00:00 a 04:00 del día siguiente.
+import { Movimiento, Tema } from "../tema.slint";
+import { Mono, Panel, Pulsable, Texto } from "../componentes.slint";
+import { Arrastre } from "../arrastre.slint";
+import { DatosHome, NombreDia } from "home_datos.slint";
+import { Latidos, Pulso } from "pomodoro_luna.slint";
+
+component NombreBloque inherits Pulsable {
+    in property <NombreDia> dato;
+    property <color> tinta: root.encima ? Tema.texto-fuerte : #8F96AD;
+
+    nombre: "Pomodoro: " + root.dato.nombre;
+    height: 18px;
+    clip: true;
+    animate tinta { duration: Movimiento.rapido; }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: 4px;
+        height: 16px;
+        y: 0px;
+        Texto {
+            text: root.dato.nombre;
+            color: root.tinta;
+            font-size: 11px;
+            max-width: root.width - (root.dato.mas != "" ? 20px : 0px);
+            accessible-role: none;
+        }
+        if root.dato.mas != "": Texto {
+            text: root.dato.mas;
+            color: root.tinta;
+            font-size: 11px;
+            overflow: clip;
+            accessible-role: none;
+        }
+    }
+}
+
+component NombreCita inherits Pulsable {
+    in property <NombreDia> dato;
+
+    nombre: root.dato.nombre + ", " + DatosHome.hora(root.dato.minuto);
+    Rectangle {
+        x: 0px;
+        width: 1px;
+        background: #5A5A5A;
+    }
+    Rectangle {
+        x: 8px;
+        y: 0px;
+        width: min(texto.preferred-width + 6px, parent.width - 8px);
+        height: 16px;
+        background: #0C0C0C;
+        texto := Texto {
+            x: 0px;
+            width: parent.width - 6px;
+            text: root.dato.nombre;
+            color: #B8B8B8;
+            font-size: 12px;
+            accessible-role: none;
+        }
+    }
+}
+
+export component TuDia inherits Panel {
+    in property <bool> angosta;
+
+    property <length> vano: max(120px, self.width - 38px);
+    // Los minutos que se ven: los que quepan sin cambiar el tamaño de los puntos.
+    property <float> ve: max(120, floor(root.vano / 1.02px / 120) * 120);
+    property <length> escala: root.vano / root.ve;
+    property <float> tope: 1680 - root.ve;
+    property <float> vista: clamp(round(DatosHome.desde >= 0 ? DatosHome.desde
+        : DatosHome.hoy-se-ve ? floor((DatosHome.ahora - (root.angosta ? 110 : 210)) / 10) * 10
+        : 420), 0, root.tope);
+    property <length> alto-nombres: DatosHome.filas > 0 ? DatosHome.filas * 18px + 6px : 0px;
+    property <length> alto-puntos: 100 * root.escala;
+    // El minuto que se señala, o -1.
+    property <int> mira: -1;
+    property <string> mirado: DatosHome.quien(root.mira, DatosHome.version);
+    property <bool> con-dedo;
+
+    function correr(a: float) {
+        DatosHome.desde = clamp(round(a), 0, root.tope);
+    }
+
+    height: 74px + root.alto-nombres + root.alto-puntos;
+    accessible-role: groupbox;
+    accessible-label: "Tu día, un punto por minuto";
+
+    Latidos { }
+
+    HorizontalLayout {
+        x: 19px;
+        y: 13px;
+        width: root.vano;
+        height: 18px;
+        spacing: 10px;
+
+        Texto {
+            horizontal-stretch: 0;
+            text: "Tu día";
+            color: Tema.texto-claro;
+            font-weight: 500;
+            overflow: clip;
+            accessible-role: text;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            if DatosHome.desde >= 0 || DatosHome.dia != 0: Pulsable {
+                x: 0px;
+                width: 66px;
+                height: 26px;
+                radio: 13px;
+                border-radius: 13px;
+                background: self.encima ? #1A1A1A : #1C1C1C;
+                nombre: "Volver a la hora de ahora";
+                pulsado => { DatosHome.ver-dia(0); }
+                Rectangle {
+                    x: 9px;
+                    width: 7px;
+                    height: 7px;
+                    border-radius: 3.5px;
+                    background: Tema.luz;
+                }
+                Texto {
+                    x: 23px;
+                    text: "Ahora";
+                    color: parent.encima ? Tema.texto-fuerte : Tema.texto-claro;
+                    font-size: 12px;
+                    accessible-role: none;
+                }
+            }
+        }
+        if DatosHome.total != "": HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 7px;
+                    height: 7px;
+                    border-radius: 3.5px;
+                    background: #BFC3D0;
+                }
+            }
+            Texto {
+                horizontal-stretch: 0;
+                text: DatosHome.total;
+                color: Tema.texto-medio;
+                font-size: 12px;
+                overflow: clip;
+                accessible-role: text;
+            }
+        }
+    }
+
+    foco := FocusScope {
+        x: 19px;
+        y: 39px;
+        width: root.vano;
+        height: ventana.height;
+        accessible-role: slider;
+        accessible-label: "Desliza para ver otras horas";
+        accessible-description: DatosHome.resumen;
+        key-pressed(evento) => {
+            if (evento.text == Key.LeftArrow) {
+                root.correr(root.vista - 60);
+                return accept;
+            }
+            if (evento.text == Key.RightArrow) {
+                root.correr(root.vista + 60);
+                return accept;
+            }
+            if (evento.text == Key.Home) {
+                DatosHome.desde = -1;
+                return accept;
+            }
+            reject
+        }
+    }
+
+    ventana := Rectangle {
+        x: 19px;
+        y: 39px;
+        width: root.vano;
+        height: root.alto-nombres + root.alto-puntos + 22px;
+        clip: true;
+
+        zona := TouchArea {
+            property <float> desde-vista;
+            mouse-cursor: self.pressed ? grabbing : grab;
+
+            function mirar() {
+                let y = self.mouse-y - root.alto-nombres;
+                if (root.con-dedo || y < 0 || y >= root.alto-puntos) {
+                    root.mira = -1;
+                } else {
+                    let columna = clamp(floor((self.mouse-x - cinta.x) / root.escala / 10), 0, 167);
+                    root.mira = columna * 10 + clamp(floor(y / root.alto-puntos * 10), 0, 9);
+                }
+            }
+
+            pointer-event(evento) => {
+                if (evento.kind == PointerEventKind.down) {
+                    self.desde-vista = root.vista;
+                } else if (evento.kind == PointerEventKind.up || evento.kind == PointerEventKind.cancel) {
+                    root.con-dedo = false;
+                } else if (evento.kind == PointerEventKind.move) {
+                    if (self.pressed && abs(self.mouse-x - self.pressed-x) > 3px) {
+                        root.con-dedo = true;
+                    }
+                    if (root.con-dedo) {
+                        root.correr(self.desde-vista - (self.mouse-x - self.pressed-x) / root.escala);
+                    }
+                    self.mirar();
+                }
+            }
+            changed has-hover => {
+                if (!self.has-hover) {
+                    root.mira = -1;
+                }
+            }
+            // Un paso de la rueda son 60 px aquí y 100 en el navegador.
+            scroll-event(evento) => {
+                let paso = evento.delta-x != 0 ? evento.delta-x : evento.delta-y;
+                root.correr(root.vista - paso / 60px * 80);
+                root.mira = -1;
+                accept
+            }
+        }
+
+        cinta := Rectangle {
+            x: round(-root.vista * root.escala / 1phx) * 1phx;
+            y: 0px;
+            width: 1680 * root.escala;
+            height: 100%;
+            animate x {
+                duration: root.con-dedo ? 0ms : Movimiento.lento;
+                easing: Movimiento.curva;
+            }
+
+            for dato in DatosHome.bloques: NombreBloque {
+                x: dato.x * parent.width;
+                y: 0px;
+                width: dato.ancho * parent.width;
+                dato: dato;
+                pulsado => { root.mira = dato.minuto; }
+            }
+            for dato in DatosHome.citas: NombreCita {
+                x: dato.x * parent.width;
+                y: dato.fila * 18px;
+                width: dato.ancho * parent.width;
+                height: root.alto-nombres - self.y;
+                dato: dato;
+                pulsado => { root.mira = dato.minuto; }
+            }
+
+            Rectangle {
+                y: root.alto-nombres;
+                height: root.alto-puntos;
+                accessible-role: image;
+                accessible-label: DatosHome.resumen;
+
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    image-fit: fill;
+                    source: DatosHome.dibujar(
+                        round(self.width / 1phx), round(self.height / 1phx), DatosHome.version);
+                }
+
+                if DatosHome.hoy-se-ve: Rectangle {
+                    // El aro que se abre y se apaga cada dos segundos.
+                    property <float> va: min(1, mod(Pulso.ms, 2000) / 1600);
+                    property <float> sale: 1 - (1 - self.va) * (1 - self.va);
+                    x: (floor(DatosHome.ahora / 10) * 10 + 5) * root.escala;
+                    y: (mod(DatosHome.ahora, 10) * 10 + 5) * root.escala;
+                    width: 0px;
+                    height: 0px;
+                    Rectangle {
+                        width: 7.2 * root.escala * (1 + 2.4 * parent.sale);
+                        height: self.width;
+                        border-radius: self.width / 2;
+                        background: Tema.luz;
+                        opacity: 0.7 * (1 - parent.sale);
+                    }
+                    Rectangle {
+                        width: 9.6 * root.escala;
+                        height: self.width;
+                        border-radius: self.width / 2;
+                        background: Tema.luz;
+                    }
+                }
+
+                suelta := DropArea {
+                    can-drop(evento) => {
+                        Arrastre.mover(
+                            self.absolute-position.x + evento.position.x,
+                            self.absolute-position.y + evento.position.y);
+                        Arrastre.abrir(evento.data) != "" ? DragAction.move : DragAction.none
+                    }
+                    dropped(evento) => {
+                        let id = Arrastre.abrir(evento.data);
+                        Arrastre.soltar();
+                        DatosHome.poner-hora(id, evento.position.x / self.width * 1680);
+                        DragAction.move
+                    }
+                }
+            }
+
+            for i in 13: Mono {
+                property <int> hora: (i + 1) * 2;
+                x: self.hora * 60 * root.escala - self.width / 2;
+                y: root.alto-nombres + root.alto-puntos + 8px;
+                height: 14px;
+                text: self.hora == 24 ? DatosHome.manana
+                    : (mod(self.hora, 24) < 10 ? "0" : "") + mod(self.hora, 24);
+                color: self.hora == 24 ? Tema.texto-claro : #7A7A7A;
+                font-size: 11px;
+            }
+        }
+
+        // Los bordes se desvanecen.
+        Rectangle {
+            x: 0px;
+            width: 3%;
+            background: @linear-gradient(90deg, #0B0B0B 0%, #0B0B0B00 100%);
+        }
+        Rectangle {
+            x: parent.width - self.width;
+            width: 3%;
+            background: @linear-gradient(90deg, #0B0B0B00 0%, #0B0B0B 100%);
+        }
+    }
+
+    if foco.has-focus: Rectangle {
+        x: foco.x - 4px;
+        y: foco.y - 4px;
+        width: foco.width + 8px;
+        height: foco.height + 8px;
+        border-width: 2px;
+        border-radius: 4px;
+        border-color: Tema.texto-claro;
+    }
+
+    if root.mirado != "": Rectangle {
+        property <float> pie: (root.mira - root.vista) / root.ve;
+        x: 19px + root.vano * self.pie
+            - (self.pie < 0.08 ? 0px : self.pie > 0.88 ? self.width : self.width / 2);
+        y: root.height - 135px - self.height;
+        width: frase.preferred-width;
+        height: 29px;
+        border-radius: 8px;
+        background: Tema.principal;
+        frase := HorizontalLayout {
+            padding-left: 11px;
+            padding-right: 11px;
+            spacing: 7px;
+            Mono {
+                text: DatosHome.hora(root.mira);
+                color: Tema.fondo;
+            }
+            Texto {
+                text: root.mirado;
+                color: Tema.fondo;
+                font-size: 12px;
+                overflow: clip;
+            }
+        }
+    }
+}

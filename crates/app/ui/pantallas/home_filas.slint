@@ -1,0 +1,362 @@
+// Las filas de Por hacer, En proceso y Hecho, y sus animaciones.
+import { Movimiento, Tema } from "../tema.slint";
+import { Icono, Iconos } from "../iconos.slint";
+import { Chico, Consejo, Latido, Marca, Mono, Pulsable, Texto } from "../componentes.slint";
+import { Arrastre, Llevable } from "../arrastre.slint";
+import { DatosHome, FaseFila, FilaHome } from "home_datos.slint";
+
+// Dónde se soltaría lo que se lleva.
+export enum Parte {
+    ninguna,
+    arriba,
+    dentro,
+    abajo,
+}
+
+// Una fila que va a su lugar, se abre al llegar y se cierra al irse. La posición
+// a la que va la dan `meta-x` y `meta-y`.
+component Movil inherits Rectangle {
+    in property <FilaHome> fila;
+    in property <length> alto;
+    in property <length> meta-x: 0px;
+    in property <length> meta-y;
+    out property <bool> se-va: root.fila.fase == FaseFila.sale;
+    out property <bool> hecha: root.fila.fase == FaseFila.llena || root.fila.fase == FaseFila.sale;
+    property <float> cierre: root.se-va ? 1 : 0;
+    property <float> llegada: 0;
+    property <bool> viaja: Arrastre.vuela != "" && Arrastre.vuela == root.fila.id && !root.hecha;
+
+    x: root.meta-x;
+    y: root.meta-y;
+    height: root.alto * (1 - root.cierre);
+    opacity: root.viaja && Arrastre.aterriza ? 0 : root.llegada * (1 - root.cierre);
+    clip: root.cierre > 0;
+    init => { self.llegada = 1; }
+
+    animate x, y, cierre, height { duration: Movimiento.medio; easing: Movimiento.curva; }
+    animate llegada {
+        duration: root.fila.fase == FaseFila.entra ? Movimiento.medio : 0ms;
+        easing: Movimiento.curva;
+    }
+
+    // Si viene de otra columna, le dice al que viaja a dónde ir. Espera un
+    // instante a que cada cosa esté en su sitio.
+    Timer {
+        interval: 1ms;
+        running: root.viaja && !Arrastre.aterriza;
+        triggered => {
+            Arrastre.aterrizar(
+                root.absolute-position.x - root.x + root.meta-x,
+                root.absolute-position.y - root.y + root.meta-y, root.width, root.alto);
+        }
+    }
+
+    // Antes de cambiarla de columna.
+    public function partir() {
+        Arrastre.partir(root.fila.id, root.fila.nombre, root.fila.ayer,
+            root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+    }
+    @children
+}
+
+// Recibe otra tarea: en medio la mete dentro y, si `con-orden`, cerca del borde
+// la pone antes o después. Va encima de la fila, y no estorba al ratón.
+component Destino inherits DropArea {
+    in property <string> id;
+    in property <bool> con-orden;
+    property <Parte> donde: Parte.ninguna;
+    out property <Parte> parte: self.has-drag ? root.donde : Parte.ninguna;
+    // Lo que se soltó sin quedar ni dentro ni al lado.
+    callback otra(id: string);
+
+    can-drop(evento) => {
+        Arrastre.mover(
+            self.absolute-position.x + evento.position.x, self.absolute-position.y + evento.position.y);
+        let lleva = Arrastre.abrir(evento.data);
+        let va = evento.position.y / self.height;
+        root.donde = lleva == root.id ? Parte.ninguna
+            : va >= 0.25 && va <= 0.75 ? Parte.dentro
+            : !root.con-orden ? Parte.ninguna
+            : va < 0.25 ? Parte.arriba : Parte.abajo;
+        lleva != "" ? DragAction.move : DragAction.none
+    }
+    dropped(evento) => {
+        let lleva = Arrastre.abrir(evento.data);
+        let donde = root.donde;
+        let suya = root.id;
+        Arrastre.soltar();
+        if (donde == Parte.dentro) {
+            DatosHome.meter(lleva, suya);
+        } else if (donde != Parte.ninguna) {
+            DatosHome.ordenar(lleva, suya, donde == Parte.abajo);
+        } else if (lleva != suya) {
+            root.otra(lleva);
+        }
+        DragAction.move
+    }
+}
+
+component Dentro inherits Rectangle {
+    width: letrero.preferred-width + 18px;
+    height: 22px;
+    border-radius: 10px;
+    background: Tema.borde-luz;
+    letrero := Texto {
+        text: "Meter dentro";
+        color: #0A0F24;
+        font-size: 11px;
+        font-weight: 600;
+        overflow: clip;
+    }
+}
+
+export component Tarjeta inherits Movil {
+    property <bool> mete: destino.parte == Parte.dentro;
+    alto: 44px;
+    accessible-role: list-item;
+    accessible-label: root.fila.nombre;
+
+    Llevable {
+        cosa: root.fila.id;
+        nombre: root.fila.nombre;
+        roja: root.fila.ayer;
+        enabled: !root.hecha;
+
+        if destino.parte == Parte.arriba || destino.parte == Parte.abajo: Rectangle {
+            x: 3px;
+            y: destino.parte == Parte.arriba ? -2px : 8px;
+            width: parent.width - 6px;
+            height: 38px;
+            border-radius: 9px;
+            background: Tema.borde-luz;
+        }
+        if root.mete: Rectangle {
+            x: -3px;
+            y: -3px;
+            width: parent.width + 6px;
+            height: 50px;
+            border-radius: 15px;
+            background: rgba(108, 140, 255, 0.22);
+        }
+        latido := Rectangle {
+            property <color> borde: Tema.borde-ayer;
+            if root.fila.ayer && !root.mete: Latido {
+                changed borde => { latido.borde = self.borde; }
+            }
+        }
+        Rectangle {
+            y: zona.has-hover ? -1px : 0px;
+            height: root.height;
+            clip: root.se-va;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: root.mete ? Tema.borde-luz : zona.has-hover ? #4A4A4A
+                : root.fila.ayer ? latido.borde : #202020;
+            background: root.mete ? Tema.fondo-acento : @linear-gradient(180deg, #141414 0%, #0F0F0F 100%);
+            animate y { duration: Movimiento.medio; easing: Movimiento.curva; }
+
+            zona := TouchArea {
+                mouse-cursor: grab;
+            }
+            HorizontalLayout {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: 42px;
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 10px;
+
+                VerticalLayout {
+                    alignment: center;
+                    Marca {
+                        puesta: root.hecha;
+                        activo: !root.hecha;
+                        opacity: 1;
+                        nombre: "Marcar como hecha: " + root.fila.nombre;
+                        pulsado => { DatosHome.terminar(root.fila.id); }
+                    }
+                }
+                Pulsable {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    radio: 4px;
+                    nombre: root.fila.nombre;
+                    pulsado => { DatosHome.abrir(root.fila.id); }
+                    Texto {
+                        width: parent.width;
+                        text: root.fila.nombre;
+                        color: root.fila.ayer ? Tema.ayer : Tema.texto-claro;
+                        font-size: 14px;
+                        font-weight: 500;
+                        accessible-role: none;
+                    }
+                }
+                if root.fila.lado != "": Mono {
+                    text: root.fila.lado;
+                    color: root.fila.ayer ? Tema.ayer : root.fila.tenue ? Tema.texto-suave : Tema.texto-claro;
+                    accessible-role: text;
+                }
+            }
+        }
+        if root.mete: Dentro {
+            x: parent.width - self.width - 9px;
+            y: parent.height - self.height - 10px;
+        }
+        destino := Destino {
+            id: root.fila.id;
+            con-orden: true;
+        }
+    }
+}
+
+export component FilaCurso inherits Movil {
+    // Su nota ya se ve: tocar el nombre abre la ficha.
+    in property <bool> a-la-vista;
+    property <bool> mete: destino.parte == Parte.dentro;
+    property <bool> elegida: root.fila.elegida;
+
+    alto: root.elegida ? 50px : 38px;
+    accessible-role: list-item;
+    accessible-label: root.fila.nombre;
+    accessible-item-selected: root.elegida;
+
+    Llevable {
+        cosa: root.fila.id;
+        nombre: root.fila.nombre;
+        roja: root.fila.ayer;
+        enabled: !root.hecha;
+
+        if root.mete: Rectangle {
+            x: -3px;
+            y: -3px;
+            width: parent.width + 6px;
+            height: parent.height + 6px;
+            border-radius: 14px;
+            background: rgba(108, 140, 255, 0.22);
+        }
+        Rectangle {
+            border-radius: 11px;
+            border-width: 1px;
+            border-color: root.mete ? Tema.borde-luz : root.elegida ? rgba(143, 166, 255, 0.3) : transparent;
+            background: root.mete ? Tema.fondo-acento
+                : root.elegida ? rgba(108, 140, 255, 0.13)
+                : zona.has-hover ? rgba(255, 255, 255, 0.04) : transparent;
+            animate background { duration: Movimiento.rapido; }
+        }
+        zona := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { DatosHome.elegir(root.fila.id); }
+        }
+        HorizontalLayout {
+            padding-left: 11px;
+            padding-right: 11px;
+            spacing: 12px;
+
+            VerticalLayout {
+                alignment: center;
+                Marca {
+                    lado: 20px;
+                    puesta: root.hecha;
+                    activo: !root.hecha;
+                    opacity: 1;
+                    nombre: "Terminar: " + root.fila.nombre;
+                    pulsado => { DatosHome.terminar(root.fila.id); }
+                }
+            }
+            Pulsable {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                radio: 4px;
+                nombre: root.fila.nombre;
+                pulsado => {
+                    if (root.elegida && root.a-la-vista) {
+                        DatosHome.abrir(root.fila.id);
+                    } else {
+                        DatosHome.pestana = "nota";
+                        DatosHome.elegir(root.fila.id);
+                    }
+                }
+                Texto {
+                    width: parent.width;
+                    text: root.fila.nombre;
+                    color: root.fila.ayer ? Tema.ayer : root.elegida ? Tema.texto-fuerte : #B8B8B8;
+                    font-size: root.elegida ? 18px : 14px;
+                    font-weight: root.elegida ? 600 : 500;
+                    letter-spacing: root.elegida ? -0.36px : 0px;
+                    accessible-role: none;
+                }
+            }
+            Mono {
+                text: root.fila.lado;
+                color: root.fila.ayer ? Tema.ayer : Tema.texto-suave;
+                accessible-role: text;
+            }
+            if root.elegida: VerticalLayout {
+                alignment: center;
+                vuelve := Chico {
+                    nombre: "Devolver a Por hacer";
+                    pulsado => {
+                        root.partir();
+                        DatosHome.devolver(root.fila.id);
+                    }
+                    Icono {
+                        width: 13px;
+                        caja-ancho: 13;
+                        grosor: 1.5;
+                        dibujo: "M5 2.5L2 5.5l3 3M2 5.5h6a3 3 0 0 1 0 6H6";
+                        tinta: vuelve.tinta;
+                    }
+                    Tooltip { Consejo { texto: "Devolver a Por hacer"; } }
+                }
+            }
+        }
+        if root.mete: Dentro {
+            x: parent.width - self.width - 9px;
+            y: parent.height - self.height - 10px;
+        }
+        destino := Destino {
+            id: root.fila.id;
+            otra(id) => { DatosHome.tomar(id); }
+        }
+    }
+}
+
+export component FilaHecha inherits Movil {
+    alto: 36px;
+    accessible-role: list-item;
+    accessible-label: root.fila.nombre;
+
+    Rectangle {
+        height: root.height;
+        border-radius: 8px;
+        background: zona.has-hover ? #141414 : transparent;
+        zona := TouchArea { }
+        HorizontalLayout {
+            height: 36px;
+            y: 0px;
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                Marca {
+                    puesta: !root.se-va;
+                    activo: !root.se-va;
+                    opacity: 1;
+                    nombre: "Volver a pendiente: " + root.fila.nombre;
+                    pulsado => {
+                        root.partir();
+                        DatosHome.volver-a-pendiente(root.fila.id);
+                    }
+                }
+            }
+            Texto {
+                horizontal-stretch: 1;
+                text: root.fila.nombre;
+                color: Tema.texto-medio;
+                accessible-role: none;
+            }
+        }
+    }
+}
