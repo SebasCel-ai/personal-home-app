@@ -1,13 +1,13 @@
 //! Proyectos: las tarjetas de todos y la página de uno.
 
-use std::{cell::Cell, cmp::Reverse, rc::Rc};
+use std::{cell::Cell, cmp::Reverse, rc::Rc, time::Duration};
 
 use chrono::NaiveDate;
 use nucleo::{
     Almacen, Detalles, Elemento, Estado, Id, Momento, Proyecto, Resultado, elementos::reglas,
     proyectos::tareas_de,
 };
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 
 use super::{
     tareas_selector::nombre_proyecto,
@@ -26,6 +26,9 @@ use crate::{
 #[path = "proyectos_pruebas.rs"]
 mod pruebas;
 
+/// Lo que tarda una fila en llegar a su lugar, y un poco más.
+const DESLIZA: Duration = Duration::from_millis(300);
+
 #[derive(Clone)]
 struct Proyectos(Rc<Interior>);
 
@@ -37,6 +40,7 @@ struct Interior {
     cajas: Rc<VecModel<CajaProyecto>>,
     tareas: Rc<VecModel<TareaProyecto>>,
     notas: Rc<VecModel<NotaProyecto>>,
+    por_ordenar: Timer,
 }
 
 impl Proyectos {
@@ -110,7 +114,7 @@ impl Proyectos {
             .iter()
             .zip(0..)
             .map(|(tarea, lugar)| fila(tarea, lugar, elementos, hoy));
-        deslizar(&i.tareas, filas.collect());
+        self.deslizar(datos, filas.collect());
         let notas = elementos
             .iter()
             .filter(|e| e.es_nota && e.proyecto == Some(proyecto.id))
@@ -119,6 +123,41 @@ impl Proyectos {
                 titulo: titulo(nota).into(),
             });
         igualar(&i.notas, notas);
+    }
+
+    /// Cada tarea conserva su fila en el modelo y solo cambia de `lugar`: así se
+    /// desliza en vez de saltar.
+    fn deslizar(&self, datos: &DatosProyectos, mut filas: Vec<TareaProyecto>) {
+        let i = &*self.0;
+        let antes: Vec<_> = i.tareas.iter().map(|fila| fila.id).collect();
+        filas.sort_by_key(|fila| {
+            antes
+                .iter()
+                .position(|id| *id == fila.id)
+                .unwrap_or(usize::MAX)
+        });
+        datos.set_quieto(false);
+        let ordenadas = filas.is_sorted_by_key(|fila| fila.lugar);
+        igualar(&i.tareas, filas);
+        if ordenadas {
+            return i.por_ordenar.stop();
+        }
+        let yo = self.clone();
+        i.por_ordenar
+            .start(TimerMode::SingleShot, DESLIZA, move || yo.ordenar());
+    }
+
+    /// Cuando ya se deslizaron, cada fila pasa al puesto en que se ve. El
+    /// teclado sigue en la misma tarea.
+    fn ordenar(&self) {
+        let mut filas: Vec<_> = self.0.tareas.iter().collect();
+        filas.sort_by_key(|fila| fila.lugar);
+        self.con_datos(|datos| {
+            let enfocada = datos.get_enfocada();
+            datos.set_quieto(true);
+            igualar(&self.0.tareas, filas);
+            datos.set_enfocar(enfocada);
+        });
     }
 
     // Todos los proyectos
@@ -256,6 +295,7 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
         cajas: Rc::default(),
         tareas: Rc::default(),
         notas: Rc::default(),
+        por_ordenar: Timer::default(),
     }));
     let datos = ventana.global::<DatosProyectos>();
     datos.set_cajas(ModelRc::from(proyectos.0.cajas.clone()));
@@ -354,17 +394,4 @@ fn en_orden(mut tareas: Vec<&Elemento>, hoy: NaiveDate) -> Vec<&Elemento> {
         (hecha, por_hacer, Reverse(t.hecha_dia))
     });
     tareas
-}
-
-/// Cada tarea conserva su fila en el modelo y solo cambia de `lugar`: así se
-/// desliza en vez de saltar.
-fn deslizar(modelo: &VecModel<TareaProyecto>, mut filas: Vec<TareaProyecto>) {
-    let antes: Vec<_> = modelo.iter().map(|fila| fila.id).collect();
-    filas.sort_by_key(|fila| {
-        antes
-            .iter()
-            .position(|id| *id == fila.id)
-            .unwrap_or(usize::MAX)
-    });
-    igualar(modelo, filas);
 }

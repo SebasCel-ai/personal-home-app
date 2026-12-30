@@ -5,7 +5,7 @@ import { BotonMas, Cabecera, Campo, Chico, Consejo, Marca, Mono, Panel, Pantalla
 import { Navegacion, Seccion } from "../navegacion.slint";
 import { DatosTareas } from "tareas_datos.slint";
 import { Escribe } from "tareas_selector.slint";
-import { CajaProyecto, DatosProyectos, PideProyectos, TareaProyecto } from "proyectos_datos.slint";
+import { CajaProyecto, DatosProyectos, ParteTarea, PideProyectos, TareaProyecto } from "proyectos_datos.slint";
 
 component TarjetaProyecto inherits Pulsable {
     in property <CajaProyecto> caja;
@@ -173,6 +173,28 @@ component FilaTareaProyecto inherits Rectangle {
     height: 36px;
     border-radius: 8px;
     background: zona.has-hover || marca.encima || abrir.encima ? #141414 : transparent;
+
+    property <string> pide: DatosProyectos.enfocar;
+    property <ParteTarea> parte: marca.enfocado ? ParteTarea.marca
+        : abrir.enfocado ? ParteTarea.nombre : ParteTarea.nada;
+    changed parte => {
+        if (root.parte != ParteTarea.nada) {
+            DatosProyectos.enfocada = root.tarea.id;
+            DatosProyectos.parte = root.parte;
+        } else if (DatosProyectos.enfocada == root.tarea.id) {
+            DatosProyectos.enfocada = "";
+        }
+    }
+    changed pide => {
+        if (root.pide != "" && root.pide == root.tarea.id) {
+            DatosProyectos.enfocar = "";
+            if (DatosProyectos.parte == ParteTarea.marca) {
+                marca.focus();
+            } else {
+                abrir.focus();
+            }
+        }
+    }
 
     zona := TouchArea { }
     HorizontalLayout {
@@ -387,7 +409,7 @@ component PaginaProyecto inherits Panel {
             for tarea in DatosProyectos.tareas: FilaTareaProyecto {
                 y: tarea.lugar * 36px;
                 tarea: tarea;
-                animate y { duration: Movimiento.medio; easing: Movimiento.curva; }
+                animate y { duration: DatosProyectos.quieto ? 0ms : Movimiento.medio; easing: Movimiento.curva; }
             }
             Escribe {
                 y: DatosProyectos.tareas.length * 36px + Tema.sube;

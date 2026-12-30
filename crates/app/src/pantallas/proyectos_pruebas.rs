@@ -90,6 +90,47 @@ fn con_proyectos(ancho: u32) -> (App, Id) {
 }
 
 #[test]
+fn tab_sigue_el_orden_que_se_ve() {
+    let (app, moon) = con_proyectos(1280);
+    app.ctx.ir(Seccion::Proyectos, Some(moon));
+    app.pasar(Duration::from_millis(400));
+    let en_el_modelo = || -> Vec<String> {
+        let filas = datos(&app).get_tareas();
+        filas.iter().map(|t| t.titulo.into()).collect()
+    };
+    let enfocada = || {
+        let id = datos(&app).get_enfocada();
+        tareas(&app)
+            .into_iter()
+            .find(|t| t.id == id)
+            .map(|t| t.titulo.to_string())
+    };
+    // Se llega con Tab a la marca de la primera, y se termina con Espacio.
+    for _ in 0..40 {
+        app.tecla(Key::Tab);
+        if enfocada().is_some() {
+            break;
+        }
+    }
+    assert_eq!(enfocada().as_deref(), Some("Vieja"));
+    app.tecla(" ");
+    app.pasar(Duration::from_millis(400));
+    assert_eq!(titulos(&app), ["Mañana", "Sin fecha", "Vieja"]);
+    assert_eq!(en_el_modelo(), titulos(&app));
+
+    // El teclado sigue en la que se terminó, y antes está la de arriba.
+    assert_eq!(enfocada().as_deref(), Some("Vieja"));
+    app.tecla(Key::Backtab);
+    assert_eq!(enfocada().as_deref(), Some("Sin fecha"));
+    // Otra vez Espacio la devuelve.
+    app.tecla(Key::Tab);
+    app.tecla(" ");
+    app.pasar(Duration::from_millis(400));
+    assert_eq!(en_el_modelo(), ["Vieja", "Mañana", "Sin fecha"]);
+    assert_eq!(enfocada().as_deref(), Some("Vieja"));
+}
+
+#[test]
 fn las_tarjetas_dicen_cuanto_va_y_lo_que_sigue() {
     let (app, moon) = con_proyectos(1280);
     let [caja, casa] = &cajas(&app)[..] else {

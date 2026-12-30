@@ -34,6 +34,9 @@ export struct NotaProyecto {
 // Quién debe recibir el teclado en cuanto se dibuje.
 export enum PideProyectos { nada, nuevo, descripcion }
 
+// Una parte de la fila de una tarea.
+export enum ParteTarea { nada, marca, nombre }
+
 // Lo que Proyectos comparte con Rust.
 export global DatosProyectos {
     // El id del proyecto que se mira, o nada para verlos todos.
@@ -59,6 +62,13 @@ export global DatosProyectos {
     in property <string> cuenta;
     in property <[TareaProyecto]> tareas;
     callback marcar(id: string);
+    // Las filas ya se deslizaron: cambian de puesto sin moverse, para que Tab
+    // siga el orden que se ve.
+    in property <bool> quieto;
+    // Dónde está el teclado, y dónde debe quedar después de ese cambio.
+    in-out property <string> enfocada;
+    in-out property <ParteTarea> parte;
+    in-out property <string> enfocar;
     in-out property <string> tarea-nueva;
     callback crear-tarea(titulo: string);
     in property <[NotaProyecto]> notas;
