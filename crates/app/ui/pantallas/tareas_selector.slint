@@ -1,0 +1,433 @@
+import { Movimiento, Tema } from "../tema.slint";
+import { Icono, Iconos } from "../iconos.slint";
+import { Campo, Chico, Globo, Mono, Opcion, Pastilla, Pulsable, Texto } from "../componentes.slint";
+import { DatosSelector, DatosTareas, DiaSelector, OpcionSelector, PiezaSelector } from "tareas_datos.slint";
+
+// Los menús de proyecto, fricción y fecha. Quien los usa pone `Selectores`, con
+// los botones, y encima de todo lo suyo un `GloboSelector` con el mismo `de`,
+// 6 px debajo. Entre los dos va un `Fuera`, para cerrar al tocar otra cosa.
+
+// Los puntos de la fricción, siempre desde la izquierda.
+export component PuntosFriccion inherits Rectangle {
+    in property <int> nivel;
+    in property <brush> tinta;
+
+    height: 6px;
+    for i in root.nivel: Rectangle {
+        x: 0.5px + i * 7px;
+        y: 0.5px;
+        width: 5px;
+        height: 5px;
+        border-radius: 2.5px;
+        background: root.tinta;
+    }
+}
+
+// Una flecha de 10 px.
+export component Flecha inherits Icono {
+    in property <bool> adelante;
+
+    width: 10px;
+    caja-ancho: 10;
+    grosor: 1.6;
+    dibujo: root.adelante ? "M3.5 1.5L7 5l-3.5 3.5" : "M6.5 1.5L3 5l3.5 3.5";
+}
+
+// Un campo que solo se nota al escribir en él.
+export component Escribe inherits Rectangle {
+    in property <string> pista;
+    in property <string> nombre;
+    in property <length> letra: Tema.cuerpo;
+    in property <length> aire: 8px;
+    in property <length> aire-izquierda: root.aire;
+    in-out property <string> texto <=> campo.texto;
+    callback cambiado(texto: string);
+    callback aceptado(texto: string);
+    forward-focus: campo;
+
+    height: 36px;
+    border-radius: 8px;
+    border-width: campo.enfocado ? 2px : 0px;
+    border-color: Tema.texto-claro;
+
+    campo := Campo {
+        x: root.aire-izquierda;
+        y: (parent.height - self.height) / 2 - Tema.sube;
+        width: parent.width - root.aire-izquierda - root.aire;
+        height: 100%;
+        pista: root.pista;
+        nombre: root.nombre;
+        letra: root.letra;
+        cambiado(texto) => { root.cambiado(texto); }
+        aceptado(texto) => { root.aceptado(texto); }
+        cancelado => { DatosTareas.escapar(); }
+    }
+}
+
+// Ocupa la ventana mientras algo está abierto. Un toque aquí lo cierra y además
+// llega a lo que hay debajo.
+export component Fuera inherits TouchArea {
+    mouse-cursor: default;
+    pointer-event(evento) => {
+        if (evento.kind == PointerEventKind.down && evento.button == PointerEventButton.left) {
+            DatosTareas.tocar-fuera(
+                self.absolute-position.x + self.mouse-x,
+                self.absolute-position.y + self.mouse-y);
+        }
+    }
+}
+
+export component Selectores inherits FlexboxLayout {
+    in property <string> de;
+    in property <[PiezaSelector]> piezas;
+
+    spacing: 6px;
+    cross-axis-line-alignment: start;
+    for pieza in root.piezas: Pastilla {
+        texto: pieza.texto;
+        nombre: pieza.nombre;
+        vacia: pieza.vacia;
+        puntos: pieza.puntos;
+        icono: pieza.campo == "proyecto" && !pieza.vacia ? Iconos.proyecto : "";
+        abierta: DatosSelector.de == root.de && DatosSelector.campo == pieza.campo;
+        accessible-expandable: true;
+        accessible-expanded: self.abierta;
+        pulsado => { DatosSelector.abrir(root.de, pieza.campo); }
+    }
+}
+
+component FilaOpcion inherits Pulsable {
+    in property <OpcionSelector> opcion;
+    in property <bool> con-proyecto;
+    in property <bool> senalada;
+    property <bool> clara: root.opcion.elegida || root.encima || root.senalada;
+
+    nombre: root.opcion.nombre;
+    height: 34px;
+    radio: 9px;
+    border-radius: 9px;
+    background: root.opcion.elegida ? Tema.fondo-acento : root.clara ? #222222 : transparent;
+    accessible-checkable: true;
+    accessible-checked: root.opcion.elegida;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        if root.con-proyecto && root.opcion.id != "": HorizontalLayout {
+            padding-right: 9px;
+            VerticalLayout {
+                alignment: center;
+                Icono {
+                    width: 13px;
+                    caja-ancho: 15;
+                    caja-alto: 13;
+                    dibujo: Iconos.proyecto;
+                    tinta: Tema.texto-suave;
+                }
+            }
+        }
+        Texto {
+            horizontal-stretch: 1;
+            text: root.opcion.nombre;
+            color: root.clara ? Tema.texto-fuerte : #B8B8B8;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            alignment: center;
+            PuntosFriccion { width: 20px; nivel: root.opcion.puntos; tinta: Tema.luz; }
+        }
+    }
+}
+
+component ListaSelector inherits Globo {
+    teclas := FocusScope {
+        property <int> senalada: -1;
+
+        init => { self.focus(); }
+        key-pressed(evento) => {
+            if (evento.text == Key.Escape) {
+                DatosTareas.escapar();
+                return accept;
+            }
+            if (evento.text == Key.DownArrow) {
+                self.senalada = min(self.senalada + 1, DatosSelector.opciones.length - 1);
+                return accept;
+            }
+            if (evento.text == Key.UpArrow) {
+                self.senalada = max(self.senalada - 1, 0);
+                return accept;
+            }
+            if ((evento.text == Key.Return || evento.text == " ") && self.senalada >= 0) {
+                DatosSelector.elegir(DatosSelector.opciones[self.senalada].id);
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            alignment: start;
+            for opcion[i] in DatosSelector.opciones: FilaOpcion {
+                opcion: opcion;
+                con-proyecto: DatosSelector.campo == "proyecto";
+                senalada: i == teclas.senalada;
+                pulsado => { DatosSelector.elegir(opcion.id); }
+            }
+            if DatosSelector.campo == "proyecto": Escribe {
+                height: 34px;
+                aire: 10px;
+                pista: "+ Nuevo proyecto";
+                nombre: "Nuevo proyecto";
+                aceptado(texto) => { DatosSelector.crear-proyecto(texto); }
+            }
+        }
+    }
+}
+
+component Dia inherits Pulsable {
+    in property <DiaSelector> dia;
+    property <color> tinta: root.dia.elegido ? Tema.fondo : root.encima ? Tema.texto-fuerte : #C4C4C4;
+
+    nombre: root.dia.nombre;
+    height: 34px;
+    radio: 9px;
+    border-radius: 9px;
+    background: root.dia.elegido ? Tema.principal
+        : root.dia.dentro ? Tema.fondo-acento
+        : root.encima ? #262626 : transparent;
+
+    Mono {
+        y: 7px;
+        height: 12px;
+        text: root.dia.numero;
+        color: root.tinta;
+    }
+    HorizontalLayout {
+        y: 23px;
+        width: self.preferred-width;
+        height: 4px;
+        spacing: 2px;
+        for _ in root.dia.puntos: Rectangle {
+            width: 3px;
+            Rectangle {
+                y: 0.5px;
+                height: 3px;
+                border-radius: 1.5px;
+                background: root.tinta;
+            }
+        }
+    }
+}
+
+component ParteHora inherits Rectangle {
+    in property <string> texto;
+    in property <bool> elegida;
+
+    y: 7px;
+    width: 15px;
+    height: 16px;
+    border-radius: 2px;
+    background: root.elegida ? Tema.acento : transparent;
+    Mono {
+        text: root.texto;
+        color: root.elegida ? Tema.texto-fuerte : Tema.texto;
+    }
+}
+
+// La hora, de 24, en dos partes. Se escribe o se cambia con las flechas.
+component CampoHora inherits Rectangle {
+    width: 130px;
+    height: 30px;
+    border-width: 1px;
+    border-color: #2A2A2A;
+    border-radius: 15px;
+    forward-focus: teclas;
+
+    if teclas.has-focus: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        border-width: 2px;
+        border-color: Tema.texto-claro;
+        border-radius: 19px;
+    }
+    teclas := FocusScope {
+        accessible-role: spinbox;
+        accessible-label: "Hora";
+        accessible-value: DatosSelector.hora + ":" + DatosSelector.minuto;
+        key-pressed(evento) => {
+            DatosSelector.tecla-hora(evento.text) ? accept : reject
+        }
+    }
+    ParteHora {
+        x: 12px;
+        texto: DatosSelector.hora;
+        elegida: teclas.has-focus && !DatosSelector.en-minuto;
+    }
+    Mono {
+        x: 27px;
+        width: 7px;
+        text: ":";
+        color: Tema.texto;
+    }
+    ParteHora {
+        x: 34px;
+        texto: DatosSelector.minuto;
+        elegida: teclas.has-focus && DatosSelector.en-minuto;
+    }
+    Icono {
+        x: 102px;
+        caja-ancho: 16;
+        grosor: 1.4;
+        dibujo: "M8 1.7a6.3 6.3 0 1 0 0 12.6 6.3 6.3 0 0 0 0-12.6zM8 4.3v3.9h2.8";
+        tinta: white;
+    }
+    TouchArea {
+        mouse-cursor: self.mouse-x > 100px ? pointer : text;
+        clicked => {
+            DatosSelector.ir-a-parte(self.mouse-x > 31px && self.mouse-x < 60px);
+            teclas.focus();
+        }
+    }
+}
+
+component FechaSelector inherits Globo {
+    aire: 12px;
+
+    teclas := FocusScope {
+        init => { self.focus(); }
+        key-pressed(evento) => {
+            if (evento.text == Key.Escape) {
+                DatosTareas.escapar();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            alignment: start;
+
+            Rectangle {
+                height: 34px;
+                border-radius: 17px;
+                background: #0A0A0A;
+                HorizontalLayout {
+                    padding: 3px;
+                    spacing: 3px;
+                    Opcion {
+                        horizontal-stretch: 1;
+                        preferred-width: 0px;
+                        min-width: 0px;
+                        height: 28px;
+                        radio: 14px;
+                        border-color: transparent;
+                        texto: "Entrega";
+                        elegida: !DatosSelector.varios-dias;
+                        pulsado => { DatosSelector.poner-varios(false); }
+                    }
+                    Opcion {
+                        horizontal-stretch: 1;
+                        preferred-width: 0px;
+                        min-width: 0px;
+                        height: 28px;
+                        radio: 14px;
+                        border-color: transparent;
+                        texto: "Varios días";
+                        elegida: DatosSelector.varios-dias;
+                        pulsado => { DatosSelector.poner-varios(true); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                padding-top: 12px;
+                padding-bottom: 12px;
+                alignment: start;
+                spacing: 6px;
+                for rapida in DatosSelector.rapidas: Opcion {
+                    texto: rapida.nombre;
+                    elegida: rapida.elegida;
+                    pulsado => { DatosSelector.elegir-rapida(rapida.id); }
+                }
+            }
+            Rectangle {
+                height: 30px;
+                Chico {
+                    x: 0px;
+                    y: 0px;
+                    nombre: "Mes anterior";
+                    activo: !DatosSelector.es-el-primero;
+                    opacity: self.activo ? 1 : 0.25;
+                    pulsado => { DatosSelector.pasar-mes(false); }
+                    Flecha { tinta: parent.tinta; }
+                }
+                Texto {
+                    y: -Tema.sube;
+                    height: 24px;
+                    text: DatosSelector.pista;
+                    color: Tema.texto-claro;
+                    font-size: 12px;
+                    accessible-role: text;
+                }
+                Chico {
+                    x: parent.width - self.width;
+                    y: 0px;
+                    nombre: "Mes siguiente";
+                    pulsado => { DatosSelector.pasar-mes(true); }
+                    Flecha { adelante: true; tinta: parent.tinta; }
+                }
+            }
+            HorizontalLayout {
+                height: 18px;
+                padding-bottom: 2px;
+                spacing: 2px;
+                for letra in ["L", "M", "X", "J", "V", "S", "D"]: Mono {
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    min-width: 0px;
+                    text: letra;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                }
+            }
+            mes := Rectangle {
+                property <length> paso: (self.width + 2px) / 7;
+                height: 178px;
+                for dia[i] in DatosSelector.dias: Dia {
+                    x: mod(i, 7) * mes.paso;
+                    y: floor(i / 7) * 36px;
+                    width: mes.paso - 2px;
+                    dia: dia;
+                    pulsado => { DatosSelector.tocar-dia(dia.dia); }
+                }
+            }
+            HorizontalLayout {
+                padding-top: 12px;
+                spacing: 10px;
+                alignment: start;
+                CampoHora { }
+                Texto {
+                    text: "Hora, si la tiene";
+                    color: Tema.texto-suave;
+                    font-size: 12px;
+                    accessible-role: text;
+                }
+            }
+        }
+    }
+}
+
+export component GloboSelector inherits Rectangle {
+    in property <string> de;
+    out property <bool> abierto: DatosSelector.de == root.de && DatosSelector.campo != "";
+    property <bool> es-fecha: DatosSelector.campo == "fecha";
+    property <int> filas: DatosSelector.opciones.length + (DatosSelector.campo == "proyecto" ? 1 : 0);
+
+    width: root.es-fecha ? 296px : 210px;
+    height: root.es-fecha ? 380px : 14px + root.filas * 34px;
+
+    // Para que un toque en los bordes no llegue a lo de abajo.
+    if root.abierto: TouchArea { }
+    if root.abierto && !root.es-fecha: ListaSelector { }
+    if root.abierto && root.es-fecha: FechaSelector { }
+}

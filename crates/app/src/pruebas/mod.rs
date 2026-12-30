@@ -154,11 +154,11 @@ impl App {
         Self { mesa, ventana, ctx }
     }
 
-    fn seccion(&self) -> Seccion {
+    pub fn seccion(&self) -> Seccion {
         self.ventana.global::<Navegacion>().get_seccion()
     }
 
-    fn aviso(&self) -> Option<(String, String)> {
+    pub fn aviso(&self) -> Option<(String, String)> {
         let datos = self.ventana.global::<DatosAviso>();
         let visto = datos.get_visto();
         visto.then(|| (datos.get_texto().into(), datos.get_accion().into()))

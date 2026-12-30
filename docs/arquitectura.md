@@ -66,6 +66,25 @@ Con varios agentes a la vez en la misma carpeta, un cambio aquí afecta a todos.
 
 `papeles.rs` conecta `crates/editor` una sola vez por ventana, con una hoja por sitio: `papeles::HOME` y `papeles::FICHA`, que sirve a la ficha y a Notas. Para mostrar un texto se pone `Editor { cual: 1; }`, importado de `papeles.slint`, y en cada refresco se llama a `Papeles::poner`. Guardar lo escrito ya está resuelto ahí. Qué se ve y cómo desplazarlo está en `crates/editor/README.md`.
 
+### Tarea nueva y selectores
+
+La ventanita de tarea nueva se ve sobre cualquier pantalla. Se abre desde Slint, con lo que ya se sepa; todo puede faltar:
+
+```slint
+import { DatosNueva } from "tareas_datos.slint";
+
+DatosNueva.abrir({ nombre: "Pagar el agua", proyecto: id, desde: "", hasta: "2026-12-28" });
+```
+
+Los días van como `2026-12-28`. Con uno solo es una entrega; con los dos, un rango. `DatosNueva.abierta` dice si está abierta y `DatosNueva.cerrar()` la cierra. Crear, avisar y abrir la ficha con «Agregar más» ya está resuelto.
+
+Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
+
+1. En Slint, `Selectores { de: "mi-pantalla"; piezas: … }` dibuja los botones. Encima de lo demás va un `GloboSelector` con el mismo `de`, 6 px debajo, y entre los dos `if globo.abierto: Fuera { }`, para que se cierre al tocar otra cosa. `NuevaTarea`, en `tareas_nueva.slint`, es el ejemplo.
+2. En Rust, `selectores.registrar("mi-pantalla", leer, poner)`: `leer` devuelve los `Detalles` de ahora y `poner` recibe cada `Cambio`. En el refresco, `tareas_selector::piezas` da el texto de los botones que se pidan.
+
+`Selectores` se crea en `pantallas/mod.rs` y se pasa a `conectar`. Solo hay un menú abierto a la vez en toda la app.
+
 ### Comparar con el diseño
 
 Al desarrollar, la app puede fingir la hora y guardar una imagen de sí misma, aunque la pantalla esté apagada:

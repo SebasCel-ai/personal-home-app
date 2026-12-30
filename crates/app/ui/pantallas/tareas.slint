@@ -1,6 +1,14 @@
-import { Cabecera, Pantalla } from "../componentes.slint";
+import { BotonMas, Cabecera, Pantalla } from "../componentes.slint";
+import { DatosTareas } from "tareas_datos.slint";
 
 export component PantallaTareas inherits Pantalla {
-    Cabecera { titulo: "Tareas"; }
+    Cabecera {
+        titulo: "Tareas";
+        Rectangle { horizontal-stretch: 1; }
+        BotonMas {
+            nombre: "Nueva tarea";
+            pulsado => { DatosTareas.nueva(); }
+        }
+    }
     Rectangle { }
 }

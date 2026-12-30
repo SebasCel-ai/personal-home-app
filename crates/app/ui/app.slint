@@ -6,6 +6,8 @@ import { Aviso } from "aviso.slint";
 import { PantallaHome } from "pantallas/home.slint";
 import { PantallaPomodoro } from "pantallas/pomodoro.slint";
 import { PantallaTareas } from "pantallas/tareas.slint";
+import { NuevaTarea } from "pantallas/tareas_nueva.slint";
+import { DatosNueva } from "pantallas/tareas_datos.slint";
 import { PantallaProyectos } from "pantallas/proyectos.slint";
 import { PantallaNotas } from "pantallas/notas.slint";
 import { PantallaRutinas } from "pantallas/rutinas.slint";
@@ -56,6 +58,9 @@ export component VentanaPrincipal inherits Window {
         if Navegacion.seccion == Seccion.rutinas: PantallaRutinas { angosta: root.angosta; }
         if Navegacion.seccion == Seccion.ajustes: PantallaAjustes { angosta: root.angosta; }
     }
+
+    // Se abre sobre cualquier pantalla.
+    if DatosNueva.abierta: NuevaTarea { }
 
     if DatosPomodoro.abierto: PantallaPomodoro { }
 

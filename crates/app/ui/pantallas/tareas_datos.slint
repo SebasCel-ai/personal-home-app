@@ -1,8 +1,100 @@
 // Sigue la cadena de `app.slint`: esta línea no se toca.
 export * from "proyectos_datos.slint";
 
-// Lo que Tareas comparte con Rust.
+// Lo que Tareas comparte con Rust. La ficha y la ventanita de tarea nueva se
+// ven sobre cualquier pantalla.
 export global DatosTareas {
     // El id de la tarea con la ficha abierta, o nada.
     in-out property <string> abierta;
+    // Abre o cierra la ventanita de tarea nueva.
+    callback nueva();
+    // Cierra lo último que se abrió: un menú, la tarea nueva o la ficha.
+    callback escapar();
+    // Se tocó fuera de lo que está abierto: se cierra, y el toque llega a lo que
+    // había debajo.
+    callback tocar-fuera(x: length, y: length);
+}
+
+// Proyecto, fricción y fecha
+
+// Un botón con una propiedad: su valor o, si está vacía, lo que falta poner.
+export struct PiezaSelector {
+    // "estado", "proyecto", "friccion" o "fecha".
+    campo: string,
+    texto: string,
+    // Lo que dice un lector de pantalla.
+    nombre: string,
+    vacia: bool,
+    puntos: int,
+}
+
+export struct OpcionSelector {
+    id: string,
+    nombre: string,
+    elegida: bool,
+    puntos: int,
+}
+
+export struct DiaSelector {
+    // Como "2026-12-28".
+    dia: string,
+    numero: string,
+    // Lo que dice un lector de pantalla.
+    nombre: string,
+    // Cuántas tareas hay, hasta cuatro.
+    puntos: int,
+    elegido: bool,
+    // Está dentro del rango elegido.
+    dentro: bool,
+}
+
+// El menú abierto. Solo hay uno a la vez en toda la app.
+export global DatosSelector {
+    // De quién es: "nueva", "ficha"…
+    in property <string> de;
+    // Qué propiedad se está cambiando, o nada si está cerrado.
+    in property <string> campo;
+    in property <[OpcionSelector]> opciones;
+
+    in property <bool> varios-dias;
+    in property <[OpcionSelector]> rapidas;
+    in property <string> pista;
+    in property <bool> es-el-primero;
+    in property <[DiaSelector]> dias;
+    // La hora que se escribe, en dos partes. "--" si falta.
+    in property <string> hora: "--";
+    in property <string> minuto: "--";
+    in property <bool> en-minuto;
+
+    // Lo cierra si ya estaba abierto.
+    callback abrir(de: string, campo: string);
+    callback cerrar();
+    callback elegir(id: string);
+    callback crear-proyecto(nombre: string);
+    callback poner-varios(varios: bool);
+    callback pasar-mes(adelante: bool);
+    callback elegir-rapida(id: string);
+    callback tocar-dia(dia: string);
+    callback ir-a-parte(minuto: bool);
+    callback tecla-hora(tecla: string) -> bool;
+}
+
+// Con qué se abre la ventanita de tarea nueva. Todo puede ir vacío.
+export struct PropuestaTarea {
+    nombre: string,
+    // El id.
+    proyecto: string,
+    // Los días como "2026-12-28". Uno solo, en cualquiera de los dos, es una entrega.
+    desde: string,
+    hasta: string,
+}
+
+export global DatosNueva {
+    in property <bool> abierta;
+    in-out property <string> nombre;
+    in property <[PiezaSelector]> piezas;
+    callback abrir(propuesta: PropuestaTarea);
+    callback cerrar();
+    // Con `seguir` abre su ficha después.
+    callback crear(seguir: bool);
 }

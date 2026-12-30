@@ -1,0 +1,86 @@
+import { Tema } from "../tema.slint";
+import { Campo, Primario, Secundario } from "../componentes.slint";
+import { DatosNueva, DatosSelector, DatosTareas } from "tareas_datos.slint";
+import { Fuera, GloboSelector, Selectores } from "tareas_selector.slint";
+
+// La ventanita de tarea nueva. Ocupa el sitio de la pantalla entera y se dibuja
+// arriba a la derecha. Se abre con `DatosNueva.abrir`.
+export component NuevaTarea inherits Rectangle {
+    property <bool> con-menu: menu.abierto;
+
+    // Sin nombre no hay nada que perder: tocar fuera la cierra.
+    if menu.abierto || nombre.texto == "": Fuera { }
+
+    foco := FocusScope {
+        x: parent.width - self.width - 20px;
+        y: 66px;
+        width: 430px;
+        height: caja.preferred-height;
+        key-pressed(evento) => {
+            if (evento.text == Key.Escape) {
+                DatosTareas.escapar();
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            border-width: 1px;
+            border-color: Tema.borde;
+            border-radius: 18px;
+            background: #111111;
+            drop-shadow-offset-y: 30px;
+            drop-shadow-blur: 90px;
+            drop-shadow-color: black;
+            accessible-role: groupbox;
+            accessible-label: "Crear tarea";
+            TouchArea { }
+        }
+        caja := VerticalLayout {
+            padding: 21px;
+
+            nombre := Campo {
+                height: 27.55px;
+                pista: "¿Qué hay que hacer?";
+                nombre: "Nombre de la tarea";
+                letra: 19px;
+                peso: 500;
+                tinta: Tema.texto-fuerte;
+                texto <=> DatosNueva.nombre;
+                aceptado => { DatosNueva.crear(false); }
+                cancelado => { DatosTareas.escapar(); }
+            }
+            HorizontalLayout {
+                padding-top: 16px;
+                botones := Selectores { de: "nueva"; piezas: DatosNueva.piezas; }
+            }
+            HorizontalLayout {
+                padding-top: 20px;
+                spacing: 8px;
+                alignment: end;
+                Secundario {
+                    height: 40px;
+                    radio: 20px;
+                    texto: "Agregar más";
+                    pulsado => { DatosNueva.crear(true); }
+                }
+                Primario {
+                    texto: "Crear";
+                    pulsado => { DatosNueva.crear(false); }
+                }
+            }
+        }
+        menu := GloboSelector {
+            x: 21px;
+            y: 21px + 27.55px + 16px + botones.height + 6px;
+            de: "nueva";
+        }
+    }
+
+    init => { nombre.focus(); }
+    changed con-menu => {
+        if (!self.con-menu) {
+            foco.focus();
+        }
+    }
+}
