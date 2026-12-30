@@ -1,9 +1,11 @@
 //! Proyectos: nombre y descripción. Sus tareas y notas los señalan.
 
+use std::collections::HashSet;
+
 use crate::{
-    Almacen, Deshacer, Error, Id, Momento, Resultado,
+    Almacen, Deshacer, Elemento, Error, Id, Momento, Resultado,
     almacen::Migracion,
-    elementos,
+    elementos::{self, reglas},
     texto::{en_una_linea, nombre_limpio, plegar},
 };
 
@@ -17,6 +19,19 @@ pub struct Proyecto {
     pub id: Id,
     pub nombre: String,
     pub descripcion: String,
+}
+
+/// Las tareas de un proyecto. Una subtarea sale por su cuenta solo si la tarea
+/// que la contiene no es del mismo proyecto.
+pub fn tareas_de(elementos: &[Elemento], proyecto: Id) -> Vec<&Elemento> {
+    let suyos: HashSet<Id> = elementos
+        .iter()
+        .filter(|e| e.proyecto == Some(proyecto))
+        .map(|e| e.id)
+        .collect();
+    reglas::tareas(elementos)
+        .filter(|e| suyos.contains(&e.id) && e.padre.is_none_or(|madre| !suyos.contains(&madre)))
+        .collect()
 }
 
 impl Almacen {
@@ -37,6 +52,11 @@ impl Almacen {
             })?
             .collect::<Result<_, _>>()?;
         Ok(proyectos)
+    }
+
+    pub fn proyecto(&self, id: Id) -> Resultado<Proyecto> {
+        let mut proyectos = self.proyectos()?.into_iter();
+        proyectos.find(|p| p.id == id).ok_or(Error::NoExiste)
     }
 
     pub fn crear_proyecto(&mut self, nombre: &str, ahora: &Momento) -> Resultado<(Id, Deshacer)> {
