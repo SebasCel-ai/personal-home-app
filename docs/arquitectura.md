@@ -8,6 +8,7 @@ App de escritorio para Windows, toda en Rust, con interfaz nativa en Slint. Qué
 | --- | --- | --- |
 | `crates/nucleo` | Tipos, reglas puras y SQLite. No conoce la interfaz. | nada del proyecto |
 | `crates/guardian` | Lee la barra del navegador al frente, decide qué está cerrado y mide el tiempo por dominio. No escribe en la base ni dibuja. | `nucleo` |
+| `crates/sistema` | El ícono junto al reloj, el arranque con Windows y que haya una sola Moon. | nada del proyecto |
 | `crates/editor` | El editor de notas en Markdown. | nada del proyecto |
 | `crates/app` | El ejecutable `moon`: ventana, pantallas y conexión con los datos. | todos los demás |
 
@@ -222,8 +223,9 @@ En `elementos/casillas.rs` y `elementos/sincronia.rs`. El texto no lleva marcas 
 - Las ventanas privadas se bloquean igual, pero no se miden. Por eso Instagram no abre en ellas.
 - El tiempo cuenta solo con esa ventana al frente. Tras 2 minutos sin teclado ni ratón solo cuenta si algo mantiene la pantalla encendida, como un video. Un hueco de más de 5 segundos entre revisiones es una suspensión y no cuenta.
 - Lo gastado se guarda cada 30 segundos, al tapar un sitio y al cerrar. Si Moon se cierra a la fuerza se pierden como mucho esos 30 segundos.
-- Si no se encuentra la barra, a los 4 segundos deja de tapar y sale un aviso en la app. En pantalla completa se conserva el último sitio leído y se tapa todo.
-- Con Moon cerrada no se bloquea nada.
+- Al tapar un sitio se pausa lo que suena en ese navegador, una vez por tapa (`sonido.rs`). Usa el control multimedia de Windows y no la tecla de pausa: así no toca otra app ni pone a sonar algo que estaba en pausa.
+- Si no se encuentra la barra, a los 4 segundos deja de tapar y sale un aviso pequeño sobre ese navegador, como mucho cada media hora. Los clics lo atraviesan. En pantalla completa se conserva el último sitio leído y se tapa todo.
+- Escondida sigue bloqueando. Si se sale de ella no se bloquea nada.
 - Límites: las páginas instaladas como app y los videos flotantes no tienen barra. Con la vista dividida de Chromium cuenta solo el lado activo.
 - `Politica` en `guardian` decide qué sitios están cerrados según el bloqueo del día, la hora y el tiempo de Instagram ya usado.
 - La app anota el día más avanzado que ha visto. Con el reloj atrasado, una espera cuenta desde ese día. Adelantar el reloj no se puede detectar sin internet.
@@ -236,6 +238,7 @@ En `elementos/casillas.rs` y `elementos/sincronia.rs`. El texto no lleva marcas 
 cargo test -p guardian --release medir -- --ignored --nocapture   # cuánto procesador gasta
 $env:MOON_EXE = "target\debug\moon.exe"                           # la app real, escondida
 cargo test -p guardian con_la_app -- --ignored --nocapture        # con MOON_DB de prueba
+cargo test -p guardian sigue_activa -- --ignored --nocapture      # arrancar escondida, volver y la X
 ```
 
 Para ver la tapa, `MOON_BLOQUEO = "tiktok.com"` con las variables de «Comparar con el diseño»: la captura es de la tapa, sin la barra del navegador, así que los tamaños son `1280x762` y `640x762`.
@@ -245,6 +248,15 @@ Para probar a mano sin mirar otros navegadores, abre uno con un perfil vacío y 
 ```powershell
 $env:MOON_NAVEGADOR_PID = (Start-Process msedge "--user-data-dir=$env:TEMP\perfil-prueba" -PassThru).Id
 ```
+
+## Siempre activa
+
+- La X esconde la ventana y Moon sigue: `residente.rs` y `crates/sistema`. Se sale con «Salir», en el ícono junto al reloj. El ícono no es el de Slint, que no muestra avisos ni dice cuándo se apaga el equipo.
+- Escondida no dibuja. Para avisar algo entonces está `residente::avisar`, que usa los avisos de Windows.
+- Hay una sola Moon por base de datos. Abrirla otra vez muestra la que ya está y termina.
+- Arranca con Windows con `--escondida`, desde la entrada `Moon` de `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Solo se crea la primera vez y después se corrige la ruta. Si la persona la apaga en Configuración, Windows lo anota en otra clave que Moon nunca toca.
+- No se registra compilada para desarrollar, con `MOON_DB` ni si la corre Cargo.
+- `una_vez`, en la base, recuerda lo que no debe repetirse: el aviso de la primera vez que se esconde y haber creado la entrada.
 
 ## Pomodoro
 

@@ -27,7 +27,7 @@ Home, Tareas, Proyectos, Notas, Rutinas y Ajustes. Todas funcionan también a 64
 ## Bloqueo
 - TikTok y YouTube, siempre. Otro sitio se agrega al instante y se quita desde mañana.
 - Instagram: 20 minutos al día desde las 19:00, con un máximo de 30. Bajar el tiempo o abrir más tarde vale ya. Subirlo o abrir más temprano se puede una vez cada 2 semanas.
-- Funciona en Helium, Chrome, Edge, Brave y Firefox, con Moon abierta. Cerrada, no bloquea nada.
+- Funciona en Helium, Chrome, Edge, Brave y Firefox, también con la ventana de Moon escondida. Si se sale de Moon no bloquea nada.
 - Instagram no abre en ventanas privadas, porque ahí no se mide el tiempo.
 - El registro de sitios guarda solo dominio y tiempo, en el equipo.
 
