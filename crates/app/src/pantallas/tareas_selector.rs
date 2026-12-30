@@ -662,16 +662,16 @@ impl Puntas for (Option<NaiveDate>, Option<NaiveDate>) {
 
 /// La hora mientras se escribe, en dos partes. Nunca queda una imposible.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct HoraEscrita {
+pub struct HoraEscrita {
     hora: Option<u32>,
     minuto: Option<u32>,
-    en_minuto: bool,
+    pub en_minuto: bool,
     /// Ya se escribió la primera cifra de esta parte.
     a_medias: bool,
 }
 
 impl HoraEscrita {
-    fn de(hora: Option<NaiveTime>) -> Self {
+    pub fn de(hora: Option<NaiveTime>) -> Self {
         Self {
             hora: hora.map(|h| h.hour()),
             minuto: hora.map(|h| h.minute()),
@@ -684,17 +684,17 @@ impl HoraEscrita {
         NaiveTime::from_hms_opt(self.hora?, self.minuto?, 0)
     }
 
-    fn partes(self) -> (String, String) {
+    pub fn partes(self) -> (String, String) {
         let parte = |valor: Option<u32>| valor.map_or("--".into(), |v| format!("{v:02}"));
         (parte(self.hora), parte(self.minuto))
     }
 
-    fn ir(&mut self, minuto: bool) {
+    pub fn ir(&mut self, minuto: bool) {
         (self.en_minuto, self.a_medias) = (minuto, false);
     }
 
     /// Falso si la tecla no es suya.
-    fn tecla(&mut self, tecla: &str) -> bool {
+    pub fn tecla(&mut self, tecla: &str) -> bool {
         let es = |otra: Key| tecla == SharedString::from(otra).as_str();
         let tope = if self.en_minuto { 60 } else { 24 };
         let valor = if self.en_minuto {
