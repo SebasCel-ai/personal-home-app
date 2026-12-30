@@ -671,13 +671,14 @@ fn procesador(proceso: HANDLE) -> f64 {
     (cien_ns(&t[2]) + cien_ns(&t[3])) / 10_000.0
 }
 
-fn gasto(que: &str, proceso: HANDLE, rato: Duration) {
+fn gasto(que: &str, proceso: HANDLE, rato: Duration) -> f64 {
     thread::sleep(Duration::from_secs(1));
     let (antes, desde) = (procesador(proceso), Instant::now());
     thread::sleep(rato);
     let usado = procesador(proceso) - antes;
     let por_ciento = usado / desde.elapsed().as_secs_f64() / 10.0;
     println!("{que}: {usado:.0} ms en {rato:?} = {por_ciento:.2} % de un núcleo");
+    por_ciento
 }
 
 /// Aunque la prueba falle, la app no queda abierta.
@@ -777,6 +778,10 @@ fn sigue_activa_escondida() {
     gasto("escondida desde el arranque", suya, Duration::from_secs(5));
     n.ir("youtube.com");
     hasta("tapa sin su ventana", &tapada);
+    n.ir("docs.rs");
+    hasta("se quita", &|| !tapada());
+    n.ir("youtube.com");
+    hasta("reusa la tapa", &tapada);
     assert!(principal().is_none());
 
     // Abrirla otra vez muestra la que ya está, y la segunda termina.
@@ -803,7 +808,9 @@ fn sigue_activa_escondida() {
     let cerrar = principal().unwrap();
     unsafe { PostMessageW(Some(cerrar.hwnd()), WM_CLOSE, WPARAM(0), LPARAM(0)) }.unwrap();
     hasta("se esconde", &|| suyas().count() == 0);
-    gasto("escondida con la X", suya, Duration::from_secs(5));
+    // Una tapa oculta no debe seguir pidiendo que la dibujen.
+    let usado = gasto("escondida con la X", suya, Duration::from_secs(5));
+    assert!(usado < 1.5, "{usado}");
     n.cerrar();
 }
 

@@ -281,6 +281,10 @@ impl Tapa {
         match self.colocable.get() {
             Some(cobertura) => {
                 cobertura.cubrir(&cubierta);
+                if anterior.is_none() {
+                    mostrar_ya_visible(&self.ventana);
+                    cobertura.ventana().no_activar();
+                }
                 self.ventana.set_a_la_vista(true);
             }
             // Así su primer cuadro ya tiene el tamaño que toca.
@@ -292,15 +296,22 @@ impl Tapa {
         motivo_nuevo
     }
 
-    /// Se oculta con Windows y no con Slint, que al mostrarla de nuevo la
-    /// activaría.
     fn ocultar(&self) {
         if let Some(cobertura) = self.colocable.get() {
             cobertura.ocultar();
+            let _ = self.ventana.hide();
         }
         self.ventana.set_a_la_vista(false);
         self.sobre.take();
     }
+}
+
+/// Slint debe saber cuándo una ventana está oculta: si cree que se ve, insiste
+/// en dibujarla en cada cuadro del monitor. Pero al mostrarla la activaría, así
+/// que antes se muestra con Windows y entonces ya no hace nada. Después hay que
+/// reponer sus estilos, que se pierden.
+fn mostrar_ya_visible(ventana: &impl ComponentHandle) {
+    let _ = ventana.show();
 }
 
 fn nueva_ventana() -> Result<VentanaBloqueo, slint::PlatformError> {

@@ -10,7 +10,7 @@ use std::{
 use guardian::{Area, Ventana};
 use slint::{ComponentHandle, Timer, TimerMode, winit_030::WinitWindowAccessor};
 
-use super::{LEJOS, SIN_ACTIVAR, numero};
+use super::{LEJOS, SIN_ACTIVAR, mostrar_ya_visible, numero};
 use crate::AvisoBloqueo;
 
 const DURA: Duration = Duration::from_secs(6);
@@ -51,8 +51,9 @@ impl Aviso {
     pub fn ocultar(&self) {
         self.sobre.take();
         self.reloj.stop();
-        if let Some(suya) = self.colocable.get() {
+        if let (Some(suya), Some(ventana)) = (self.colocable.get(), self.ventana.get()) {
             suya.ocultar();
+            let _ = ventana.hide();
         }
     }
 
@@ -67,6 +68,8 @@ impl Aviso {
             navegador,
             lugar(navegador.cliente(), medida, navegador.dpi()),
         );
+        mostrar_ya_visible(ventana);
+        suya.ser_aviso();
         let aviso = Rc::downgrade(self);
         self.reloj.start(TimerMode::SingleShot, DURA, move || {
             if let Some(aviso) = aviso.upgrade() {
@@ -99,7 +102,7 @@ impl Aviso {
                 if aviso.sobre.get().is_some() {
                     aviso.mostrar();
                 } else {
-                    suya.ocultar();
+                    aviso.ocultar();
                 }
             }
         });
