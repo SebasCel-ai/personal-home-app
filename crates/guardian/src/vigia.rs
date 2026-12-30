@@ -34,6 +34,7 @@ use crate::{
     medicion::{Medicion, Sitio},
     navegador::{Familia, Lector},
     politica::{Decision, Motivo, Politica},
+    sonido,
     ventana::{Area, Ventana},
     vigilada::{Aspecto, REVISION, REVISION_CORTA, Vigilada},
 };
@@ -78,6 +79,13 @@ pub struct Estado {
     /// El último navegador al frente, si no se le encontró la barra: ahí no se
     /// bloquea nada.
     pub sin_barra: Option<Ventana>,
+}
+
+impl Estado {
+    fn tapa(&self, navegador: Ventana, sitio: &str) -> bool {
+        let suya = |c: &Cubierta| c.navegador == navegador && c.sitio == sitio;
+        self.cubiertas.iter().any(suya)
+    }
 }
 
 #[derive(Default)]
@@ -249,12 +257,16 @@ impl Drop for Escucha {
     }
 }
 
+pub(crate) type SigueTapado = Box<dyn Fn() -> bool + Send>;
+
 /// Lo que cambia en las pruebas.
 pub(crate) struct Opciones {
     /// Vigila solo ese proceso, aunque su programa no sea un navegador.
     pub solo_proceso: Option<u32>,
     pub al_frente: Box<dyn Fn() -> Option<Ventana> + Send>,
     pub raton: Box<dyn Fn() -> Option<(i32, i32)> + Send>,
+    /// Se tapó un sitio en ese navegador. Lo segundo dice si sigue tapado.
+    pub al_tapar: Box<dyn Fn(Ventana, SigueTapado) + Send>,
 }
 
 impl Default for Opciones {
@@ -266,6 +278,7 @@ impl Default for Opciones {
                 .map(|pid| pid.trim().parse().unwrap_or(0)),
             al_frente: Box::new(Ventana::al_frente),
             raton: Box::new(donde_esta_el_raton),
+            al_tapar: Box::new(sonido::pausar),
         }
     }
 }
@@ -542,9 +555,20 @@ impl Vigia {
             let tapas = &compartido.tapas;
             !tapas.iter().any(|tapa| tapa.pegada_a(c.navegador))
         });
+        let nuevas: Vec<_> = estado
+            .cubiertas
+            .iter()
+            .filter(|c| !compartido.estado.tapa(c.navegador, &c.sitio))
+            .map(|c| (c.navegador, c.sitio.clone()))
+            .collect();
         let cambio = compartido.estado != estado;
         compartido.estado = estado;
         drop(compartido);
+        for (navegador, sitio) in nuevas {
+            let suyo = self.compartido.clone();
+            let sigue = move || tomar(&suyo).estado.tapa(navegador, &sitio);
+            (self.opciones.al_tapar)(navegador, Box::new(sigue));
+        }
         if cambio || destapado {
             (self.aviso)();
         }

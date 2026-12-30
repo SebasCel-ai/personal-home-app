@@ -3,17 +3,26 @@
 
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT},
-        Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
+        Foundation::{COLORREF, CloseHandle, HWND, LPARAM, POINT, RECT},
+        Graphics::Dwm::{
+            DWMWA_CLOAKED, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmGetWindowAttribute,
+            DwmSetWindowAttribute,
+        },
         Graphics::Gdi::{
             ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO,
             MonitorFromWindow,
         },
+        Storage::EnhancedStorage::PKEY_AppUserModel_ID,
+        System::Com::StructuredStorage::PropVariantToString,
         System::Threading::{
             OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
             QueryFullProcessImageNameW,
         },
-        UI::{HiDpi::GetDpiForWindow, WindowsAndMessaging::*},
+        UI::{
+            HiDpi::GetDpiForWindow,
+            Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow},
+            WindowsAndMessaging::*,
+        },
     },
     core::{BOOL, PWSTR},
 };
@@ -186,6 +195,18 @@ impl Ventana {
         ruta.rsplit('\\').next().map(str::to_lowercase)
     }
 
+    /// Con el que Windows agrupa las ventanas de una app, si lo puso.
+    pub(crate) fn identificador(self) -> Option<String> {
+        let mut texto = [0u16; 256];
+        unsafe {
+            let datos: IPropertyStore = SHGetPropertyStoreForWindow(self.hwnd()).ok()?;
+            let valor = datos.GetValue(&PKEY_AppUserModel_ID).ok()?;
+            PropVariantToString(&valor, &mut texto).ok()?;
+        }
+        let largo = texto.iter().position(|letra| *letra == 0)?;
+        (largo > 0).then(|| String::from_utf16_lossy(&texto[..largo]))
+    }
+
     pub(crate) fn clase(self) -> String {
         let mut texto = [0u16; 256];
         let largo = unsafe { GetClassNameW(self.hwnd(), &mut texto) };
@@ -298,6 +319,27 @@ impl Ventana {
             let estilo = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE);
             let nuevo = estilo | WS_EX_NOACTIVATE.0 as isize;
             SetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE, nuevo);
+        }
+    }
+
+    /// Para un aviso pequeño: los clics pasan a lo que tiene debajo y lleva las
+    /// esquinas de Windows.
+    pub fn ser_aviso(self) {
+        self.no_activar();
+        let redondas = DWMWCP_ROUND;
+        unsafe {
+            let estilo = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE);
+            let nuevo = estilo | (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW).0 as isize;
+            SetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE, nuevo);
+            // Una ventana con capas no se ve hasta decir cuánto.
+            let _ = SetLayeredWindowAttributes(self.hwnd(), COLORREF(0), 255, LWA_ALPHA);
+            // Antes de Windows 11 quedan rectas.
+            let _ = DwmSetWindowAttribute(
+                self.hwnd(),
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                (&raw const redondas).cast(),
+                size_of_val(&redondas) as u32,
+            );
         }
     }
 

@@ -209,6 +209,8 @@ struct Prueba {
     al_frente: Arc<AtomicIsize>,
     raton: Arc<Mutex<Option<(i32, i32)>>>,
     avisos: Arc<AtomicUsize>,
+    /// Los navegadores en que se pidió la pausa, en orden.
+    pausas: Arc<Mutex<Vec<Ventana>>>,
 }
 
 impl Prueba {
@@ -217,6 +219,8 @@ impl Prueba {
         let al_frente = Arc::new(AtomicIsize::new(0));
         let avisos = Arc::new(AtomicUsize::new(0));
         let (f, a) = (al_frente.clone(), avisos.clone());
+        let pausas = Arc::new(Mutex::new(Vec::new()));
+        let suyas = pausas.clone();
         let raton = Arc::new(Mutex::new(None));
         let suyo = raton.clone();
         let opciones = Opciones {
@@ -225,6 +229,10 @@ impl Prueba {
                 Some(Ventana(f.load(Ordering::SeqCst))).filter(|v| v.0 != 0)
             }),
             raton: Box::new(move || *suyo.lock().unwrap()),
+            al_tapar: Box::new(move |navegador, sigue| {
+                assert!(sigue(), "recién tapado");
+                suyas.lock().unwrap().push(navegador);
+            }),
         };
         // UI Automation falla si varios hilos lo estrenan a la vez. La app solo
         // tiene un guardián.
@@ -240,6 +248,7 @@ impl Prueba {
             al_frente,
             raton,
             avisos,
+            pausas,
         }
     }
 
@@ -255,6 +264,12 @@ impl Prueba {
             .iter()
             .map(|n| cubiertas.iter().find(|c| c.navegador == n.ventana).cloned())
             .collect()
+    }
+
+    /// Cuántas veces se pidió pausar esa ventana.
+    fn pausas(&self, n: &Navegador) -> usize {
+        let pausas = self.pausas.lock().unwrap();
+        pausas.iter().filter(|v| **v == n.ventana).count()
     }
 
     /// Espera a que se cumpla y devuelve cuánto tardó.
@@ -543,6 +558,31 @@ fn la_tapa_cede_el_sitio_a_las_barras_que_se_deslizan() {
 }
 
 #[test]
+fn pide_la_pausa_una_vez_por_cada_tapa() {
+    let lugar = area(LEJOS, LEJOS + 15_000, 800, 700);
+    let n = Navegador::abrir(lugar, "youtube.com/watch?v=a");
+    let p = Prueba::nueva(std::process::id());
+    p.poner_al_frente(n.ventana);
+    p.hasta("tapa", || p.de(&[&n])[0].is_some());
+    assert_eq!(p.pausas(&n), 1);
+    // Moverla, otro video del mismo sitio o usar otra app no la repiten.
+    n.mover(area(LEJOS + 90, LEJOS + 15_000, 900, 700));
+    n.ir("youtube.com/watch?v=b");
+    p.poner_al_frente(Ventana(0));
+    thread::sleep(Duration::from_millis(1500));
+    assert_eq!(p.pausas(&n), 1);
+    // Otro sitio cerrado, o volver a este después de salir, sí.
+    n.ir("tiktok.com");
+    p.hasta("otro sitio", || p.pausas(&n) == 2);
+    n.ir("docs.rs");
+    p.hasta("sale", || p.de(&[&n]) == [None]);
+    assert_eq!(p.pausas(&n), 2);
+    n.ir("tiktok.com");
+    p.hasta("vuelve", || p.pausas(&n) == 3);
+    n.cerrar();
+}
+
+#[test]
 fn sin_barra_avisa_y_no_tapa() {
     let n = Navegador::abrir(area(LEJOS, LEJOS + 9000, 800, 700), "youtube.com");
     let p = Prueba::nueva(std::process::id());
@@ -693,6 +733,76 @@ fn con_barras_que_se_deslizan(
     assert_eq!(encima().unwrap().cliente(), lugar, "no cambia de tamaño");
     s.n.cerrar();
     hasta("se quita al cerrar", &|| tapas().is_empty());
+}
+
+/// Moon arranca escondida, tapa igual, vuelve al abrirla otra vez y la X la
+/// esconde. Necesita lo mismo que `con_la_app`.
+#[test]
+#[ignore = "necesita la app compilada"]
+fn sigue_activa_escondida() {
+    en_pixeles_reales();
+    let programa = std::env::var_os("MOON_EXE").expect("falta MOON_EXE");
+    let abrir = |argumentos: &[&str]| {
+        Command::new(&programa)
+            .args(argumentos)
+            .env("MOON_NAVEGADOR_PID", std::process::id().to_string())
+            .env("MOON_CAPTURA", "")
+            .spawn()
+            .map(CierraAlSoltar)
+            .unwrap()
+    };
+    let n = Navegador::abrir(area(LEJOS, LEJOS, 1280, 844), "docs.rs");
+    let mut app = abrir(&["--escondida"]);
+    let (id, suya) = (app.0.id(), HANDLE(app.0.as_raw_handle()));
+    let suyas = || {
+        let todas = Ventana::todas().into_iter();
+        todas.filter(move |v| v.proceso() == id && v.a_la_vista())
+    };
+    let principal = || suyas().find(|v| v.titulo() == "Moon");
+    let tapada = || suyas().any(|v| v.titulo().ends_with("está bloqueado"));
+    let hasta = |que: &str, cumple: &dyn Fn() -> bool| {
+        let desde = Instant::now();
+        while !cumple() {
+            assert!(desde.elapsed() < Duration::from_secs(12), "nunca: {que}");
+            thread::sleep(Duration::from_millis(5));
+            let frente = Ventana::al_frente().map(Ventana::proceso);
+            assert_ne!(frente, Some(id), "Moon tomó el foco");
+        }
+        println!("{que}: {:?}", desde.elapsed());
+    };
+    thread::sleep(Duration::from_secs(3));
+    assert_eq!(suyas().count(), 0, "arranca sin mostrar nada");
+    gasto("escondida desde el arranque", suya, Duration::from_secs(5));
+    n.ir("youtube.com");
+    hasta("tapa sin su ventana", &tapada);
+    assert!(principal().is_none());
+
+    // Abrirla otra vez muestra la que ya está, y la segunda termina.
+    let otra_vez = |que: &str| {
+        let mut segunda = abrir(&[]);
+        hasta(que, &|| principal().is_some());
+        let desde = Instant::now();
+        while segunda.0.try_wait().unwrap().is_none() {
+            assert!(desde.elapsed() < Duration::from_secs(6), "la segunda sigue");
+            thread::sleep(Duration::from_millis(20));
+        }
+    };
+    otra_vez("vuelve desde el arranque");
+    for _ in 0..2 {
+        let cerrar = principal().unwrap();
+        unsafe { PostMessageW(Some(cerrar.hwnd()), WM_CLOSE, WPARAM(0), LPARAM(0)) }.unwrap();
+        hasta("la X la esconde", &|| principal().is_none());
+        assert!(app.0.try_wait().unwrap().is_none(), "sigue activa");
+        assert!(tapada(), "sigue tapando");
+        otra_vez("vuelve después de la X");
+    }
+    n.ir("docs.rs");
+    hasta("destapa", &|| !tapada());
+    let cerrar = principal().unwrap();
+    unsafe { PostMessageW(Some(cerrar.hwnd()), WM_CLOSE, WPARAM(0), LPARAM(0)) }.unwrap();
+    hasta("se esconde", &|| suyas().count() == 0);
+    gasto("escondida con la X", suya, Duration::from_secs(5));
+    n.cerrar();
 }
 
 /// La app de verdad, escondida como en las capturas, tapando navegadores falsos.
