@@ -1,8 +1,414 @@
-import { Tema } from "../tema.slint";
+// El pomodoro cubre la app entera. Mientras corre, solo se sale al pausar.
+import { Movimiento, Tema } from "../tema.slint";
+import { Icono, Iconos } from "../iconos.slint";
+import { Marca, Mono, Primario, Pulsable, Redondo, Texto } from "../componentes.slint";
+import { DatosPomodoro, FasePomodoro, PasoPomodoro, TareaPomodoro } from "pomodoro_datos.slint";
+import { Cuadros, Latidos, Luna, TintaLuna } from "pomodoro_luna.slint";
 
-// Cubre la app entera mientras `DatosPomodoro.abierto`.
+component Otro inherits Pulsable {
+    in property <string> texto;
+
+    nombre: root.texto;
+    height: 48px;
+    preferred-width: letrero.preferred-width + 54px;
+    min-width: self.preferred-width;
+    horizontal-stretch: 0;
+    radio: 24px;
+    border-radius: 24px;
+    border-width: 1px;
+    border-color: root.encima ? Tema.texto-suave : Tema.borde-boton;
+    letrero := Texto {
+        text: root.texto;
+        color: Tema.texto-claro;
+        font-size: 14px;
+        font-weight: 500;
+        accessible-role: none;
+    }
+}
+
+component Grande inherits Primario {
+    alto: 48px;
+    aire: 26px;
+    letra: 14px;
+}
+
+component Chapa inherits Pulsable {
+    in property <string> texto;
+
+    height: 28px;
+    width: letrero.preferred-width + 22px;
+    radio: 14px;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: root.encima ? Tema.texto-suave : #303030;
+    letrero := Texto {
+        y: (parent.height - self.height) / 2 - Tema.sube;
+        text: root.texto;
+        color: root.encima ? Tema.texto-fuerte : #B8B8B8;
+        font-size: 12px;
+        accessible-role: none;
+    }
+}
+
+component Paso inherits VerticalLayout {
+    in property <PasoPomodoro> dato;
+
+    if root.dato.subtitulo != "": Texto {
+        height: 31px;
+        text: root.dato.subtitulo;
+        color: Tema.texto-suave;
+        font-size: 12px;
+        font-weight: 500;
+        vertical-alignment: bottom;
+        accessible-role: text;
+    }
+    Pulsable {
+        height: 32px;
+        radio: 4px;
+        nombre: root.dato.nombre;
+        accessible-checkable: true;
+        accessible-checked: root.dato.hecho;
+        pulsado => { DatosPomodoro.marcar-paso(root.dato.id, root.dato.casilla, !root.dato.hecho); }
+
+        // El toque es de toda la fila: el círculo solo se dibuja.
+        Rectangle {
+            x: 0px;
+            width: 16px;
+            height: 16px;
+            // Las subtareas son redondas y las casillas de una nota, cuadradas.
+            border-radius: root.dato.casilla < 0 ? 8px : 5px;
+            border-width: Math.floor(1.5px / 1phx) * 1phx;
+            border-color: root.dato.hecho ? Tema.texto-claro : parent.encima ? Tema.texto-fuerte : #6A6A6A;
+            background: root.dato.hecho ? Tema.texto-claro : transparent;
+            animate background, border-color { duration: Movimiento.rapido; }
+            Icono {
+                width: 10px;
+                caja-ancho: 10;
+                grosor: 1.8;
+                dibujo: Iconos.hecho;
+                tinta: root.dato.hecho ? Tema.fondo : transparent;
+            }
+        }
+        Texto {
+            x: 28px;
+            width: parent.width - 28px;
+            text: root.dato.nombre;
+            color: root.dato.hecho ? Tema.texto-suave : Tema.texto-claro;
+            font-size: 14px;
+            accessible-role: none;
+        }
+    }
+}
+
+component Tarea inherits VerticalLayout {
+    in property <TareaPomodoro> dato;
+    property <bool> quieto: DatosPomodoro.fase == FasePomodoro.quieto;
+    property <bool> desplegada: DatosPomodoro.desplegada != "" && DatosPomodoro.desplegada == root.dato.id;
+
+    alignment: start;
+
+    Rectangle {
+        height: 48px;
+        border-radius: 12px;
+        opacity: root.dato.incluida ? 1 : 0.4;
+        background: root.desplegada ? rgba(108, 140, 255, 0.1)
+            : zona.has-hover ? rgba(255, 255, 255, 0.04) : transparent;
+        animate background, opacity { duration: Movimiento.rapido; }
+        zona := TouchArea { }
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 14px;
+            VerticalLayout {
+                alignment: center;
+                Marca {
+                    lado: 22px;
+                    puesta: root.dato.hecha;
+                    nombre: (root.dato.hecha ? "No está hecha: " : "Hecha: ") + root.dato.nombre;
+                    pulsado => { DatosPomodoro.marcar(root.dato.id, !root.dato.hecha); }
+                }
+            }
+            Pulsable {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                radio: 4px;
+                activo: !root.quieto;
+                nombre: root.dato.nombre;
+                accessible-expandable: !root.quieto;
+                accessible-expanded: root.desplegada;
+                pulsado => { DatosPomodoro.desplegar(root.dato.id); }
+                Texto {
+                    width: parent.width;
+                    text: root.dato.nombre;
+                    color: root.dato.hecha ? Tema.texto-suave : Tema.texto-fuerte;
+                    font-size: 17px;
+                    font-weight: 500;
+                    accessible-role: none;
+                }
+            }
+            if root.quieto: VerticalLayout {
+                alignment: center;
+                Chapa {
+                    texto: root.dato.incluida ? "Quitar" : "Incluir";
+                    nombre: self.texto + ": " + root.dato.nombre;
+                    pulsado => { DatosPomodoro.alternar(root.dato.id); }
+                }
+            }
+        }
+    }
+    if root.desplegada && (DatosPomodoro.texto != "" || DatosPomodoro.pasos.length > 0): VerticalLayout {
+        padding-left: 48px;
+        padding-right: 14px;
+        padding-top: 2px;
+        padding-bottom: 12px;
+        if DatosPomodoro.texto != "": VerticalLayout {
+            padding-bottom: 8px;
+            Text {
+                text: DatosPomodoro.texto;
+                color: Tema.texto-medio;
+                font-size: 14px;
+                // Geist trae 1,3 y el diseño usa 1,6.
+                line-height-factor: 1.2308;
+                wrap: word-wrap;
+                accessible-role: text;
+            }
+        }
+        for paso in DatosPomodoro.pasos: Paso { dato: paso; }
+    }
+}
+
+component Cifra inherits Mono {
+    color: Tema.texto-fuerte;
+    font-size: 68px;
+    font-weight: 500;
+    letter-spacing: -4.08px;
+}
+
+component LunaGrande inherits Rectangle {
+    in property <length> lado;
+    // Al abrir se vacía por filas, de arriba abajo.
+    property <int> bajan: DatosPomodoro.fase == FasePomodoro.quieto ? 0 : 12;
+
+    width: root.lado;
+    height: root.lado;
+    accessible-role: image;
+    accessible-label: "Luna al " + DatosPomodoro.por-ciento + " %";
+
+    Timer {
+        interval: 33ms;
+        running: root.bajan < 12;
+        triggered => { root.bajan += 1; }
+    }
+    Luna { dibujo: DatosPomodoro.luna; }
+    if root.bajan < 12: Rectangle {
+        for onda[i] in DatosPomodoro.ondas: Rectangle {
+            visible: 11 - i >= root.bajan;
+            Cuadros { commands: onda.clara; fill: TintaLuna.clara; }
+            Cuadros { commands: onda.azul; fill: Tema.acento; }
+        }
+    }
+}
+
+component Mando inherits VerticalLayout {
+    in property <length> tope-lista;
+    property <bool> quieto: DatosPomodoro.fase == FasePomodoro.quieto;
+
+    width: 440px;
+    alignment: start;
+
+    Texto {
+        height: 22px;
+        text: DatosPomodoro.fase == FasePomodoro.corre ? "En pomodoro"
+            : DatosPomodoro.fase == FasePomodoro.pausa ? "En pausa"
+            : DatosPomodoro.fase == FasePomodoro.descanso ? "Terminaste. Descansa"
+            : "Tu próximo pomodoro";
+        color: Tema.texto-medio;
+        font-size: 14px;
+        vertical-alignment: top;
+        accessible-role: text;
+    }
+    Rectangle {
+        height: 78px;
+        // En partes: juntas, la letra sube los dos puntos y el diseño no.
+        tiempo := HorizontalLayout {
+            x: -4px;
+            width: self.preferred-width;
+            alignment: start;
+            accessible-role: text;
+            accessible-label: DatosPomodoro.quedan;
+            Cifra { text: DatosPomodoro.minutos; }
+            Cifra { text: ":"; }
+            Cifra { text: DatosPomodoro.segundos; }
+        }
+        if root.quieto: HorizontalLayout {
+            x: tiempo.x + tiempo.preferred-width + 18px;
+            width: 90px;
+            height: 40px;
+            spacing: 10px;
+            Redondo {
+                nombre: "Cinco minutos menos";
+                pulsado => { DatosPomodoro.cambiar-minutos(-1); }
+                Icono {
+                    width: 14px;
+                    caja-ancho: 12;
+                    dibujo: "M2.5 6h7";
+                    tinta: Tema.texto;
+                }
+            }
+            Redondo {
+                nombre: "Cinco minutos más";
+                pulsado => { DatosPomodoro.cambiar-minutos(1); }
+                Icono {
+                    width: 14px;
+                    caja-ancho: 12;
+                    dibujo: "M2.5 6h7M6 2.5v7";
+                    tinta: Tema.texto;
+                }
+            }
+        }
+    }
+    Rectangle { height: 22px; }
+    Rectangle {
+        height: min(root.tope-lista, lista.preferred-height);
+        Flickable {
+            x: -14px;
+            width: parent.width + 28px;
+            content-width: self.width;
+            content-height: lista.preferred-height;
+            mouse-drag-pan-enabled: false;
+            lista := VerticalLayout {
+                y: 0px;
+                width: 468px;
+                height: self.preferred-height;
+                alignment: start;
+                for tarea in DatosPomodoro.tareas: Tarea { dato: tarea; }
+            }
+        }
+    }
+    Rectangle { height: 26px; }
+    HorizontalLayout {
+        height: 48px;
+        alignment: start;
+        spacing: 10px;
+        if root.quieto: Grande {
+            texto: "Empezar";
+            pulsado => { DatosPomodoro.empezar(); }
+        }
+        if DatosPomodoro.fase == FasePomodoro.corre: Otro {
+            texto: "Pausar";
+            pulsado => { DatosPomodoro.pausar(); }
+        }
+        if DatosPomodoro.fase == FasePomodoro.pausa: Grande {
+            texto: "Seguir";
+            pulsado => { DatosPomodoro.seguir(); }
+        }
+        if DatosPomodoro.fase == FasePomodoro.pausa: Otro {
+            texto: "Volver a la app";
+            pulsado => { DatosPomodoro.cerrar(); }
+        }
+        if DatosPomodoro.fase == FasePomodoro.pausa: Otro {
+            texto: "Terminar";
+            pulsado => { DatosPomodoro.terminar(); }
+        }
+        if DatosPomodoro.fase == FasePomodoro.descanso: Grande {
+            texto: "Volver a la app";
+            pulsado => { DatosPomodoro.cerrar(); }
+        }
+        if DatosPomodoro.fase == FasePomodoro.descanso: Otro {
+            texto: "Saltar descanso";
+            pulsado => { DatosPomodoro.terminar(); }
+        }
+    }
+}
+
+// Cubre la app entera mientras `DatosPomodoro.abierto`. Crece en círculo desde
+// la luna que se tocó.
 export component PantallaPomodoro inherits Rectangle {
-    background: Tema.fondo;
-    // Nada de lo que tapa recibe el ratón.
+    property <bool> angosta: root.width < 1080px;
+    property <float> crece: 0;
+    property <length> lejos: sqrt(
+        pow(max(DatosPomodoro.desde-x, root.width - DatosPomodoro.desde-x) / 1px, 2)
+        + pow(max(DatosPomodoro.desde-y, root.height - DatosPomodoro.desde-y) / 1px, 2)) * 1px;
+    property <length> radio: 18px + (root.lejos - 18px) * root.crece;
+
+    init => {
+        self.crece = 1;
+        teclas.focus();
+    }
+    animate crece { duration: Movimiento.crece; easing: cubic-bezier(0.6, 0, 0.2, 1); }
+
+    // Nada de lo que tapa recibe el ratón ni el teclado.
     TouchArea { }
+    Latidos { }
+
+    Rectangle {
+        x: root.crece < 1 ? DatosPomodoro.desde-x - root.radio : 0px;
+        y: root.crece < 1 ? DatosPomodoro.desde-y - root.radio : 0px;
+        width: root.crece < 1 ? 2 * root.radio : root.width;
+        height: root.crece < 1 ? 2 * root.radio : root.height;
+        border-radius: root.crece < 1 ? root.radio : 0px;
+        clip: root.crece < 1;
+
+        Rectangle {
+            x: -parent.x;
+            y: -parent.y;
+            width: root.width;
+            height: root.height;
+            background: @radial-gradient(
+                ellipse self.width * 0.7 self.height * 0.9 at self.width * 0.28 self.height * 0.5,
+                #0E1430 0%, #050611 46%, #000000 78%);
+
+            teclas := FocusScope {
+                key-pressed(evento) => {
+                    if (evento.text == Key.Escape) {
+                        DatosPomodoro.cerrar();
+                    }
+                    accept
+                }
+            }
+
+            if !root.angosta: HorizontalLayout {
+                alignment: center;
+                spacing: 76px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 380px;
+                        height: 316px;
+                        LunaGrande { lado: 316px; }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Mando { tope-lista: 380px; }
+                }
+            }
+            if root.angosta: VerticalLayout {
+                alignment: center;
+                spacing: 24px;
+                HorizontalLayout {
+                    alignment: center;
+                    LunaGrande { lado: 200px; }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    Mando { tope-lista: 300px; }
+                }
+            }
+            if DatosPomodoro.fase != FasePomodoro.corre: Redondo {
+                x: parent.width - 68px;
+                y: 28px;
+                nombre: "Volver a la app";
+                pulsado => { DatosPomodoro.cerrar(); }
+                Icono {
+                    width: 14px;
+                    caja-ancho: 10;
+                    grosor: 1.2;
+                    dibujo: Iconos.cerrar;
+                    tinta: Tema.texto;
+                }
+            }
+        }
+    }
 }
