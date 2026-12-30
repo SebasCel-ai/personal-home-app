@@ -29,32 +29,50 @@ pub(super) fn dentro_de(dia: NaiveDate, dias: u64) -> NaiveDate {
     dia + Days::new(dias)
 }
 
-/// El dominio de una dirección pegada, listo para guardar. Quita el protocolo,
-/// `www.`, el puerto y la ruta.
+/// El dominio de una dirección pegada o de la barra del navegador. Quita el
+/// protocolo, `www.`, el puerto y la ruta, y lo deja como lo muestra el
+/// navegador: en minúsculas y con sus ñ y tildes, también si llega como `xn--`.
+/// Una IP no es un dominio.
+///
+/// Ajustes y el guardián la usan los dos: lo que se puede agregar es justo lo
+/// que se bloquea.
 pub fn dominio_de(texto: &str) -> Option<String> {
-    let texto = texto.trim().to_lowercase();
+    let texto = texto.trim();
     let sin_protocolo = match texto.split_once("://") {
         Some((protocolo, resto)) if protocolo.bytes().all(|b| b.is_ascii_alphanumeric()) => resto,
-        _ => &texto,
+        _ => texto,
     };
     let servidor = sin_protocolo.split(['/', '?', '#', '\\']).next()?;
+    // Lo que va antes de la arroba es un usuario, no el sitio.
     let servidor = servidor.rsplit('@').next()?;
-    let nombre = servidor.split(':').next()?.trim_end_matches('.');
-    let sin_www = nombre.strip_prefix("www.").unwrap_or(nombre);
+    let nombre = match servidor.split_once(':') {
+        Some((nombre, puerto)) if puerto.bytes().all(|b| b.is_ascii_digit()) => nombre,
+        Some(_) => return None,
+        None => servidor,
+    };
+    let (nombre, valido) = idna::domain_to_unicode(nombre.trim_end_matches('.'));
+    valido.ok()?;
+    let sin_www = nombre.strip_prefix("www.").unwrap_or(&nombre);
     // En algo como www.com, "www" es parte del nombre.
-    let dominio = if es_dominio(sin_www) { sin_www } else { nombre };
+    let dominio = if es_dominio(sin_www) {
+        sin_www
+    } else {
+        &nombre
+    };
     es_dominio(dominio).then(|| dominio.to_owned())
 }
 
-/// Dominio en minúsculas, sin protocolo, ruta ni puerto.
+/// Dominio ya en minúsculas, sin protocolo, ruta ni puerto.
 fn es_dominio(texto: &str) -> bool {
     let parte_valida = |parte: &str| {
         !parte.is_empty()
-            && !parte.starts_with('-')
-            && !parte.ends_with('-')
             && parte
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                .chars()
+                .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
     };
-    texto.contains('.') && texto.split('.').all(parte_valida)
+    let es_ip = texto
+        .rsplit('.')
+        .next()
+        .is_some_and(|fin| fin.bytes().all(|b| b.is_ascii_digit()));
+    texto.contains('.') && !es_ip && texto.split('.').all(parte_valida)
 }

@@ -176,3 +176,29 @@ fn lo_gastado_sobrevive_a_cerrar_la_app() {
     drop(a);
     std::fs::remove_dir_all(&carpeta).unwrap();
 }
+
+#[test]
+fn lo_que_se_puede_agregar_es_lo_que_se_bloquea() {
+    let mut a = almacen();
+    for (escrito, guardado) in [
+        ("https://www.Ñandú.es/página", "ñandú.es"),
+        ("xn--and-6ma2c.com", "ñandú.com"),
+        // La tilde escrita aparte, como la dejan algunos teclados.
+        ("cafe\u{301}.co:8080", "café.co"),
+    ] {
+        let (dominio, _) = a.bloquear_sitio(escrito, &hoy()).unwrap();
+        assert_eq!(dominio, guardado, "{escrito}");
+        assert!(a.bloqueo(dia(0)).unwrap().bloquea(guardado), "{escrito}");
+    }
+    assert_eq!(
+        error(a.bloquear_sitio("xn--and-6ma2c.es", &hoy())),
+        "Ya está bloqueado"
+    );
+    for malo in ["192.168.0.1", "http://10.0.0.2:8080/x", "x .com", "a..com"] {
+        assert_eq!(
+            error(a.bloquear_sitio(malo, &hoy())),
+            "Escribe la dirección, como x.com",
+            "{malo}"
+        );
+    }
+}

@@ -7,6 +7,8 @@ publish.workspace = true
 
 [dependencies]
 chrono.workspace = true
+# Dominios con ñ o tildes. Ya venía con otra dependencia.
+idna = "1.1.0"
 rusqlite = { workspace = true, features = ["fallible_uint"] }
 thiserror.workspace = true
 uuid.workspace = true
