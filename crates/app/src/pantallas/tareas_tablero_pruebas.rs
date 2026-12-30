@@ -417,3 +417,55 @@ fn los_botones_del_encabezado_se_tocan_donde_se_ven() {
     tocar(350.0);
     assert_eq!(datos.get_vista(), "tablero");
 }
+
+#[test]
+fn el_nombre_de_un_proyecto_lleva_a_su_pantalla() {
+    let app = con_tablero(1280, |almacen| {
+        let ahora = crate::reloj::ahora();
+        almacen.crear_proyecto("Moon", &ahora).unwrap();
+    });
+    let datos = app.ventana.global::<DatosTareas>();
+    datos.invoke_elegir_grupo("proyecto".into());
+    app.pasar(Duration::from_millis(400));
+    app.tocar(ZONA.0 + 30.0, ZONA.1 + 22.0);
+    assert_eq!(app.seccion(), Seccion::Proyectos);
+}
+
+#[test]
+fn al_llegar_con_una_tarea_se_abre_y_se_ve_en_el_tablero() {
+    let mut id = None;
+    let app = App::abrir(1280, |almacen| {
+        id = Some(crear(almacen, "Lejana", Fecha::Entrega(dia(40))));
+    });
+    app.ctx.ir(Seccion::Tareas, id);
+    app.pasar(Duration::from_millis(800));
+    let datos = app.ventana.global::<DatosTareas>();
+    assert_eq!(datos.get_abierta(), id.unwrap().to_string());
+    assert!(se_ve(&app, "Lejana"));
+}
+
+#[test]
+fn lo_escrito_en_agregar_se_conserva_al_cambiar_de_vista() {
+    let (app, ..) = con_dos(1280);
+    let columnas = app.ventana.global::<DatosTablero>().get_columnas();
+    let primera = columnas.row_data(0).unwrap();
+    app.tocar(
+        ZONA.0 + primera.x + primera.ancho / 2.0,
+        ZONA.1 + primera.agregar_y + 18.0,
+    );
+    escribir(&app, "A medias");
+    semana(&app);
+    let datos = app.ventana.global::<DatosTareas>();
+    datos.invoke_ver("tablero".into());
+    app.pasar(Duration::from_millis(400));
+    let escrito = app.ventana.global::<DatosTablero>();
+    assert_eq!(escrito.invoke_escrito(primera.clave.clone()), "A medias");
+    let columnas = app.ventana.global::<DatosTablero>().get_columnas();
+    let primera = columnas.row_data(0).unwrap();
+    app.tocar(
+        ZONA.0 + primera.x + primera.ancho / 2.0,
+        ZONA.1 + primera.agregar_y + 18.0,
+    );
+    app.tecla(Key::Return);
+    assert!(se_ve(&app, "A medias"));
+}
