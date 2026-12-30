@@ -27,11 +27,15 @@ Home, Tareas, Proyectos, Notas, Rutinas y Ajustes. Todas funcionan también a 64
 ## Bloqueo
 - TikTok y YouTube, siempre. Otro sitio se agrega al instante y se quita desde mañana.
 - Instagram: 20 minutos al día desde las 19:00, con un máximo de 30. Bajar el tiempo o abrir más tarde vale ya. Subirlo o abrir más temprano se puede una vez cada 2 semanas.
+- Funciona en Helium, Chrome, Edge, Brave y Firefox, con Moon abierta. Cerrada, no bloquea nada.
+- Instagram no abre en ventanas privadas, porque ahí no se mide el tiempo.
 - El registro de sitios guarda solo dominio y tiempo, en el equipo.
 
 ## En general
 - No hay "cerrar el día" ni pasos obligatorios.
 - Todo funciona sin internet y sin IA.
+- Lo que se escribe se guarda solo, también al cerrar. Lo que se borra se puede deshacer.
+- Con la ventana escondida nada se anima, para no gastar batería. El pomodoro sigue contando.
 
 ## Diseño
-Negro puro, luna azul y poco texto. Geist para leer, JetBrains Mono para números y Geist Pixel solo para el nombre. Colores, letras y duraciones en `crates/app/ui/tema.slint`. Nada es adorno: los puntos son tiempo, avance o fricción, y las animaciones explican un cambio sin pasar de 400 ms. Texto en español, claro y breve.
+Negro puro, luna azul y poco texto. Geist para leer, JetBrains Mono para números y Geist Pixel solo para el nombre. Colores, letras y duraciones en `crates/app/ui/tema.slint`. Nada es adorno: los puntos son tiempo, avance o fricción, y las animaciones explican un cambio sin pasar de 400 ms, aunque Windows tenga apagadas las suyas. Texto en español, claro y breve.

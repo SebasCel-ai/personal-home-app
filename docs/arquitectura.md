@@ -30,7 +30,7 @@ En `app/ui` y `app/src`. Si una pantalla crece, usa archivos nuevos junto al suy
 Con varios agentes a la vez en la misma carpeta, un cambio aquí afecta a todos. Avisa antes y hazlo pequeño:
 
 - `ui/app.slint`, `tema.slint`, `iconos.slint`, `componentes.slint`, `navegacion.slint`, `aviso.slint` y `lateral.slint`. Lo que usa una sola pantalla se queda en su archivo.
-- `src/main.rs`, `contexto.rs`, `lateral.rs`, `formato.rs`, `modelos.rs`, `reloj.rs`, `rutas.rs`, `captura.rs`, `pantallas/mod.rs` y `pruebas/`.
+- `src/main.rs`, `contexto.rs`, `lateral.rs`, `formato.rs`, `modelos.rs`, `movimiento.rs`, `reloj.rs`, `rutas.rs`, `captura.rs`, `pantallas/mod.rs` y `pruebas/`.
 - En `nucleo`: `lib.rs`, `almacen.rs`, `deshacer.rs`, `unir.rs`, `error.rs`, `texto.rs`, `id.rs`, `momento.rs`, `anteriores/`, `tests/comun` y `tests/migracion.rs`.
 - `Cargo.toml` y `Cargo.lock`.
 
@@ -47,6 +47,8 @@ Con varios agentes a la vez en la misma carpeta, un cambio aquí afecta a todos.
 | Guardar y refrescar todo | `ctx.cambiar(\|almacen, ahora\| …)`. Si falla, el error sale en el aviso. |
 | Poner algo en proceso | `ctx.tomar(id)`. También lo deja elegido; `ctx.elegida(&en_proceso)` dice cuál es. |
 | Guardar lo que se escribe | `ctx.escribir(id, Escrito::Titulo, texto, …)`. Espera un momento: ver «Lo que se escribe». |
+| Guardar un campo que solo se guarda al dejarlo | `ctx.al_cerrar(…)`, por si la app se cierra sin salir de él. |
+| Saber si la ventana está a la vista | `ctx.se_ve()`. Escondida, no cambies nada de la interfaz cada segundo. |
 | Avisar | `ctx.avisar(texto)`, `ctx.avisar_deshacer(texto, cambio)` y `ctx.avisar_ver(texto, accion)`. |
 | Cambiar de pantalla | `ctx.ir(seccion, id)` en Rust; `Navegacion.ir` y `Navegacion.abrir` en Slint. |
 
@@ -69,6 +71,7 @@ Guardar en cada tecla trababa las notas largas. Por eso `ctx.escribir` espera 40
 - Los componentes están en `componentes.slint`: `Primario`, `Secundario`, `Redondo`, `BotonMas`, `Chico`, `Opcion`, `Pastilla`, `Etiqueta`, `Marca`, `Campo`, `Menu`, `Panel`, `Cabecera` y `Pantalla`. Lo que se toca y no es ninguno de esos parte de `Pulsable`. Un menú va dentro del botón que lo abre; para otra ventanita se usa `Globo` dentro de un `PopupWindow`.
 - Los íconos son los trazos del diseño, en `iconos.slint`, y se dibujan con `Icono`: Slint encoge un `Path` para que quepa su trazo e `Icono` lo compensa.
 - Las duraciones y la curva están en `Movimiento`. Ninguna pasa de 400 ms.
+- Las animaciones siguen aunque Windows tenga apagados sus efectos, porque el usuario las pidió. Slint las apagaría cada vez que la ventana recibe el foco; `movimiento.rs` lo repone. La tapa de los sitios bloqueados sí respeta a Windows.
 - El lateral pasa a íconos, y las pantallas a su versión angosta, por debajo de 1080 px: con menos, las tres columnas de Home no caben.
 - El pomodoro se muestra con `DatosPomodoro.abierto` y cubre la ventana entera.
 
@@ -85,6 +88,8 @@ Guardar en cada tecla trababa las notas largas. Por eso `ctx.escribir` espera 40
 
 Las tarjetas son una sola lista con su `id` y su sitio, no una lista por columna. Así la misma tarjeta se desliza cuando cambia de lugar. Slint mide su alto y lo avisa con `DatosTablero.medida`; hasta entonces no se ve.
 
+Una rutina del lateral sobre el centro de una tarjeta la resalta y, al soltarla, solo avisa que no lleva subtareas.
+
 ### Home y sus animaciones
 
 `home.rs` lee los datos y reparte: `home_dia.rs` dice qué tarea sale en qué día, `home_franja.rs` arma «Tu día», `home_lista.rs` conserva las filas que se están yendo y `home_acciones.rs` atiende los botones y lo que se suelta.
@@ -93,7 +98,7 @@ Cada fila guarda su lugar en `lugar` y se mueve sola hacia él, así las demás 
 
 Para arrastrar algo, envuélvelo en `Llevable`, de `arrastre.slint`, y recíbelo con una `DropArea` que llame a `Arrastre.mover`, `abrir` y `soltar`. El `Fantasma` de `app.slint` dibuja lo que se lleva y su viaje. Slint entrega lo soltado a la `DropArea` de más arriba aunque la haya rechazado: ninguna puede tapar a otra que deba recibir.
 
-Lo que se mueve sin parar, como la luna, usa `Pulso` y va 20 veces por segundo para gastar poco.
+Lo que se mueve sin parar, como la luna, usa `Pulso` y va 20 veces por segundo para gastar poco. Con la ventana minimizada, oculta o en otro escritorio se detiene, y los avisos esperan a que se vuelva. El pomodoro sigue por el reloj.
 
 ### Ficha, tarea nueva y selectores
 
@@ -129,8 +134,8 @@ Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
 
 `nucleo::proyectos::tareas_de` dice qué tareas son de un proyecto: una subtarea sale por su cuenta solo si la tarea que la contiene es de otro.
 
-- Cada tarea conserva su fila en el modelo y solo cambia de `lugar`: así se desliza al terminarla.
-- Un nombre a medias también crea el proyecto, al tocar fuera o al cambiar de pantalla. Escape lo cancela.
+- Cada tarea conserva su fila en el modelo y solo cambia de `lugar`: así se desliza al terminarla. Cuando llega, las filas toman ese orden sin moverse, para que Tab siga lo que se ve; el teclado se queda en la misma tarea.
+- Un nombre a medias también crea el proyecto, al tocar fuera, al cambiar de pantalla o al cerrar la app. Escape lo cancela.
 - Al borrar un proyecto se recuerda cuál era: si se deshace, vuelve su página.
 
 ### Rutinas
@@ -138,7 +143,7 @@ Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
 `rutinas.rs` siempre pasa 14 días; a media pantalla Slint muestra los últimos 7. Las marcas de todas las filas van en una sola lista, 14 por fila.
 
 - Cada rutina conserva su fila en el modelo y solo cambia de `lugar`: así se desliza cuando cambia su hora.
-- La hora usa `HoraEscrita`, la de Tareas. Al editar se guarda al dejar el campo, no en cada tecla, para que la fila no se mueva mientras se escribe. Sin minutos es en punto.
+- La hora usa `HoraEscrita`, la de Tareas. Al editar se guarda al dejar el campo o cerrar la app, no en cada tecla, para que la fila no se mueva mientras se escribe. Sin minutos es en punto.
 - `rutinas_frase.rs` decide qué dice el menú de crear y si ya se puede crear.
 - Al borrar una se recuerda cuál era: si se deshace, vuelve abierta.
 
@@ -232,7 +237,12 @@ $env:MOON_NAVEGADOR_PID = (Start-Process msedge "--user-data-dir=$env:TEMP\perfi
 
 ## Pendiente
 
-- Construir cada pantalla: por ahora solo tienen su título.
+Las seis pantallas, el pomodoro y el bloqueo están construidos. Falta:
+
+- Probar con la ventana a la vista: animaciones, ratón y teclado reales, y el bloqueo con un navegador de verdad.
+- En Rutinas, después de cambiar una hora, Tab sigue el orden anterior hasta volver a entrar.
+- Al apagar Windows o cerrar la sesión con Moon abierta, Slint no avisa: se pierden como mucho los últimos 2 segundos escritos, y lo que solo se guarda al dejar el campo.
+- La sincronización.
 
 ## Trabajar en local
 
