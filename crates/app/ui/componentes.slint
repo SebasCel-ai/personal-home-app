@@ -308,12 +308,15 @@ export component Pastilla inherits Pulsable {
                 tinta: root.tinta;
             }
         }
-        Texto {
-            text: root.texto;
-            color: root.tinta;
-            font-size: 12px;
-            overflow: clip;
-            accessible-role: none;
+        VerticalLayout {
+            padding-bottom: 2 * Tema.sube;
+            Texto {
+                text: root.texto;
+                color: root.tinta;
+                font-size: 12px;
+                overflow: clip;
+                accessible-role: none;
+            }
         }
     }
 }
