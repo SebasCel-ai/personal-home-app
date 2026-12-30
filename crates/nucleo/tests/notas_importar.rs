@@ -17,7 +17,7 @@ struct Carpeta(PathBuf);
 
 impl Carpeta {
     fn nueva() -> Self {
-        let ruta = std::env::temp_dir().join(format!("quiet-home-{}", Id::nuevo()));
+        let ruta = std::env::temp_dir().join(format!("moon-{}", Id::nuevo()));
         fs::create_dir_all(&ruta).unwrap();
         Self(ruta)
     }

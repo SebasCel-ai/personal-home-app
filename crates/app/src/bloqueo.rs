@@ -16,7 +16,7 @@ use slint::{
     },
 };
 
-use crate::{DatosBloqueo, Seccion, Tema, VentanaBloqueo, VentanaPrincipal, contexto::Contexto};
+use crate::{DatosBloqueo, Seccion, VentanaBloqueo, VentanaPrincipal, contexto::Contexto};
 
 thread_local! {
     /// La próxima ventana que se cree no le quita el foco al navegador.
@@ -124,9 +124,6 @@ impl Bloqueo {
         let tareas = almacen.tareas()?;
         let tarea = reglas::siguiente(&tareas).map_or("", |t| t.titulo.as_str());
         self.ventana.set_tarea(tarea.into());
-        self.ventana
-            .global::<Tema>()
-            .set_letra(ajustes.letra.familia().into());
         guardado
     }
 

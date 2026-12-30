@@ -276,7 +276,7 @@ fn de_una_direccion_pegada_queda_solo_el_dominio() {
 
 #[test]
 fn la_copia_tiene_todo_y_no_pisa_otro_archivo() {
-    let carpeta = std::env::temp_dir().join(format!("quiet-home-{}", nucleo::Id::nuevo()));
+    let carpeta = std::env::temp_dir().join(format!("moon-{}", nucleo::Id::nuevo()));
     std::fs::create_dir(&carpeta).unwrap();
     let copia = carpeta.join("copia.db");
     let mut a = Almacen::abrir(&carpeta.join("original.db")).unwrap();
@@ -308,7 +308,7 @@ fn tiktok_no_se_puede_quitar() {
 /// Una versión anterior sí dejaba quitarlo.
 #[test]
 fn tiktok_vuelve_si_una_version_anterior_lo_quito() {
-    let ruta = std::env::temp_dir().join(format!("quiet-home-tiktok-{}.db", std::process::id()));
+    let ruta = std::env::temp_dir().join(format!("moon-tiktok-{}.db", std::process::id()));
     let _ = std::fs::remove_file(&ruta);
     let mut a = Almacen::abrir(&ruta).unwrap();
     guardar(&mut a, &dia(10), |x| x.minutos_instagram = 5);

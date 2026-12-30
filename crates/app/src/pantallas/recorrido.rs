@@ -107,7 +107,7 @@ fn un_dia_completo_sobrevive_a_cerrar_la_app() {
         reloj: reloj.clone(),
     }))
     .unwrap();
-    let carpeta = std::env::temp_dir().join(format!("quiet-home-{}", nucleo::Id::nuevo()));
+    let carpeta = std::env::temp_dir().join(format!("moon-{}", nucleo::Id::nuevo()));
     std::fs::create_dir(&carpeta).unwrap();
     let ruta = carpeta.join("datos.db");
 

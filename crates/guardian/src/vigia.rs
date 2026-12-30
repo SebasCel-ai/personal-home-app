@@ -55,7 +55,7 @@ const REVISION_SIN_BARRA: Duration = Duration::from_secs(5);
 const INACTIVIDAD_MAXIMA: Duration = Duration::from_secs(120);
 
 /// Limita la vigilancia a un proceso, para probar sin mirar otros navegadores.
-const VARIABLE_DE_PRUEBA: &str = "QUIET_HOME_NAVEGADOR_PID";
+const VARIABLE_DE_PRUEBA: &str = "MOON_NAVEGADOR_PID";
 
 const MENSAJE_REVISAR: u32 = WM_APP + 1;
 

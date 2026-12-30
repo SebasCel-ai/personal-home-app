@@ -13,7 +13,7 @@ pub enum Error {
     DiaYaCerrado,
     #[error("{0}")]
     AjusteInvalido(String),
-    #[error("Estos datos son de una versión más nueva de Quiet Home.")]
+    #[error("Estos datos son de una versión más nueva de Moon.")]
     DatosMasNuevos,
     #[error("No se pudo usar la base de datos: {0}")]
     Sqlite(#[from] rusqlite::Error),

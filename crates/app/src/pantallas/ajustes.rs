@@ -22,7 +22,7 @@ use super::{
     modelo,
 };
 use crate::{
-    DatosAjustes, PendienteVista, SitioVista, Tema, VentanaPrincipal, contexto::Contexto, rutas,
+    DatosAjustes, PendienteVista, SitioVista, VentanaPrincipal, contexto::Contexto, rutas,
 };
 
 const PASO_CIERRE: i32 = 15;
@@ -249,7 +249,7 @@ fn conectar_copia(ctx: &Contexto, ventana: &VentanaPrincipal) {
         let documentos = carpetas
             .document_dir()
             .unwrap_or_else(|| carpetas.home_dir());
-        let carpeta = documentos.join("Quiet Home");
+        let carpeta = documentos.join("Moon");
         datos.set_carpeta(carpeta.display().to_string().into());
     }
 
@@ -292,7 +292,7 @@ fn destino_de_copia(carpeta: &str) -> io::Result<PathBuf> {
         ));
     }
     fs::create_dir_all(carpeta)?;
-    let nombre = Local::now().format("quiet-home-%Y-%m-%d-%H%M%S.db");
+    let nombre = Local::now().format("moon-%Y-%m-%d-%H%M%S.db");
     Ok(carpeta.join(nombre.to_string()))
 }
 
@@ -314,7 +314,6 @@ fn pintar(
         vigentes, borrador, ..
     } = estado;
     let letra = vigentes.letra.familia();
-    ventana.global::<Tema>().set_letra(letra.into());
 
     let pedidos = borrador.sobre(vigentes);
     let (_, despues) = repartir(vigentes, &pedidos);

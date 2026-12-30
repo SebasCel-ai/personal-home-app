@@ -55,7 +55,7 @@ fn contenido(ruta: &Path) -> Contenido {
 
 #[test]
 fn una_base_de_la_primera_version_se_abre_sin_perder_nada() {
-    let ruta = std::env::temp_dir().join(format!("quiet-home-migra-{}.db", std::process::id()));
+    let ruta = std::env::temp_dir().join(format!("moon-migra-{}.db", std::process::id()));
     let _ = fs::remove_file(&ruta);
     fs::copy("tests/datos/ed46c48.sqlite", &ruta).unwrap();
     let antes = contenido(&ruta);

@@ -1,4 +1,4 @@
-//! Crea una base con datos de ejemplo en la ruta de QUIET_HOME_DB. Se niega a
+//! Crea una base con datos de ejemplo en la ruta de MOON_DB. Se niega a
 //! tocar un archivo que ya existe.
 
 use std::{error::Error, path::PathBuf};
@@ -7,7 +7,7 @@ use chrono::{Datelike, Days, Local, Weekday};
 use nucleo::{Almacen, Columna, DetallesTarea, DiasSemana, Momento};
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let ruta = std::env::var_os("QUIET_HOME_DB").ok_or("Define QUIET_HOME_DB con una ruta.")?;
+    let ruta = std::env::var_os("MOON_DB").ok_or("Define MOON_DB con una ruta.")?;
     let ruta = PathBuf::from(ruta);
     if ruta.exists() {
         return Err(format!("{} ya existe.", ruta.display()).into());

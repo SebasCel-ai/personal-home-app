@@ -1,6 +1,6 @@
 [package]
-name = "quiet-home"
-description = "Ventana de Quiet Home"
+name = "moon"
+description = "Ventana de Moon"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

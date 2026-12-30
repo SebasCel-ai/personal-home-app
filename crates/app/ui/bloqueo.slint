@@ -86,7 +86,7 @@ export component VentanaBloqueo inherits Window {
     );
 
     title: root.sitio + " está cerrado";
-    icon: @image-url("../iconos/quiet-home.svg");
+    icon: @image-url("../iconos/moon.svg");
     no-frame: true;
     background: Tema.fondo;
     default-font-family: Tema.letra;
@@ -137,7 +137,7 @@ export component VentanaBloqueo inherits Window {
             alignment: start;
             boton := BotonPrincipal {
                 aire: 32px;
-                texto: root.tarea != "" ? "Volver a la tarea" : "Ir a Quiet Home";
+                texto: root.tarea != "" ? "Volver a la tarea" : "Ir a Moon";
                 pulsado => { root.volver(); }
             }
         }

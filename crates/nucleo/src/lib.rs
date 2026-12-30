@@ -1,4 +1,4 @@
-//! Datos, reglas y almacenamiento de Quiet Home. No conoce la interfaz.
+//! Datos, reglas y almacenamiento de Moon. No conoce la interfaz.
 //!
 //! Cada área vive en su carpeta con sus tipos, sus reglas y su parte de
 //! [`Almacen`]. Las reglas son funciones puras; quien llama aporta el

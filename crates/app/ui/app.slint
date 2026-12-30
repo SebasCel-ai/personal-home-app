@@ -45,8 +45,8 @@ export component VentanaPrincipal inherits Window {
         root.seccion-cambiada();
     }
 
-    title: "Quiet Home";
-    icon: @image-url("../iconos/quiet-home.svg");
+    title: "Moon";
+    icon: @image-url("../iconos/moon.svg");
     background: Tema.fondo;
     default-font-family: Tema.letra;
     default-font-size: Tema.letra-normal;
@@ -143,8 +143,8 @@ export component VentanaPrincipal inherits Window {
 export component VentanaFallo inherits Window {
     in property <string> mensaje;
 
-    title: "Quiet Home";
-    icon: @image-url("../iconos/quiet-home.svg");
+    title: "Moon";
+    icon: @image-url("../iconos/moon.svg");
     background: Tema.fondo;
     default-font-family: Tema.letra;
     preferred-width: 480px;
@@ -156,7 +156,7 @@ export component VentanaFallo inherits Window {
         alignment: center;
 
         Texto {
-            text: "Quiet Home no pudo abrir tus datos.";
+            text: "Moon no pudo abrir tus datos.";
             font-size: Tema.letra-grande;
             font-weight: 500;
         }
