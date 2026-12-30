@@ -188,9 +188,14 @@ impl Navegador {
         let _ = unsafe { ShowWindow(self.ventana.hwnd(), como) };
     }
 
-    fn subir(&self) {
+    /// Queda justo encima de `otra`. No usa HWND_TOP: Windows lo ignora si la
+    /// persona tiene otra app al frente.
+    fn subir_sobre(&self, otra: Ventana) {
         let opciones = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
-        unsafe { SetWindowPos(self.ventana.hwnd(), Some(HWND_TOP), 0, 0, 0, 0, opciones) }.unwrap();
+        unsafe {
+            let previa = GetWindow(otra.hwnd(), GW_HWNDPREV).unwrap_or(HWND_TOP);
+            SetWindowPos(self.ventana.hwnd(), Some(previa), 0, 0, 0, 0, opciones).unwrap();
+        }
     }
 
     fn cerrar(self) {
@@ -366,7 +371,7 @@ fn la_tapa_queda_entre_el_navegador_y_las_demas_ventanas() {
     assert!(tapa.pegada_a(n.ventana) && !tapa.pegada_a(otra));
 
     // Al subir el navegador deja la tapa abajo: el guardián avisa y se arregla.
-    n.subir();
+    n.subir_sobre(otra);
     assert!(!tapa.pegada_a(n.ventana));
     let antes = p.avisos.load(Ordering::SeqCst);
     p.hasta("avisa que quedó destapado", || {
