@@ -324,9 +324,13 @@ fn se_busca_con_ctrl_k() {
 
     con_control(&app, "k");
     escribir(&app, "nohay");
+    app.pasar(Duration::from_millis(200));
+    assert!(datos(&app).get_buscando());
+    assert_eq!(datos(&app).get_halladas().row_count(), 0);
     app.guardar("notas-sin-hallar");
     app.tecla(Key::Escape);
     con_control(&app, "k");
+    // Enter no espera a que se busque.
     escribir(&app, "cafe");
     app.tecla(Key::Return);
     assert_eq!(datos(&app).get_titulo(), "Dos");
@@ -450,7 +454,7 @@ fn angosta_alterna_la_lista_y_la_nota() {
     assert_eq!(datos(&app).get_titulo(), "Uno");
     tocar(&app, (600.0, 39.0));
     escribir(&app, "Nueva");
-    assert_eq!(una(&app, "Nueva").es_nota, true);
+    assert!(una(&app, "Nueva").es_nota);
 }
 
 #[test]
@@ -505,6 +509,7 @@ fn medir_muchas_notas() {
     medir("buscar", &|| {
         datos(&app).set_busca("cualquiera".into());
         datos(&app).invoke_buscar();
+        app.pasar(Duration::from_millis(200));
     });
     datos(&app).set_busca("".into());
     datos(&app).invoke_buscar();

@@ -4,13 +4,16 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashSet,
     rc::Rc,
+    time::Duration,
 };
 
 use chrono::{Datelike, Local};
 use nucleo::{
     Almacen, Detalles, Elemento, Id, Momento, Resultado, carpetas::Carpeta, elementos::reglas,
 };
-use slint::{ComponentHandle, DataTransfer, Model, ModelRc, SharedString, VecModel, Weak};
+use slint::{
+    ComponentHandle, DataTransfer, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak,
+};
 
 use super::{
     notas_lista::{Lista, Nombrando, camino, nombre_de},
@@ -29,6 +32,10 @@ use crate::{
 
 /// Con menos títulos, el índice no ayuda.
 const TITULOS: usize = 3;
+
+/// Cuánto se espera después de la última tecla para buscar: con miles de notas,
+/// buscar en cada letra trabaría la escritura.
+const ESPERA_BUSCAR: Duration = Duration::from_millis(120);
 
 /// Lo que viaja al arrastrar una nota.
 struct Llevada(SharedString);
@@ -50,6 +57,8 @@ struct Interior {
     escribiendo: Cell<bool>,
     /// Lo elegido en la ventanita de volver tarea, si está abierta.
     volviendo: Cell<Option<Detalles>>,
+    /// Corre mientras lo escrito está sin buscar.
+    por_buscar: Timer,
     modelos: Modelos,
 }
 
@@ -149,6 +158,7 @@ impl Notas {
     }
 
     fn pintar_halladas(&self, datos: &DatosNotas, almacen: &Almacen) -> Resultado<()> {
+        self.0.por_buscar.stop();
         let busca = datos.get_busca();
         let halladas = almacen.buscar_notas(&busca)?;
         let halladas = halladas.into_iter().map(|hallada| HalladaNotas {
@@ -504,6 +514,17 @@ impl Notas {
 
     // Teclado y toques
 
+    fn buscar_pronto(&self) {
+        let mut vacio = false;
+        self.con_datos(|datos| vacio = datos.get_busca().trim().is_empty());
+        if vacio {
+            return self.buscar();
+        }
+        let n = self.clone();
+        let espera = &self.0.por_buscar;
+        espera.start(TimerMode::SingleShot, ESPERA_BUSCAR, move || n.buscar());
+    }
+
     fn buscar(&self) {
         self.con_datos(|datos| {
             self.0
@@ -553,6 +574,7 @@ pub fn conectar(
         titulo: RefCell::default(),
         escribiendo: Cell::default(),
         volviendo: Cell::default(),
+        por_buscar: Timer::default(),
         modelos: Modelos::default(),
     }));
     let datos = ventana.global::<DatosNotas>();
@@ -615,6 +637,9 @@ pub fn conectar(
     });
     let n = notas.clone();
     datos.on_abrir_primera(move || {
+        if n.0.por_buscar.running() {
+            n.buscar();
+        }
         if let Some(primera) = n.0.modelos.halladas.row_data(0)
             && let Ok(id) = primera.id.parse()
         {
@@ -642,7 +667,7 @@ pub fn conectar(
     sin_nada!(
         on_terminar_nombre => terminar_nombre,
         on_cancelar_nombre => cancelar_nombre,
-        on_buscar => buscar,
+        on_buscar => buscar_pronto,
         on_borrar => borrar,
         on_prender => prender,
         on_volver_tarea => volver_tarea,
