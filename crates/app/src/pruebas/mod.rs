@@ -5,13 +5,19 @@
 mod componentes;
 mod guardado;
 
-use std::{cell::Cell, fs::File, ops::Deref, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    fs::File,
+    ops::Deref,
+    rc::Rc,
+    time::Duration,
+};
 
 use nucleo::{Almacen, Detalles, DiasSemana, Id};
 use slint::{
     ComponentHandle, LogicalPosition, Model, PhysicalSize, Rgb8Pixel, SharedString,
     platform::{
-        Key, Platform, PointerEventButton, WindowAdapter, WindowEvent,
+        Clipboard, Key, Platform, PointerEventButton, WindowAdapter, WindowEvent,
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
         update_timers_and_animations,
     },
@@ -35,6 +41,23 @@ impl Platform for EnMemoria {
     fn duration_since_start(&self) -> Duration {
         self.reloj.get()
     }
+
+    fn set_clipboard_text(&self, texto: &str, _: Clipboard) {
+        copiar(texto);
+    }
+
+    fn clipboard_text(&self, _: Clipboard) -> Option<String> {
+        Some(COPIADO.with_borrow(String::clone))
+    }
+}
+
+thread_local! {
+    static COPIADO: RefCell<String> = RefCell::default();
+}
+
+/// Lo deja listo para pegarlo.
+pub fn copiar(texto: &str) {
+    COPIADO.set(texto.to_owned());
 }
 
 /// Donde se dibuja una ventana y se le mandan el ratón y el teclado.
