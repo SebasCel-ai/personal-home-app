@@ -3,6 +3,7 @@ import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
 import { Chico, Consejo, Latido, Marca, Mono, Pulsable, Texto } from "../componentes.slint";
 import { Arrastre, Llevable } from "../arrastre.slint";
+import { Renglon } from "home_textos.slint";
 import { DatosHome, FaseFila, FilaHome } from "home_datos.slint";
 
 // Dónde se soltaría lo que se lleva.
@@ -247,6 +248,7 @@ export component FilaCurso inherits Movil {
         zona := TouchArea {
             mouse-cursor: pointer;
             clicked => { DatosHome.elegir(root.fila.id); }
+            Tooltip { Consejo { texto: root.fila.nombre; } }
         }
         HorizontalLayout {
             padding-left: 11px;
@@ -351,7 +353,8 @@ export component FilaHecha inherits Movil {
                     }
                 }
             }
-            Texto {
+            Renglon {
+                caja: 36px;
                 horizontal-stretch: 1;
                 text: root.fila.nombre;
                 color: Tema.texto-medio;

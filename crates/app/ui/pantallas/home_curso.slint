@@ -7,6 +7,7 @@ import { Arrastre } from "../arrastre.slint";
 import { Editor, Editores } from "../papeles.slint";
 import { DatosHome, SubtareaHome } from "home_datos.slint";
 import { DatosPomodoro, FasePomodoro } from "pomodoro_datos.slint";
+import { Renglon } from "home_textos.slint";
 import { FilaCurso } from "home_filas.slint";
 import { LunaQuieta, LunaViva } from "pomodoro_luna.slint";
 
@@ -63,7 +64,7 @@ export component EnProceso inherits Activa {
 
     Texto {
         x: 21px;
-        y: 11px;
+        y: 11px - Tema.sube;
         height: 32px;
         text: "En proceso";
         color: Tema.texto-claro;
@@ -109,15 +110,16 @@ export component EnProceso inherits Activa {
 component Subtarea inherits VerticalLayout {
     in property <SubtareaHome> dato;
 
-    if root.dato.subtitulo != "": HorizontalLayout {
-        padding-left: 8px;
+    if root.dato.subtitulo != "": VerticalLayout {
+        padding: 8px;
+        padding-top: 12px;
+        padding-bottom: 2px;
         Texto {
-            height: 31px;
+            height: 17.4px;
             text: root.dato.subtitulo;
             color: Tema.texto-suave;
             font-size: 12px;
             font-weight: 500;
-            vertical-alignment: bottom;
             accessible-role: text;
         }
     }
@@ -196,7 +198,8 @@ export component NotaElegida inherits Panel {
                         pulsado => { DatosHome.abrir-proyecto(); }
                         Tooltip { Consejo { texto: "Abrir el proyecto"; } }
                     }
-                    Texto {
+                    Renglon {
+                        caja: 26px;
                         horizontal-stretch: 1;
                         text: DatosHome.de-donde;
                         color: Tema.texto-suave;
@@ -236,8 +239,8 @@ export component NotaElegida inherits Panel {
                 }
             }
             if DatosHome.subtareas.length > 0: VerticalLayout {
-                padding-top: 14px;
-                padding-bottom: 4px;
+                padding-top: 14px - Tema.sube;
+                padding-bottom: 4px + Tema.sube;
                 Texto {
                     height: 19px;
                     text: "Subtareas";
@@ -281,6 +284,7 @@ component Sugerencia inherits Pulsable {
     }
     letrero := Texto {
         x: 11px;
+        y: (parent.height - self.height) / 2 - Tema.sube;
         width: parent.width - 22px;
         text: root.texto;
         color: root.encima ? Tema.texto-fuerte : #B8B8B8;

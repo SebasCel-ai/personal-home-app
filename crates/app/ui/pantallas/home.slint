@@ -3,6 +3,7 @@ import { Icono } from "../iconos.slint";
 import { BotonMas, Campo, Mono, Opcion, Panel, Pantalla, Pulsable, Texto, Titulo } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { DatosHome, DiaHome } from "home_datos.slint";
+import { Renglon } from "home_textos.slint";
 import { TuDia } from "home_dia.slint";
 import { FilaHecha, Tarjeta } from "home_filas.slint";
 import { EnProceso, LunaVacia, NotaElegida, Pregunta } from "home_curso.slint";
@@ -95,7 +96,8 @@ component Nueva inherits Rectangle {
     border-radius: 20px;
     background: #0D0D0D;
     HorizontalLayout {
-        padding-left: 17px;
+        // El campo del navegador deja 2 px a cada lado.
+        padding-left: 19px;
         padding-right: 5px;
         Campo {
             pista: "Nueva tarea";
@@ -125,6 +127,7 @@ component FilaOrden inherits Pulsable {
     accessible-checked: root.elegida;
     Texto {
         x: 10px;
+        y: (parent.height - self.height) / 2 - Tema.sube;
         text: root.texto;
         color: root.encima || root.elegida ? Tema.texto-fuerte : Tema.texto-medio;
         accessible-role: none;
@@ -157,6 +160,7 @@ component BotonOrden inherits Pulsable {
     }
     letrero := Texto {
         x: 28px;
+        y: (parent.height - self.height) / 2 - Tema.sube;
         text: root.texto;
         color: root.tinta;
         font-size: 12px;
@@ -218,7 +222,7 @@ component PorHacer inherits Panel {
 
     if !root.angosta: Texto {
         x: 19px;
-        y: 11px;
+        y: 11px - Tema.sube;
         height: 26px;
         max-width: parent.width - 150px;
         text: DatosHome.nombre-dia;
@@ -227,6 +231,7 @@ component PorHacer inherits Panel {
         accessible-role: text;
         Mono {
             x: parent.preferred-width + 8px;
+            y: (parent.height - self.height) / 2 + Tema.sube;
             text: DatosHome.cuantas;
             font-size: 13px;
         }
@@ -260,15 +265,18 @@ component PorHacer inherits Panel {
             height: self.preferred-height;
             alignment: start;
 
-            if DatosHome.rutinas-del-dia.length > 0: Texto {
-                height: 43px;
-                text: "  Rutinas de ese día";
-                color: Tema.texto-suave;
-                font-size: 12px;
-                vertical-alignment: bottom;
-                accessible-role: text;
+            if DatosHome.rutinas-del-dia.length > 0: VerticalLayout {
+                padding: 8px;
+                padding-top: 20px;
+                padding-bottom: 6px;
+                Texto {
+                    height: 17.4px;
+                    text: "Rutinas de ese día";
+                    color: Tema.texto-suave;
+                    font-size: 12px;
+                    accessible-role: text;
+                }
             }
-            if DatosHome.rutinas-del-dia.length > 0: Rectangle { height: 0px; }
             for rutina in DatosHome.rutinas-del-dia: Rectangle {
                 height: 36px;
                 border-radius: 8px;
@@ -278,7 +286,8 @@ component PorHacer inherits Panel {
                     padding-left: 8px;
                     padding-right: 8px;
                     spacing: 10px;
-                    Texto {
+                    Renglon {
+                        caja: 36px;
                         horizontal-stretch: 1;
                         text: rutina.nombre;
                         color: Tema.texto-suave;
@@ -312,6 +321,7 @@ component PorHacer inherits Panel {
                     stroke-dash-array: [3px, 3px];
                 }
                 Texto {
+                    y: (parent.height - self.height) / 2 - Tema.sube;
                     text: "Suelta una tarea aquí";
                     color: Tema.pista;
                     accessible-role: text;
@@ -327,7 +337,7 @@ component Hecho inherits Panel {
     }
     Texto {
         x: 19px;
-        y: 15px;
+        y: 15px - Tema.sube;
         height: 19px;
         text: "Hecho";
         color: Tema.texto-claro;
@@ -364,7 +374,7 @@ component Pomodoros inherits Panel {
     height: 212px;
     Texto {
         x: 19px;
-        y: 15px;
+        y: 15px - Tema.sube;
         height: 19px;
         text: "Pomodoros";
         color: Tema.texto-claro;
@@ -373,7 +383,7 @@ component Pomodoros inherits Panel {
     }
     Texto {
         x: parent.width - self.width - 19px;
-        y: 15px;
+        y: 15px - Tema.sube;
         height: 19px;
         text: DatosHome.pomodoros-hoy + " hoy";
         color: Tema.texto-suave;

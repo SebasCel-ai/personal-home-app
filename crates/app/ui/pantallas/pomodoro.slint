@@ -53,14 +53,17 @@ component Chapa inherits Pulsable {
 component Paso inherits VerticalLayout {
     in property <PasoPomodoro> dato;
 
-    if root.dato.subtitulo != "": Texto {
-        height: 31px;
-        text: root.dato.subtitulo;
-        color: Tema.texto-suave;
-        font-size: 12px;
-        font-weight: 500;
-        vertical-alignment: bottom;
-        accessible-role: text;
+    if root.dato.subtitulo != "": VerticalLayout {
+        padding-top: 12px;
+        padding-bottom: 2px;
+        Texto {
+            height: 17.4px;
+            text: root.dato.subtitulo;
+            color: Tema.texto-suave;
+            font-size: 12px;
+            font-weight: 500;
+            accessible-role: text;
+        }
     }
     Pulsable {
         height: 32px;

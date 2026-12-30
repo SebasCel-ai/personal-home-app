@@ -3,6 +3,7 @@ import { Movimiento, Tema } from "../tema.slint";
 import { Mono, Panel, Pulsable, Texto } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { DatosHome, NombreDia } from "home_datos.slint";
+import { Renglon } from "home_textos.slint";
 import { Latidos, Pulso } from "pomodoro_luna.slint";
 
 component NombreBloque inherits Pulsable {
@@ -97,7 +98,8 @@ export component TuDia inherits Panel {
         height: 18px;
         spacing: 10px;
 
-        Texto {
+        Renglon {
+            caja: 18px;
             horizontal-stretch: 0;
             text: "Tu día";
             color: Tema.texto-claro;
@@ -125,6 +127,7 @@ export component TuDia inherits Panel {
                 }
                 Texto {
                     x: 23px;
+                    y: (parent.height - self.height) / 2 - Tema.sube;
                     text: "Ahora";
                     color: parent.encima ? Tema.texto-fuerte : Tema.texto-claro;
                     font-size: 12px;
@@ -144,7 +147,8 @@ export component TuDia inherits Panel {
                     background: #BFC3D0;
                 }
             }
-            Texto {
+            Renglon {
+                caja: 18px;
                 horizontal-stretch: 0;
                 text: DatosHome.total;
                 color: Tema.texto-medio;
