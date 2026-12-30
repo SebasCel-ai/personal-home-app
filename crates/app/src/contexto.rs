@@ -86,6 +86,15 @@ impl Contexto {
         }
     }
 
+    /// Solo lee. Si falla, lo dice en el aviso y devuelve `None`.
+    pub fn leer<T>(
+        &self,
+        lectura: impl FnOnce(&Almacen, &Momento) -> nucleo::Resultado<T>,
+    ) -> Option<T> {
+        let resultado = lectura(&self.0.almacen.borrow(), &reloj::ahora());
+        resultado.map_err(|error| self.avisar(error)).ok()
+    }
+
     /// Hace un cambio y refresca todas las pantallas. Si falla, lo dice en el
     /// aviso y devuelve `None`.
     pub fn cambiar<T>(

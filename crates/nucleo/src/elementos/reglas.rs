@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use chrono::NaiveDate;
 
-use super::{Elemento, Estado};
+use super::{Elemento, Estado, Fecha};
 use crate::Id;
 
 impl Elemento {
@@ -63,4 +63,21 @@ pub fn notas(elementos: &[Elemento]) -> impl Iterator<Item = &Elemento> {
     elementos
         .iter()
         .filter(|e| e.padre.is_none() && (e.es_nota || e.en_notas))
+}
+
+/// Las que ocupan un sitio en el calendario por su cuenta: una subtarea, solo
+/// si tiene su propia fecha.
+pub fn con_dia(elementos: &[Elemento]) -> Vec<&Elemento> {
+    tareas(elementos)
+        .filter(|e| e.padre.is_none() || e.fecha != Fecha::Sin)
+        .collect()
+}
+
+/// Cuántas tareas hay un día: las que faltan o, si ya pasó, las que se hicieron.
+pub fn carga(con_dia: &[&Elemento], dia: NaiveDate, hoy: NaiveDate) -> usize {
+    con_dia
+        .iter()
+        .filter(|e| (e.estado == Estado::Hecha) == (dia < hoy))
+        .filter(|e| e.toca(dia, dia) || dia == hoy && e.vencida(hoy))
+        .count()
 }

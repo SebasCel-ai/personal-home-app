@@ -300,3 +300,21 @@ fn borrar_una_carpeta_sube_lo_que_tenia() {
     a.deshacer(&deshacer, &hoy()).unwrap();
     assert_eq!((leer(&a, nota).carpeta, padre(&a)), (Some(js), Some(js)));
 }
+
+#[test]
+fn la_carga_de_un_dia_cuenta_lo_que_falta_y_en_los_pasados_lo_hecho() {
+    let mut a = almacen();
+    con_fecha(&mut a, "De ayer", Fecha::Entrega(dia(-1)));
+    let curso = con_fecha(&mut a, "Curso", Fecha::rango(dia(0), dia(2)));
+    let hecha = con_fecha(&mut a, "Pan", Fecha::Entrega(dia(0)));
+    a.cambiar_estado(hecha, Estado::Hecha, &momento(-1, 9, 0))
+        .unwrap();
+    let (una, _) = a.crear_subtarea(curso, "Leer", &hoy()).unwrap();
+    a.crear_subtarea(curso, "Sin fecha", &hoy()).unwrap();
+    a.poner_fecha(una, Fecha::Entrega(dia(1)), &hoy()).unwrap();
+
+    let elementos = a.elementos().unwrap();
+    let con_dia = reglas::con_dia(&elementos);
+    let carga = |d| reglas::carga(&con_dia, dia(d), dia(0));
+    assert_eq!([carga(-1), carga(0), carga(1), carga(3)], [1, 2, 2, 0]);
+}

@@ -13,6 +13,21 @@ const DIAS: [&str; 7] = [
     "Domingo",
 ];
 
+const MESES: [&str; 12] = [
+    "Enero",
+    "Febrero",
+    "Marzo",
+    "Abril",
+    "Mayo",
+    "Junio",
+    "Julio",
+    "Agosto",
+    "Septiembre",
+    "Octubre",
+    "Noviembre",
+    "Diciembre",
+];
+
 /// "14:00"
 pub fn hora(hora: NaiveTime) -> String {
     hora.format("%H:%M").to_string()
@@ -30,6 +45,34 @@ pub fn corto(dia: NaiveDate) -> String {
     let letras = ["L", "M", "X", "J", "V", "S", "D"];
     let letra = letras[dia.weekday().num_days_from_monday() as usize];
     format!("{letra} {}", dia.day())
+}
+
+/// "Hoy", "Ayer" o "L 28"
+pub fn cerca(dia: NaiveDate, hoy: NaiveDate) -> String {
+    match (dia - hoy).num_days() {
+        0 => "Hoy".into(),
+        -1 => "Ayer".into(),
+        _ => corto(dia),
+    }
+}
+
+/// "Hoy", "L 28", "Hoy a V 1" o nada.
+pub fn dias(fecha: Fecha, hoy: NaiveDate) -> String {
+    match fecha {
+        Fecha::Sin => String::new(),
+        Fecha::Entrega(dia) => cerca(dia, hoy),
+        Fecha::Rango { inicio, fin } => format!("{} a {}", cerca(inicio, hoy), cerca(fin, hoy)),
+    }
+}
+
+/// "Hoy" o "Martes 29"
+pub fn nombre(dia: NaiveDate, hoy: NaiveDate) -> String {
+    if dia == hoy { "Hoy".into() } else { largo(dia) }
+}
+
+/// "Enero"
+pub fn mes(dia: NaiveDate) -> &'static str {
+    MESES[dia.month0() as usize]
 }
 
 /// Para los avisos: "para hoy", "para el martes 29", "del L 28 al V 1".
@@ -74,5 +117,9 @@ mod pruebas {
         assert_eq!(dicho(martes, hoy), "para el martes 29");
         let rango = Fecha::rango(hoy, dia("2027-01-01"));
         assert_eq!(dicho(rango, hoy), "del L 28 al V 1");
+        assert_eq!(dias(rango, hoy), "Hoy a V 1");
+        assert_eq!(cerca(dia("2026-12-27"), hoy), "Ayer");
+        assert_eq!(nombre(dia("2026-12-29"), hoy), "Martes 29");
+        assert_eq!(mes(dia("2027-01-01")), "Enero");
     }
 }
