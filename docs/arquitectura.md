@@ -85,6 +85,16 @@ Guardar en cada tecla trababa las notas largas. Por eso `ctx.escribir` espera 40
 
 Las tarjetas son una sola lista con su `id` y su sitio, no una lista por columna. Así la misma tarjeta se desliza cuando cambia de lugar. Slint mide su alto y lo avisa con `DatosTablero.medida`; hasta entonces no se ve.
 
+### Home y sus animaciones
+
+`home.rs` lee los datos y reparte: `home_dia.rs` dice qué tarea sale en qué día, `home_franja.rs` arma «Tu día», `home_lista.rs` conserva las filas que se están yendo y `home_acciones.rs` atiende los botones y lo que se suelta.
+
+Cada fila guarda su lugar en `lugar` y se mueve sola hacia él, así las demás abren espacio. La que se termina espera llena, se cierra y solo entonces sale del modelo.
+
+Para arrastrar algo, envuélvelo en `Llevable`, de `arrastre.slint`, y recíbelo con una `DropArea` que llame a `Arrastre.mover`, `abrir` y `soltar`. El `Fantasma` de `app.slint` dibuja lo que se lleva y su viaje. Slint entrega lo soltado a la `DropArea` de más arriba aunque la haya rechazado: ninguna puede tapar a otra que deba recibir.
+
+Lo que se mueve sin parar, como la luna, usa `Pulso` y va 20 veces por segundo para gastar poco.
+
 ### Ficha, tarea nueva y selectores
 
 La ficha de una tarea se abre sobre la pantalla que se ve con `DatosTareas.abrir(id)`, desde Slint. `ctx.ir(Seccion::Tareas, Some(id))` lleva a Tareas con ella abierta. Cambiar de pantalla la cierra.
@@ -176,7 +186,6 @@ $env:MOON_NAVEGADOR_PID = (Start-Process msedge "--user-data-dir=$env:TEMP\perfi
 
 - Construir cada pantalla: por ahora solo tienen su título.
 - La ventana de bloqueo funciona, pero le falta el dibujo del diseño y la lista para elegir con cuál seguir.
-- Arrastrar una rutina del lateral a En proceso. Slint trae `DragArea` y `DropArea`.
 
 ## Trabajar en local
 
