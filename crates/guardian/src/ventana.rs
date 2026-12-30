@@ -43,6 +43,28 @@ impl Area {
         self.ancho() <= 0 || self.alto() <= 0
     }
 
+    pub(crate) fn corrida(self, x: i32, y: i32) -> Self {
+        Self {
+            izquierda: self.izquierda + x,
+            arriba: self.arriba + y,
+            derecha: self.derecha + x,
+            abajo: self.abajo + y,
+        }
+    }
+
+    pub(crate) fn agrandada(self, cuanto: i32) -> Self {
+        Self {
+            izquierda: self.izquierda - cuanto,
+            arriba: self.arriba - cuanto,
+            derecha: self.derecha + cuanto,
+            abajo: self.abajo + cuanto,
+        }
+    }
+
+    pub(crate) fn contiene(self, (x, y): (i32, i32)) -> bool {
+        (self.izquierda..self.derecha).contains(&x) && (self.arriba..self.abajo).contains(&y)
+    }
+
     pub(crate) fn interseccion(self, otra: Self) -> Self {
         Self {
             izquierda: self.izquierda.max(otra.izquierda),
@@ -197,7 +219,7 @@ impl Ventana {
         escondida == 0
     }
 
-    pub(crate) fn dpi(self) -> u32 {
+    pub fn dpi(self) -> u32 {
         unsafe { GetDpiForWindow(self.hwnd()) }
     }
 
@@ -214,7 +236,7 @@ impl Ventana {
     }
 
     /// El interior de la ventana, sin bordes.
-    pub(crate) fn cliente(self) -> Area {
+    pub fn cliente(self) -> Area {
         let mut r = RECT::default();
         let mut origen = POINT::default();
         unsafe {

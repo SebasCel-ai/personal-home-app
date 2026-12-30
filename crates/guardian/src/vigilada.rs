@@ -4,6 +4,7 @@
 use std::time::{Duration, Instant};
 
 use crate::{
+    barras::{self, Huecos, Piezas},
     memoria::{Barra, Memoria},
     navegador::{Familia, Lectura},
     ventana::{Area, Margenes, Ventana, area_a_tapar},
@@ -24,6 +25,15 @@ const PACIENCIA: Duration = Duration::from_secs(4);
 const SIN_BARRA: Duration = Duration::from_secs(5);
 const SIN_BARRA_DE_FONDO: Duration = Duration::from_secs(30);
 
+/// Mientras se desliza una barra, o el ratón se mueve donde puede hacerla salir.
+const BARRAS_EN_MOVIMIENTO: Duration = Duration::from_millis(15);
+/// Con el ratón quieto cerca de una, o con una afuera.
+const BARRAS_CERCA: Duration = Duration::from_millis(60);
+/// Al frente, por si salió con el teclado y nadie avisó.
+const BARRAS_LEJOS: Duration = Duration::from_millis(400);
+/// Cuánto se sigue atento después del último movimiento.
+const ATENCION: Duration = Duration::from_millis(400);
+
 /// Lo que se sabe de la ventana sin leer su barra, que es lo que cuesta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Aspecto {
@@ -38,6 +48,8 @@ pub struct Vigilada {
     pub ventana: Ventana,
     pub familia: Familia,
     pub a_la_vista: bool,
+    /// Su página toca taparla.
+    pub tapada: bool,
     memoria: Memoria,
     aspecto: Option<Aspecto>,
     al_frente: bool,
@@ -45,6 +57,14 @@ pub struct Vigilada {
     /// Ante la duda se trata como privada: se bloquea igual, pero no se mide.
     privada: bool,
     margenes: Margenes,
+    /// El margen de arriba sin las barras que se esconden. La tapa conserva ese
+    /// tamaño y se recorta cuando bajan, para no redibujarse.
+    techo: Option<i32>,
+    /// Lo último que se vio de la ventana tapada, y dónde estaba.
+    piezas: Piezas,
+    piezas_en: Area,
+    proximas_piezas: Instant,
+    atenta_hasta: Instant,
     sin_barra_desde: Option<Instant>,
     proxima: Instant,
 }
@@ -55,12 +75,18 @@ impl Vigilada {
             ventana,
             familia,
             a_la_vista: true,
+            tapada: false,
             memoria: Memoria::default(),
             aspecto: None,
             al_frente: false,
             dominio: None,
             privada: true,
             margenes: Margenes::default(),
+            techo: None,
+            piezas: Piezas::default(),
+            piezas_en: Area::default(),
+            proximas_piezas: ahora,
+            atenta_hasta: ahora,
             sin_barra_desde: None,
             proxima: ahora,
         }
@@ -76,6 +102,86 @@ impl Vigilada {
         self.aspecto
             .map(|a| self.margenes.pagina(a.cliente, a.dpi))
             .unwrap_or_default()
+    }
+
+    /// Por dónde se recorta la tapa.
+    pub fn huecos(&self) -> Huecos {
+        let Some(aspecto) = self.aspecto.filter(|_| self.piezas != Piezas::default()) else {
+            return Huecos::default();
+        };
+        let (antes, cliente) = (self.piezas_en, aspecto.cliente);
+        let piezas = self.piezas.corridas(
+            cliente.izquierda - antes.izquierda,
+            cliente.arriba - antes.arriba,
+        );
+        barras::huecos(cliente, self.area(), aspecto.dpi, aspecto.completa, &piezas)
+    }
+
+    /// El ratón puede estar llamando una barra o usándola.
+    pub fn raton_cerca(&self, raton: (i32, i32)) -> bool {
+        self.aspecto
+            .is_some_and(|a| barras::cerca(raton, a.cliente, self.area(), a.dpi, &self.huecos()))
+    }
+
+    /// Algo puede estar moviendo las barras: se miran ya y se siguen de cerca.
+    pub fn atender_barras(&mut self, ahora: Instant) {
+        self.atenta_hasta = ahora + ATENCION;
+        self.proximas_piezas = self.proximas_piezas.min(ahora);
+    }
+
+    /// Solo con la página tapada. Devuelve cuándo hay que volver a llamarla.
+    pub fn mirar_barras(
+        &mut self,
+        ahora: Instant,
+        raton: Option<(i32, i32)>,
+        leer: impl FnOnce() -> Option<Piezas>,
+    ) -> Instant {
+        let Some(aspecto) = self.aspecto else {
+            return self.proximas_piezas;
+        };
+        let cambio_de_tamano = (self.piezas_en.ancho(), self.piezas_en.alto())
+            != (aspecto.cliente.ancho(), aspecto.cliente.alto());
+        if ahora < self.proximas_piezas && !cambio_de_tamano {
+            return self.proximas_piezas;
+        }
+        // Sin respuesta, como en Firefox, queda lo de `mirar`.
+        let piezas = leer().unwrap_or_default();
+        let antes = std::mem::replace(&mut self.piezas_en, aspecto.cliente);
+        let quietas = self.piezas.corridas(
+            aspecto.cliente.izquierda - antes.izquierda,
+            aspecto.cliente.arriba - antes.arriba,
+        );
+        if quietas != piezas {
+            self.atenta_hasta = ahora + ATENCION;
+        }
+        if let Some(pagina) = piezas.pagina {
+            self.acomodar(aspecto, area_a_tapar(aspecto.cliente, None, Some(pagina)));
+        }
+        let sin_piezas = piezas == Piezas::default();
+        self.piezas = piezas;
+        let espera = if sin_piezas {
+            BARRAS_LEJOS
+        } else if ahora < self.atenta_hasta {
+            BARRAS_EN_MOVIMIENTO
+        } else if raton.is_some_and(|r| self.raton_cerca(r)) || !self.huecos().libres.is_empty() {
+            BARRAS_CERCA
+        } else if self.al_frente {
+            BARRAS_LEJOS
+        } else {
+            REVISION
+        };
+        self.proximas_piezas = ahora + espera;
+        self.proximas_piezas
+    }
+
+    fn acomodar(&mut self, aspecto: Aspecto, mut pagina: Area) {
+        let cliente = aspecto.cliente;
+        if barras::sin_barra_arriba(cliente, pagina, aspecto.dpi) {
+            self.techo = Some(pagina.arriba - cliente.arriba);
+        } else if let Some(techo) = self.techo {
+            pagina.arriba = cliente.arriba + techo;
+        }
+        self.margenes = Margenes::entre(cliente, pagina, aspecto.dpi);
     }
 
     /// Cuándo hay que volver a mirarla aunque nadie avise.
@@ -102,6 +208,10 @@ impl Vigilada {
             // en cada paso.
             self.proxima = self.proxima.min(ahora + REVISION_CORTA);
         }
+        let forma = |a: Aspecto| (a.cliente.ancho(), a.cliente.alto(), a.dpi, a.completa);
+        if self.aspecto.map(forma) != Some(forma(aspecto)) {
+            self.techo = None;
+        }
         self.aspecto = Some(aspecto);
         if ahora < self.proxima && !titulo_nuevo && !llega {
             return None;
@@ -121,7 +231,7 @@ impl Vigilada {
                 self.privada = lectura.privada;
                 self.dominio = self.memoria.leer(&lectura.barra, ahora).map(str::to_owned);
                 let pagina = area_a_tapar(aspecto.cliente, lectura.area_barra, lectura.area_pagina);
-                self.margenes = Margenes::entre(aspecto.cliente, pagina, aspecto.dpi);
+                self.acomodar(aspecto, pagina);
                 Some(Salud::Activo)
             }
             // En pantalla completa no hay barra: sigue el último sitio leído.

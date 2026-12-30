@@ -13,7 +13,7 @@ use std::{
 
 use nucleo::Momento;
 use windows::Win32::{
-    Foundation::{HWND, LPARAM, WPARAM},
+    Foundation::{HWND, LPARAM, POINT, WPARAM},
     System::{
         Com::{COINIT_MULTITHREADED, CoInitializeEx},
         Power::{CallNtPowerInformation, ES_DISPLAY_REQUIRED, SystemExecutionState},
@@ -30,6 +30,7 @@ use windows::Win32::{
 
 use crate::{
     Uso,
+    barras::Huecos,
     medicion::{Medicion, Sitio},
     navegador::{Familia, Lector},
     politica::{Decision, Motivo, Politica},
@@ -42,6 +43,9 @@ use crate::{
 const CAMBIO_DE_VENTANA: Duration = Duration::from_millis(600);
 /// Cada cuánto se buscan ventanas nuevas, por si se perdió un aviso.
 const RECUENTO: Duration = Duration::from_secs(3);
+/// Con algo tapado, cada cuánto se mira si el ratón va hacia una barra.
+/// Preguntar dónde está no cuesta nada.
+const RATON: Duration = Duration::from_millis(30);
 const INACTIVIDAD_MAXIMA: Duration = Duration::from_secs(120);
 
 /// Limita la vigilancia a un proceso, para probar sin mirar otros navegadores.
@@ -54,15 +58,16 @@ const MENSAJE_REVISAR: u32 = WM_APP + 1;
 pub struct Cubierta {
     pub navegador: Ventana,
     pub area: Area,
+    /// Por dónde se ven y se usan las barras que están sobre la página.
+    pub huecos: Huecos,
     pub sitio: String,
     pub motivo: Motivo,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Salud {
-    #[default]
+/// Si se encontró la barra de una ventana.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Salud {
     Activo,
-    /// En el último navegador al frente no se encontró la barra.
     SinBarra,
 }
 
@@ -70,7 +75,9 @@ pub enum Salud {
 pub struct Estado {
     /// Una por ventana del navegador.
     pub cubiertas: Vec<Cubierta>,
-    pub salud: Salud,
+    /// El último navegador al frente, si no se le encontró la barra: ahí no se
+    /// bloquea nada.
+    pub sin_barra: Option<Ventana>,
 }
 
 #[derive(Default)]
@@ -82,6 +89,14 @@ struct Compartido {
     estado: Estado,
     /// Las ventanas con las que la app tapa los sitios.
     tapas: Vec<Ventana>,
+}
+
+impl Compartido {
+    fn decidir(&self, dominio: &str, privada: bool, momento: &Momento) -> Decision {
+        let sin_contar = self.medicion.cupo_sin_entregar(momento.dia) + self.cupo_en_camino;
+        self.politica
+            .decidir(dominio, privada, sin_contar, momento.hora)
+    }
 }
 
 type Compartida = Arc<Mutex<Compartido>>;
@@ -187,6 +202,10 @@ thread_local! {
     static PENDIENTE: Cell<bool> = const { Cell::new(false) };
     /// Llegó un aviso de cambio de ventana al frente.
     static OTRA_AL_FRENTE: Cell<bool> = const { Cell::new(true) };
+    /// Hay algo tapado: interesan los cambios de foco dentro del navegador.
+    static HAY_TAPADAS: Cell<bool> = const { Cell::new(false) };
+    /// Con el teclado se puede hacer salir una barra, como con Ctrl+L.
+    static OTRO_FOCO: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Solo anota que hay algo que revisar; el trabajo se hace en `vigilar`.
@@ -202,6 +221,11 @@ unsafe extern "system" fn al_ocurrir(
     if evento == EVENT_SYSTEM_FOREGROUND {
         OTRA_AL_FRENTE.set(true);
         PENDIENTE.set(true);
+    } else if evento == EVENT_OBJECT_FOCUS {
+        if HAY_TAPADAS.get() {
+            OTRO_FOCO.set(true);
+            PENDIENTE.set(true);
+        }
     } else if objeto == OBJID_WINDOW.0
         && VIGILADAS.with_borrow(|v| v.contains(&(ventana.0 as isize)))
     {
@@ -230,6 +254,7 @@ pub(crate) struct Opciones {
     /// Vigila solo ese proceso, aunque su programa no sea un navegador.
     pub solo_proceso: Option<u32>,
     pub al_frente: Box<dyn Fn() -> Option<Ventana> + Send>,
+    pub raton: Box<dyn Fn() -> Option<(i32, i32)> + Send>,
 }
 
 impl Default for Opciones {
@@ -240,6 +265,7 @@ impl Default for Opciones {
                 .ok()
                 .map(|pid| pid.trim().parse().unwrap_or(0)),
             al_frente: Box::new(Ventana::al_frente),
+            raton: Box::new(donde_esta_el_raton),
         }
     }
 }
@@ -252,8 +278,9 @@ struct Vigia {
     ventanas: Vec<Vigilada>,
     /// Se parecen a un navegador pero son de otra app.
     ajenas: HashSet<Ventana>,
-    /// Posición y título de cada proceso con ventanas vigiladas.
-    escuchas: HashMap<u32, Escucha>,
+    /// Posición, título y foco de cada proceso con ventanas vigiladas.
+    escuchas: HashMap<u32, [Escucha; 2]>,
+    raton: Option<(i32, i32)>,
     cambio_de_ventana: Instant,
     proximo_recuento: Instant,
     _frente: Escucha,
@@ -282,6 +309,7 @@ impl Vigia {
             ventanas: Vec::new(),
             ajenas: HashSet::new(),
             escuchas: HashMap::new(),
+            raton: None,
             cambio_de_ventana: Instant::now(),
             proximo_recuento: Instant::now(),
             _frente: frente,
@@ -293,7 +321,10 @@ impl Vigia {
             let espera = self.revisar();
             let desde = Instant::now();
             loop {
-                let falta = espera.saturating_sub(desde.elapsed());
+                let mut falta = espera.saturating_sub(desde.elapsed());
+                if HAY_TAPADAS.get() {
+                    falta = falta.min(RATON);
+                }
                 // Hacia arriba, para no despertar un instante antes de tiempo.
                 let milis = falta.as_micros().div_ceil(1000) as u32;
                 unsafe {
@@ -309,11 +340,33 @@ impl Vigia {
                         },
                     }
                 }
+                if HAY_TAPADAS.get() && self.raton_llega() {
+                    break;
+                }
                 if PENDIENTE.take() || desde.elapsed() >= espera {
                     break;
                 }
             }
         }
+    }
+
+    /// El ratón se movió cerca de las barras de una ventana tapada.
+    fn raton_llega(&mut self) -> bool {
+        let raton = (self.opciones.raton)();
+        if raton == self.raton {
+            return false;
+        }
+        self.raton = raton;
+        let Some(raton) = raton else { return false };
+        let ahora = Instant::now();
+        let mut llega = false;
+        for vigilada in self.ventanas.iter_mut().filter(|v| v.tapada) {
+            if vigilada.a_la_vista && vigilada.raton_cerca(raton) {
+                vigilada.atender_barras(ahora);
+                llega = true;
+            }
+        }
+        llega
     }
 
     /// Mira las ventanas del navegador y publica lo que cambió. Devuelve cuándo
@@ -354,8 +407,43 @@ impl Vigia {
             }
             proxima = proxima.min(vigilada.proxima());
         }
-        self.publicar(frente, salud, &Momento::ahora(), ahora);
+        let momento = Momento::ahora();
+        proxima = proxima.min(self.mirar_barras(&momento, ahora));
+        self.publicar(frente, salud, &momento, ahora);
         proxima.saturating_duration_since(Instant::now())
+    }
+
+    /// Mira las barras de las ventanas que toca tapar. Va aparte de `publicar`
+    /// para no hacer esperar a la app mientras el navegador contesta.
+    fn mirar_barras(&mut self, momento: &Momento, ahora: Instant) -> Instant {
+        let mut proxima = ahora + RECUENTO;
+        {
+            let compartido = tomar(&self.compartido);
+            for vigilada in &mut self.ventanas {
+                let decision = vigilada.sitio().filter(|_| vigilada.a_la_vista);
+                let tapada = decision.is_some_and(|(dominio, privada)| {
+                    matches!(
+                        compartido.decidir(dominio, privada, momento),
+                        Decision::Cerrado { .. }
+                    )
+                });
+                if tapada && !vigilada.tapada {
+                    vigilada.atender_barras(ahora);
+                }
+                vigilada.tapada = tapada;
+            }
+        }
+        let otro_foco = OTRO_FOCO.take();
+        for vigilada in self.ventanas.iter_mut().filter(|v| v.tapada) {
+            if otro_foco {
+                vigilada.atender_barras(ahora);
+            }
+            let ventana = vigilada.ventana;
+            let suya = vigilada.mirar_barras(ahora, self.raton, || self.lector.piezas(ventana));
+            proxima = proxima.min(suya);
+        }
+        HAY_TAPADAS.set(self.ventanas.iter().any(|v| v.tapada));
+        proxima
     }
 
     /// Busca las ventanas de navegador que se abrieron o se cerraron.
@@ -390,12 +478,12 @@ impl Vigia {
             .retain(|proceso, _| procesos.contains(proceso));
         for proceso in procesos {
             self.escuchas.entry(proceso).or_insert_with(|| {
-                // Son avisos contiguos.
-                Escucha::nueva(
-                    EVENT_OBJECT_LOCATIONCHANGE,
-                    EVENT_OBJECT_NAMECHANGE,
-                    proceso,
-                )
+                [
+                    // Son avisos contiguos.
+                    (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE),
+                    (EVENT_OBJECT_FOCUS, EVENT_OBJECT_FOCUS),
+                ]
+                .map(|(desde, hasta)| Escucha::nueva(desde, hasta, proceso))
             });
         }
         VIGILADAS.set(self.ventanas.iter().map(|v| v.ventana.0).collect());
@@ -412,7 +500,6 @@ impl Vigia {
         let dia = momento.dia;
         // Primero se cierra lo medido hasta ahora: puede agotar el cupo.
         compartido.medicion.avanzar(None, dia, ahora);
-        let sin_contar = compartido.medicion.cupo_sin_entregar(dia) + compartido.cupo_en_camino;
 
         let mut cubiertas = Vec::new();
         let mut en_curso = None;
@@ -420,13 +507,11 @@ impl Vigia {
             let Some((dominio, privada)) = vigilada.sitio() else {
                 continue;
             };
-            match compartido
-                .politica
-                .decidir(dominio, privada, sin_contar, momento.hora)
-            {
+            match compartido.decidir(dominio, privada, momento) {
                 Decision::Cerrado { sitio, motivo } => cubiertas.push(Cubierta {
                     navegador: vigilada.ventana,
                     area: vigilada.area(),
+                    huecos: vigilada.huecos(),
                     sitio,
                     motivo,
                 }),
@@ -445,7 +530,11 @@ impl Vigia {
         }
 
         let estado = Estado {
-            salud: salud.unwrap_or(compartido.estado.salud),
+            sin_barra: match salud {
+                Some(Salud::SinBarra) => frente,
+                Some(Salud::Activo) => None,
+                None => compartido.estado.sin_barra,
+            },
             cubiertas,
         };
         // El navegador pudo pasar por encima de nuestra ventana.
@@ -460,6 +549,12 @@ impl Vigia {
             (self.aviso)();
         }
     }
+}
+
+fn donde_esta_el_raton() -> Option<(i32, i32)> {
+    let mut punto = POINT::default();
+    unsafe { GetCursorPos(&mut punto) }.ok()?;
+    Some((punto.x, punto.y))
 }
 
 fn aspecto(ventana: Ventana) -> Aspecto {

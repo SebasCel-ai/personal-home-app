@@ -213,6 +213,9 @@ En `elementos/casillas.rs` y `elementos/sincronia.rs`. El texto no lleva marcas 
 - De la dirección se usa solo el dominio. La dirección y el título nunca salen de la memoria.
 - La app tapa cada página con su propia `VentanaBloqueo`, justo encima de ese navegador y debajo de lo demás. Sigue tapada aunque se use otra app al lado. Las ventanas de tapa se guardan y se vuelven a usar.
 - Un clic en la tapa no la activa: el teclado sigue en el navegador, y las pestañas y la barra quedan libres para salir de ahí. Con Alt+Tab se llega a ella, y con Tab a sus botones.
+- La tapa se recorta donde haya una barra sobre la página, como las que Helium esconde y saca al acercar el ratón. No cambia de tamaño, para no redibujarse en cada paso. `barras.rs` decide los recortes y `cobertura.rs` los aplica.
+- Helium saca sus barras cuando el ratón llega a 6 unidades del borde y las deja mientras no se aleje más de 8 de ellas. Solo lo sabe si el ratón pasa por su ventana, así que ahí la tapa se reemplaza por una «orilla» negra que lo deja pasar.
+- Las barras solo se miran seguido con algo tapado y el ratón cerca de ellas, o cuando cambia el foco dentro del navegador, como con Ctrl+L. Salen de su clase: `TopContainerView` y las que dicen `TabStrip`.
 - La tapa se oculta con Windows y no con Slint, que al volver a mostrarla la activaría. `a-la-vista` detiene entonces la luna.
 - `nucleo::bloqueo::CORTAS` tiene las direcciones cortas que no son subdominios, como `youtu.be`.
 - Las ventanas privadas se bloquean igual, pero no se miden. Por eso Instagram no abre en ellas.

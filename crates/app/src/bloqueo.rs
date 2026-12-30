@@ -2,11 +2,13 @@
 //! ventanas que tapan los sitios cerrados.
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     rc::{Rc, Weak},
 };
 
-use guardian::{Cubierta, Guardian, Motivo, Politica, Salud, Uso, Ventana, animaciones_activas};
+use guardian::{
+    Cobertura, Cubierta, Guardian, Motivo, Politica, Uso, Ventana, animaciones_activas,
+};
 use nucleo::{Almacen, Elemento, Estado, Momento, elementos::reglas};
 use slint::{
     CloseRequestResponse, ComponentHandle, ModelRc, PhysicalPosition, PhysicalSize, VecModel,
@@ -44,13 +46,14 @@ struct Bloqueo {
     sigue: RefCell<Sigue>,
     /// Lo medido que todavía no se pudo guardar.
     por_guardar: RefCell<Vec<Uso>>,
-    salud: Cell<Salud>,
+    /// El navegador en que se avisó que no hay barra.
+    sin_barra: Cell<Option<Ventana>>,
 }
 
 struct Tapa {
     ventana: VentanaBloqueo,
     /// Existe un momento después de crearla.
-    colocable: Cell<Option<Ventana>>,
+    colocable: OnceCell<Cobertura>,
     sobre: RefCell<Option<Cubierta>>,
 }
 
@@ -92,7 +95,7 @@ pub fn conectar(ctx: &Contexto, principal: &VentanaPrincipal) {
         tapas: RefCell::default(),
         sigue: RefCell::default(),
         por_guardar: RefCell::default(),
-        salud: Cell::default(),
+        sin_barra: Cell::default(),
     });
     ACTUAL.set(Rc::downgrade(&bloqueo));
 
@@ -156,7 +159,8 @@ impl Bloqueo {
     fn actualizar(self: &Rc<Self>) {
         let estado = self.guardian.estado();
         // Solo al cambiar, para no repetir el aviso.
-        if self.salud.replace(estado.salud) != estado.salud && estado.salud == Salud::SinBarra {
+        let antes = self.sin_barra.replace(estado.sin_barra);
+        if antes.is_none() && estado.sin_barra.is_some() {
             self.ctx
                 .avisar("El bloqueo está en pausa: no se pudo leer la dirección del navegador");
         }
@@ -221,7 +225,7 @@ impl Bloqueo {
         });
         let tapa = Rc::new(Tapa {
             ventana,
-            colocable: Cell::default(),
+            colocable: OnceCell::new(),
             sobre: RefCell::default(),
         });
         tapa.decir(&self.sigue.borrow());
@@ -241,8 +245,7 @@ impl Bloqueo {
             let (Some(bloqueo), Some(ventana)) = (b.upgrade(), colocable) else {
                 return;
             };
-            ventana.no_activar();
-            suya.colocable.set(Some(ventana));
+            let _ = suya.colocable.set(Cobertura::nueva(ventana));
             bloqueo.guardian.registrar_tapa(ventana);
             // Pudo dejar de hacer falta mientras se creaba.
             if suya.sobre.borrow().is_none() {
@@ -283,8 +286,8 @@ impl Tapa {
         }
         let area = cubierta.area;
         match self.colocable.get() {
-            Some(ventana) => {
-                ventana.cubrir(cubierta.navegador, area);
+            Some(cobertura) => {
+                cobertura.cubrir(&cubierta);
                 self.ventana.set_a_la_vista(true);
             }
             // Así su primer cuadro ya tiene el tamaño que toca.
@@ -299,8 +302,8 @@ impl Tapa {
     /// Se oculta con Windows y no con Slint, que al mostrarla de nuevo la
     /// activaría.
     fn ocultar(&self) {
-        if let Some(ventana) = self.colocable.get() {
-            ventana.ocultar();
+        if let Some(cobertura) = self.colocable.get() {
+            cobertura.ocultar();
         }
         self.ventana.set_a_la_vista(false);
         self.sobre.take();

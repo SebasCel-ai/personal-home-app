@@ -12,6 +12,7 @@ use windows::{
 };
 
 use crate::{
+    barras::Piezas,
     memoria::Barra,
     ventana::{Area, Ventana},
 };
@@ -56,10 +57,23 @@ pub struct Lectura {
     pub area_pagina: Option<Area>,
 }
 
+/// Las barras de Chromium, por un trozo de su clase: arriba, `TopContainerView`;
+/// a los lados o arriba, las de pestañas.
+const BARRAS: [&str; 6] = [
+    "TopContainer",
+    "TabStrip",
+    "Toolbar",
+    "BookmarkBar",
+    "InfoBar",
+    "SidePanel",
+];
+
 /// Los controles que interesan de una ventana, para no buscarlos cada vez.
 struct Controles {
     barra: IUIAutomationElement,
     pagina: Option<IUIAutomationElement>,
+    /// Lo que contiene la página y las barras, una al lado de otra.
+    vista: Option<IUIAutomationElement>,
     privada: bool,
 }
 
@@ -67,6 +81,8 @@ pub struct Lector {
     uia: IUIAutomation,
     hijos: IUIAutomationCondition,
     datos: IUIAutomationCacheRequest,
+    todos: IUIAutomationCondition,
+    medidas: IUIAutomationCacheRequest,
     conocidas: HashMap<Ventana, Controles>,
 }
 
@@ -87,7 +103,13 @@ impl Lector {
             ] {
                 datos.AddProperty(propiedad)?;
             }
+            let medidas = uia.CreateCacheRequest()?;
+            for propiedad in [UIA_ClassNamePropertyId, UIA_BoundingRectanglePropertyId] {
+                medidas.AddProperty(propiedad)?;
+            }
             Ok(Self {
+                todos: uia.CreateTrueCondition()?,
+                medidas,
                 hijos: uia.ControlViewCondition()?,
                 uia,
                 datos,
@@ -108,9 +130,38 @@ impl Lector {
         lectura
     }
 
+    /// La página y las barras, en una sola consulta para que sean del mismo
+    /// instante. Solo de una ventana que ya se leyó.
+    pub fn piezas(&self, ventana: Ventana) -> Option<Piezas> {
+        let vista = self.conocidas.get(&ventana)?.vista.as_ref()?;
+        let leer = || -> Result<Piezas> {
+            let mut piezas = Piezas::default();
+            unsafe {
+                let hijos =
+                    vista.FindAllBuildCache(TreeScope_Children, &self.todos, &self.medidas)?;
+                for i in 0..hijos.Length()? {
+                    let control = hijos.GetElement(i)?;
+                    let area = Area::from(control.CachedBoundingRectangle()?);
+                    if area.vacia() {
+                        continue;
+                    }
+                    let clase = control.CachedClassName()?.to_string();
+                    if clase.ends_with("MultiContentsView") {
+                        piezas.pagina = Some(area);
+                    } else if BARRAS.iter().any(|b| clase.contains(b)) {
+                        piezas.barras.push(area);
+                    }
+                }
+            }
+            Ok(piezas)
+        };
+        leer().ok()
+    }
+
     fn buscar(&self, ventana: Ventana, familia: Familia) -> Result<Option<Controles>> {
         let mut barra = None;
         let mut pagina = None;
+        let mut vista = None;
         // Ante la duda se trata como privada: se bloquea igual, pero no se mide.
         let mut privada = match familia {
             Familia::Firefox => !titulo_normal_de_firefox(&ventana.titulo()),
@@ -149,6 +200,7 @@ impl Lector {
                     barra = Some(control);
                 } else if clase.ends_with("MultiContentsView") {
                     pagina = Some(control);
+                    vista = Some(padre.clone());
                 } else if [
                     UIA_PaneControlTypeId,
                     UIA_GroupControlTypeId,
@@ -169,6 +221,7 @@ impl Lector {
         Ok(barra.map(|barra| Controles {
             barra,
             pagina,
+            vista,
             privada,
         }))
     }

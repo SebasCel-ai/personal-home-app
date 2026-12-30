@@ -17,9 +17,10 @@ use std::{
 use nucleo::Bloqueo;
 use windows::{
     Win32::{
-        Foundation::{FILETIME, HANDLE, HWND, LPARAM, LRESULT, WPARAM},
+        Foundation::{FILETIME, HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM},
         System::Threading::{GetCurrentProcess, GetProcessTimes},
         UI::{
+            Accessibility::NotifyWinEvent,
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext},
             WindowsAndMessaging::*,
         },
@@ -27,10 +28,7 @@ use windows::{
     core::{HSTRING, PCWSTR, w},
 };
 
-use crate::{
-    Area, Cubierta, Guardian, Politica, Ventana,
-    vigia::{Opciones, Salud},
-};
+use crate::{Area, Cobertura, Cubierta, Guardian, Politica, Ventana, vigia::Opciones};
 
 const LEJOS: i32 = -20_000;
 /// Lo que ocupan las pestañas y la barra del navegador falso.
@@ -46,6 +44,8 @@ fn registrar() {
             w!("Chrome_WidgetWin_1"),
             w!("BrowserRootView"),
             w!("MultiContentsView"),
+            w!("TopContainerView"),
+            w!("VerticalTabStripRegionView"),
             w!("Tapa"),
         ] {
             RegisterClassExW(&WNDCLASSEXW {
@@ -207,6 +207,7 @@ impl Navegador {
 struct Prueba {
     guardian: Guardian,
     al_frente: Arc<AtomicIsize>,
+    raton: Arc<Mutex<Option<(i32, i32)>>>,
     avisos: Arc<AtomicUsize>,
 }
 
@@ -216,11 +217,14 @@ impl Prueba {
         let al_frente = Arc::new(AtomicIsize::new(0));
         let avisos = Arc::new(AtomicUsize::new(0));
         let (f, a) = (al_frente.clone(), avisos.clone());
+        let raton = Arc::new(Mutex::new(None));
+        let suyo = raton.clone();
         let opciones = Opciones {
             solo_proceso: Some(proceso),
             al_frente: Box::new(move || {
                 Some(Ventana(f.load(Ordering::SeqCst))).filter(|v| v.0 != 0)
             }),
+            raton: Box::new(move || *suyo.lock().unwrap()),
         };
         // UI Automation falla si varios hilos lo estrenan a la vez. La app solo
         // tiene un guardián.
@@ -234,6 +238,7 @@ impl Prueba {
         Self {
             guardian,
             al_frente,
+            raton,
             avisos,
         }
     }
@@ -390,6 +395,153 @@ fn la_tapa_queda_entre_el_navegador_y_las_demas_ventanas() {
     n.cerrar();
 }
 
+/// Un Helium sin marco: las barras esperan fuera de la ventana y se deslizan
+/// sobre la página. Medidas tomadas de uno de verdad, al 125 %.
+struct SinMarco {
+    n: Navegador,
+    lateral: isize,
+    arriba: isize,
+    lugar: Area,
+}
+
+const LATERAL: i32 = 251;
+const DE_ARRIBA: i32 = 43;
+
+impl SinMarco {
+    fn abrir(lugar: Area) -> Self {
+        let n = Navegador::abrir(lugar, "docs.rs");
+        let raiz = n.raiz;
+        let suyas = en_su_hilo(move || {
+            let madre = Some(HWND(raiz as _));
+            [w!("VerticalTabStripRegionView"), w!("TopContainerView")]
+                .map(|clase| crear(clase, "", madre).0 as isize)
+                .to_vec()
+        });
+        let suyo = Self {
+            n,
+            lateral: suyas[0],
+            arriba: suyas[1],
+            lugar,
+        };
+        suyo.lateral(0, LATERAL);
+        suyo.arriba(0);
+        suyo
+    }
+
+    /// Asoma `visible` píxeles de los `ancho` que tiene.
+    fn lateral(&self, visible: i32, ancho: i32) {
+        let donde = area(visible - ancho, 10, ancho, self.lugar.alto() - 20);
+        colocar(self.lateral, donde, SWP_SHOWWINDOW);
+    }
+
+    /// Baja empujando la página.
+    fn arriba(&self, visible: i32) {
+        let (ancho, alto) = (self.lugar.ancho(), self.lugar.alto());
+        let donde = area(0, visible - DE_ARRIBA, ancho - 172, DE_ARRIBA);
+        colocar(self.arriba, donde, SWP_SHOWWINDOW);
+        colocar(
+            self.n.barra,
+            area(100, visible - 38, 400, 30),
+            SWP_SHOWWINDOW,
+        );
+        colocar(
+            self.n.pagina,
+            area(0, visible, ancho, alto - visible),
+            SWP_SHOWWINDOW,
+        );
+    }
+}
+
+#[test]
+fn la_tapa_cede_el_sitio_a_las_barras_que_se_deslizan() {
+    let lugar = area(LEJOS + 4000, LEJOS, 1816, 955);
+    let s = SinMarco::abrir(lugar);
+    let tapa = Ventana(en_su_hilo(|| vec![crear(w!("Tapa"), "tapa", None).0 as isize])[0]);
+    let p = Prueba::nueva(std::process::id());
+    p.guardian.registrar_tapa(tapa);
+    p.poner_al_frente(s.n.ventana);
+    let cobertura = Cobertura::nueva(tapa);
+    let raton = |x, y| {
+        *p.raton.lock().unwrap() = Some((lugar.izquierda + x, lugar.arriba + y));
+    };
+    // Qué ventana recibe el ratón en un punto, después de cubrir.
+    let recibe = |x, y| {
+        let mut mensaje = MSG::default();
+        while unsafe { PeekMessageW(&mut mensaje, None, 0, 0, PM_REMOVE) }.as_bool() {
+            unsafe { DispatchMessageW(&mensaje) };
+        }
+        if let Some(c) = &p.de(&[&s.n])[0] {
+            cobertura.cubrir(c);
+        }
+        let punto = POINT {
+            x: lugar.izquierda + x,
+            y: lugar.arriba + y,
+        };
+        let suya = unsafe { GetAncestor(WindowFromPoint(punto), GA_ROOT) };
+        if suya == tapa.hwnd() {
+            't'
+        } else if suya == s.n.ventana.hwnd() {
+            'n'
+        } else {
+            '?'
+        }
+    };
+    raton(900, 500);
+    s.n.ir("youtube.com");
+    p.hasta("tapa", || recibe(900, 500) == 't');
+    let todo = p.de(&[&s.n])[0].as_ref().unwrap().area;
+    assert_eq!(todo, lugar, "también donde estaban las barras");
+
+    // El borde le llega al navegador aunque se vea la tapa.
+    p.hasta("deja pasar el ratón en el borde", || recibe(3, 500) == 'n');
+    assert_eq!((recibe(900, 3), recibe(12, 500)), ('n', 't'));
+    let libres = || p.de(&[&s.n])[0].as_ref().unwrap().huecos.libres.clone();
+    assert_eq!(libres(), []);
+
+    // Con el ratón: la lateral sale en 200 ms y la tapa la sigue de cerca.
+    raton(3, 500);
+    let mut peor = Duration::ZERO;
+    for visible in (0..=LATERAL + 10).step_by(29).chain([LATERAL + 10]).skip(1) {
+        raton(3, 500 + visible % 2);
+        s.lateral(visible, LATERAL);
+        let borde = visible.min(LATERAL + 10) - 1;
+        peor = peor.max(p.hasta("se aparta", || recibe(borde, 500) == 'n'));
+        assert_eq!(recibe(visible + 14, 500), 't', "nada más queda libre");
+    }
+    println!("seguir la barra, lo peor: {peor:?}");
+    assert_eq!(
+        p.de(&[&s.n])[0].as_ref().unwrap().area,
+        todo,
+        "no cambia de tamaño"
+    );
+    // Se queda mientras esté afuera, y se cierra al esconderse.
+    raton(900, 500);
+    thread::sleep(Duration::from_millis(700));
+    assert_eq!(recibe(100, 500), 'n');
+    s.lateral(0, LATERAL);
+    let tardo = p.hasta("vuelve", || recibe(100, 500) == 't');
+    println!("volver a taparla: {tardo:?}");
+
+    // Con el teclado, como Ctrl+L: el ratón sigue lejos.
+    thread::sleep(Duration::from_millis(700));
+    s.arriba(DE_ARRIBA);
+    unsafe { NotifyWinEvent(EVENT_OBJECT_FOCUS, HWND(s.n.barra as _), OBJID_CLIENT.0, 0) };
+    let tardo = p.hasta("se ve la de arriba", || recibe(300, 30) == 'n');
+    println!("con el teclado: {tardo:?}");
+    assert_eq!((recibe(1800, 30), recibe(900, 70)), ('n', 't'));
+    assert_eq!(p.de(&[&s.n])[0].as_ref().unwrap().area, todo);
+    s.arriba(0);
+    p.hasta("vuelve la de arriba", || recibe(300, 30) == 't');
+    // Si nadie avisa, igual se da cuenta.
+    thread::sleep(Duration::from_millis(700));
+    s.arriba(DE_ARRIBA);
+    let tardo = p.hasta("sin aviso", || recibe(300, 30) == 'n');
+    println!("sin aviso de foco: {tardo:?}");
+
+    cobertura.ocultar();
+    s.n.cerrar();
+}
+
 #[test]
 fn sin_barra_avisa_y_no_tapa() {
     let n = Navegador::abrir(area(LEJOS, LEJOS + 9000, 800, 700), "youtube.com");
@@ -397,7 +549,7 @@ fn sin_barra_avisa_y_no_tapa() {
     p.poner_al_frente(n.ventana);
     p.hasta("tapa", || p.de(&[&n])[0].is_some());
     unsafe { SendMessageW(HWND(n.barra as _), WM_CLOSE, None, None) };
-    let tardo = p.hasta("avisa", || p.guardian.estado().salud == Salud::SinBarra);
+    let tardo = p.hasta("avisa", || p.guardian.estado().sin_barra == Some(n.ventana));
     println!("avisar que no hay barra: {tardo:?}");
     p.hasta("no tapa a ciegas", || p.de(&[&n]) == [None]);
     n.cerrar();
@@ -498,6 +650,51 @@ impl Drop for CierraAlSoltar {
     }
 }
 
+/// Sin fingir el ratón, que está lejos: las barras salen solas, como con el
+/// teclado.
+fn con_barras_que_se_deslizan(
+    tapas: &dyn Fn() -> Vec<Ventana>,
+    hasta: &dyn Fn(&str, &dyn Fn() -> bool),
+) {
+    let lugar = area(LEJOS + 4000, LEJOS, 1816, 955);
+    let s = SinMarco::abrir(lugar);
+    s.n.ir("youtube.com");
+    let encima = || tapas().into_iter().find(|t| t.pegada_a(s.n.ventana));
+    // Lo que recibe el ratón: la tapa o el navegador.
+    let tapado = |x: i32, y: i32| {
+        let punto = POINT {
+            x: lugar.izquierda + x,
+            y: lugar.arriba + y,
+        };
+        let suya = unsafe { GetAncestor(WindowFromPoint(punto), GA_ROOT) };
+        let tapa = encima().map(Ventana::hwnd);
+        assert!(suya == s.n.ventana.hwnd() || Some(suya) == tapa || tapa.is_none());
+        Some(suya) == tapa
+    };
+    hasta("tapa la ventana sin marco", &|| tapado(900, 500));
+    hasta("deja pasar el ratón en el borde", &|| {
+        !tapado(3, 500) && !tapado(900, 3)
+    });
+    assert_eq!(encima().unwrap().cliente(), lugar);
+    let foco =
+        || unsafe { NotifyWinEvent(EVENT_OBJECT_FOCUS, HWND(s.n.barra as _), OBJID_CLIENT.0, 0) };
+    foco();
+    for visible in [40, 90, 140, 190, 230, LATERAL] {
+        s.lateral(visible, LATERAL);
+        hasta("  la tapa se aparta", &|| !tapado(visible - 1, 500));
+        assert!(tapado(visible + 14, 500));
+    }
+    s.lateral(0, LATERAL);
+    hasta("  y vuelve", &|| tapado(100, 500));
+    foco();
+    s.arriba(DE_ARRIBA);
+    hasta("  la de arriba", &|| !tapado(300, 30) && !tapado(1800, 30));
+    assert!(tapado(900, 70));
+    assert_eq!(encima().unwrap().cliente(), lugar, "no cambia de tamaño");
+    s.n.cerrar();
+    hasta("se quita al cerrar", &|| tapas().is_empty());
+}
+
 /// La app de verdad, escondida como en las capturas, tapando navegadores falsos.
 /// Necesita MOON_EXE, compilada para desarrollar, y MOON_DB con una base de
 /// prueba.
@@ -579,6 +776,7 @@ fn con_la_app() {
     // Lo normal: el navegador delante y Moon minimizada.
     let _ = unsafe { ShowWindow(principal().unwrap().hwnd(), SW_SHOWMINNOACTIVE) };
     gasto("Moon minimizada, sin nada tapado", suya, rato);
+    con_barras_que_se_deslizan(&tapas, &hasta);
     una.ir("m.youtube.com");
     hasta("reusa la ventana", &|| bien(&una, lugar));
     gasto("Moon minimizada, con una tapa a la vista", suya, rato);
