@@ -156,8 +156,8 @@ macro_rules! puente {
                 Box::new(puente),
             );
             let h = hojas.clone();
-            editores.on_medidas(move |cual, enfocada, ancho, desde, alto| {
-                h.medidas(cual as usize, enfocada, ancho, desde, alto);
+            editores.on_medidas(move |cual, enfocada, ancho, x, y, desde, alto| {
+                h.medidas(cual as usize, enfocada, ancho, (x, y), (desde, alto));
             });
             let h = hojas.clone();
             editores.on_foco(move |cual, enfocada| h.foco(cual as usize, enfocada));

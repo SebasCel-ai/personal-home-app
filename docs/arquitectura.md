@@ -106,7 +106,7 @@ Los toques sí cambian la base: usa una copia para cada captura. En release esta
 
 Con `MOON_CAPTURA` la ventana no se ve, no toma el foco ni sale en la barra de tareas. El bloqueo no arranca, para no tapar el navegador de nadie. Si la base no abre, la app termina con el error en la consola.
 
-A 13 px un texto centrado queda un píxel más abajo que en el navegador; `Tema.sube` lo corrige.
+A 13 px un texto centrado queda un píxel más abajo que en el navegador; `Tema.sube` lo corrige, a 100 y a 125 %.
 
 ## Datos
 
@@ -176,6 +176,15 @@ En release no se abre consola.
 
 `iconos/moon.svg` es la luna en píxeles del diseño, para la ventana y el lateral. `iconos/moon.ico` es el del ejecutable, con 16 a 256 px. Si cambia el dibujo, cambian los dos archivos.
 
+## Dibujo
+
+Slint dibuja con Skia en el procesador (`renderer-skia-software`, en el `Cargo.toml` de la raíz). Se eligió porque el grueso de las letras queda como en el diseño: con FemtoVG, el de siempre, se veían un 18 % más finas. En las pruebas del editor también arrancó antes y usó un tercio de la memoria.
+
+- Slint lo usa solo, por ser el único Skia activado. `renderer-software` está para las pruebas en memoria. FemtoVG no se compila.
+- Al animar algo que cubre toda la ventana, no uses `opacity` ni `clip`: sin tarjeta gráfica hay que dibujar la capa aparte y mezclarla, y medido a ventana completa no siempre llega a 60 cuadros por segundo. Mueve o agranda un fondo opaco.
+- Ningún motor de Slint suaviza las letras en color, como hace el navegador en Windows. Es la diferencia que queda con las capturas.
+- La primera compilación descarga Skia ya compilado: necesita internet.
+
 ## Letras y licencias
 
-Geist, Geist Pixel y JetBrains Mono están en `crates/app/fuentes`, cada una con su `OFL.txt`, descargadas de sus repositorios oficiales. Slint se usa bajo una de sus licencias (GPLv3, libre de regalías con atribución, o comercial): hay que elegirla antes de distribuir la app.
+Geist, Geist Pixel y JetBrains Mono están en `crates/app/fuentes`, cada una con su `OFL.txt`, descargadas de sus repositorios oficiales. Están modificadas: `fuentes/LEEME.md` dice cómo y por qué. Slint se usa bajo una de sus licencias (GPLv3, libre de regalías con atribución, o comercial): hay que elegirla antes de distribuir la app.

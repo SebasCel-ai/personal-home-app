@@ -4,12 +4,17 @@
 //!
 //! Lee la nota y nunca la guarda. Los enlaces no se abren: se muestran abajo.
 //!
-//! `--captura imagen.png [línea] [ancho]` guarda cómo se ve y se cierra. `línea`
+//! `--captura imagen.png [línea] [ancho]` guarda cómo se ve y se cierra, sin mostrarse. `línea`
 //! es la del cursor (`-` para ninguna) o una selección, como `3,0,8,12`. Con ancho
 //! 1280 o 640 la hoja queda donde está en las capturas del diseño.
 //! `SLINT_SCALE_FACTOR=1` da el mismo tamaño que ellas.
 
-use slint::ComponentHandle;
+use std::num::NonZeroIsize;
+
+use slint::{
+    ComponentHandle,
+    winit_030::winit::raw_window_handle::{RawWindowHandle, Win32WindowHandle},
+};
 
 mod comun;
 
@@ -30,6 +35,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(ruta) => std::fs::read_to_string(ruta)?,
         None => include_str!("../tests/textos/event-loop.md").to_owned(),
     };
+    if captura.is_some() {
+        esconder()?;
+    }
     let ventana = VentanaPrueba::new()?;
     comun::registrar_fuentes()?;
     let hojas = conectar_editor(&ventana, 1);
@@ -62,6 +70,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
+}
+
+/// La ventana nunca llega a la pantalla: cuelga de `HWND_MESSAGE`.
+fn esconder() -> Result<(), slint::PlatformError> {
+    let padre = NonZeroIsize::new(-3).expect("no es cero");
+    let padre = RawWindowHandle::Win32(Win32WindowHandle::new(padre));
+    slint::BackendSelector::new()
+        .with_winit_window_attributes_hook(move |atributos| {
+            // SAFETY: Windows acepta HWND_MESSAGE como padre y existe siempre.
+            unsafe { atributos.with_active(false).with_parent_window(Some(padre)) }
+        })
+        .select()
 }
 
 fn capturar(

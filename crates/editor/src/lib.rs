@@ -8,6 +8,7 @@
 pub mod analisis;
 mod dibujo;
 pub mod documento;
+mod escala;
 pub mod estilo;
 mod hojas;
 pub mod medida;

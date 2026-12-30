@@ -11,7 +11,8 @@ cargo run -p editor --example prueba -- --captura imagen.png [línea] [1280|640]
 cargo run --release -p editor --example medir -- [líneas]
 ```
 
-El ejemplo nunca guarda la nota ni abre los enlaces.
+El ejemplo nunca guarda la nota ni abre los enlaces. Con `--captura` la ventana
+no se muestra.
 
 ## Conectarlo
 
@@ -32,8 +33,8 @@ escribir los signos con tecla muerta (`src/teclado.rs`).
 
 ## Diferencias con el prototipo
 
-- Slint suaviza las letras en gris y Edge con color: se ven algo más finas. Las
-  medidas y los cortes de renglón son los mismos (`tests/textos/*.medidas`).
+- Slint suaviza las letras en gris y Edge con color. Las medidas y los cortes de
+  renglón son los mismos a 100, 125 y 150 % (`tests/textos/*.medidas`).
 - Las posiciones horizontales pueden variar hasta unos 0,1 px.
 - El doble clic elige la palabra sin el espacio que le sigue.
 - Al hacer clic, moverse menos de 3 px no selecciona: los signos aparecen y el

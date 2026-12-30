@@ -153,7 +153,7 @@ export global TemaEditor {
 export global Editores {
     in property <[HojaEditor]> hojas;
 
-    callback medidas(cual: int, enfocada: bool, ancho: length, desde: length, alto: length);
+    callback medidas(cual: int, enfocada: bool, ancho: length, resto-x: length, resto-y: length, desde: length, alto: length);
     callback foco(cual: int, enfocada: bool);
     callback tecla(cual: int, texto: string, control: bool, mayus: bool, alt: bool, pagina: length) -> AccionEditor;
     callback recibir(cual: int, texto: string);
@@ -205,8 +205,27 @@ export component Editor inherits Rectangle {
     // Un borde fino ocupa pixeles enteros, como en el diseño.
     property <length> fino: max(1phx, floor(1px / 1phx) * 1phx);
 
+    // A 125 % la hoja puede empezar a medio pixel. El navegador suma ese resto
+    // antes de redondear, así que Rust lo necesita. Desplazarse no lo cambia:
+    // todo se corre junto y los renglones no tiemblan.
+    property <length> en-x: root.absolute-position.x;
+    property <length> en-y: root.absolute-position.y;
+    property <length> pixel: 1phx;
+    property <length> resto-x;
+    property <length> resto-y;
+
+    pure function resto(lugar: length) -> length {
+        return lugar - floor(lugar / root.pixel + 0.004) * root.pixel;
+    }
+
     function medir() {
-        Editores.medidas(root.cual, entrada.has-focus, root.width, root.visible-desde, root.visible-alto);
+        if (root.visible-desde <= 0px) {
+            root.resto-x = root.resto(root.en-x);
+            root.resto-y = root.resto(root.en-y);
+        }
+        Editores.medidas(
+            root.cual, entrada.has-focus, root.width, root.resto-x, root.resto-y,
+            root.visible-desde, root.visible-alto);
     }
 
     function copiar(texto: string) {
@@ -223,6 +242,9 @@ export component Editor inherits Rectangle {
 
     init => { root.medir(); }
     changed width => { root.medir(); }
+    changed en-x => { root.medir(); }
+    changed en-y => { root.medir(); }
+    changed pixel => { root.medir(); }
     changed visible-desde => { root.medir(); }
     changed visible-alto => { root.medir(); }
     changed cual => { root.medir(); }

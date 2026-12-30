@@ -45,7 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ventana = VentanaPrueba::new()?;
     comun::registrar_fuentes()?;
     let hojas = conectar_editor(&ventana, 1);
-    hojas.medidas(0, true, 640.0, 0.0, 800.0);
+    hojas.medidas(0, true, 640.0, (0.0, 0.0), (0.0, 800.0));
     let inicio = Instant::now();
     hojas.abrir(0, &nota);
     println!("{lineas} líneas, {} KB", nota.len() / 1024);

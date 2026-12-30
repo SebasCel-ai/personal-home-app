@@ -68,6 +68,10 @@ struct Hoja {
     vista: Vista,
     tamano: f32,
     ancho: f32,
+    /// Ver `Editor.resto-x` en `editor.slint`.
+    resto: (f32, f32),
+    /// La escala con la que se pintó.
+    escala: f32,
     /// Desde dónde y hasta dónde se ve.
     visible: (f32, f32),
     pintadas: Range<usize>,
@@ -80,8 +84,8 @@ struct Interior {
     hojas: Vec<RefCell<Hoja>>,
     ventana: Box<dyn Ventana>,
     inicio: Instant,
-    /// Adelanta el reloj en las pruebas.
-    adelanto: Cell<Duration>,
+    /// El reloj de las pruebas. Con él, el de verdad no cuenta.
+    detenido: Cell<Option<Duration>>,
     al_cambiar: Aviso<()>,
     al_abrir_enlace: Aviso<String>,
     al_copiar_codigo: Aviso<()>,
@@ -103,6 +107,8 @@ impl Hojas {
                     vista: Vista::new(medidor.clone()),
                     tamano: 15.0,
                     ancho: 0.0,
+                    resto: (0.0, 0.0),
+                    escala: 1.0,
                     visible: (0.0, 0.0),
                     pintadas: 0..0,
                     turno: 0,
@@ -113,7 +119,7 @@ impl Hojas {
             hojas,
             ventana,
             inicio: Instant::now(),
-            adelanto: Cell::default(),
+            detenido: Cell::default(),
             al_cambiar: Aviso::default(),
             al_abrir_enlace: Aviso::default(),
             al_copiar_codigo: Aviso::default(),
@@ -211,12 +217,24 @@ impl Hojas {
 
     // --- para la ventana
 
-    pub fn medidas(&self, cual: usize, enfocada: bool, ancho: f32, desde: f32, alto: f32) {
+    /// `resto` es dónde empieza la hoja dentro de su pixel, y `visible`, desde
+    /// dónde y cuánto se ve.
+    pub fn medidas(
+        &self,
+        cual: usize,
+        enfocada: bool,
+        ancho: f32,
+        resto: (f32, f32),
+        (desde, alto): (f32, f32),
+    ) {
         let Some(celda) = self.0.hojas.get(cual) else {
             return;
         };
         let hoja = celda.borrow();
-        let basta = hoja.ancho == ancho && hoja.vista.enfocada() == enfocada && {
+        let igual = (hoja.ancho, hoja.resto) == (ancho, resto)
+            && hoja.escala == self.0.ventana.escala()
+            && hoja.vista.enfocada() == enfocada;
+        let basta = igual && {
             let cerca = hoja.vista.lineas_entre(desde, desde + alto, 200.0);
             hoja.pintadas.start <= cerca.start && cerca.end <= hoja.pintadas.end
         };
@@ -228,6 +246,7 @@ impl Hojas {
         self.con(cual, false, |hoja| {
             hoja.vista.enfocar(enfocada);
             hoja.ancho = ancho;
+            hoja.resto = resto;
             hoja.visible = (desde, desde + alto);
         });
     }
@@ -388,12 +407,14 @@ impl Hojas {
     }
 
     fn ahora(&self) -> Duration {
-        self.0.inicio.elapsed() + self.0.adelanto.get()
+        let detenido = self.0.detenido.get();
+        detenido.unwrap_or_else(|| self.0.inicio.elapsed())
     }
 
-    /// Para las pruebas: como si pasara ese tiempo.
+    /// Para las pruebas: pasa ese tiempo y el reloj queda detenido, para que
+    /// un equipo ocupado no separe un doble clic.
     pub fn adelantar(&self, tiempo: Duration) {
-        self.0.adelanto.set(self.0.adelanto.get() + tiempo);
+        self.0.detenido.set(Some(self.ahora() + tiempo));
     }
 
     /// Hace un cambio, pinta y avisa. `muestra` pide que se vea el cursor.
@@ -404,8 +425,9 @@ impl Hojas {
         let (estado, pintura, cambiado) = {
             let hoja = &mut *celda.borrow_mut();
             accion(hoja);
-            let escala = self.0.ventana.escala();
-            hoja.vista.poner_medidas(hoja.ancho, hoja.tamano, escala);
+            hoja.escala = self.0.ventana.escala();
+            hoja.vista
+                .poner_medidas(hoja.ancho, hoja.tamano, hoja.escala, hoja.resto);
             hoja.vista.acomodar();
             if muestra {
                 hoja.turno = hoja.turno.wrapping_add(1);

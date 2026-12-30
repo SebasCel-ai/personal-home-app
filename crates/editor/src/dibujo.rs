@@ -9,6 +9,7 @@ use unicode_linebreak::linebreaks;
 
 use crate::{
     analisis::{Linea, Tipo, signo_de_cita},
+    escala::Escala,
     estilo::{Clase, Estilo, Formato, Pieza, Tono},
     medida::{Fuente, Medidor},
 };
@@ -21,11 +22,6 @@ const TAMANO_TABLA: f32 = 14.0;
 /// Lo que ocupa el signo de una lista, y cada nivel de sangría.
 pub(crate) const SIGNO: f32 = 24.0;
 pub(crate) const NIVEL: f32 = 22.0;
-
-/// El diseño redondea las distancias a 1/64 de punto.
-fn ajustado(valor: f32) -> f32 {
-    (valor * 64.0 + 0.01).floor() / 64.0
-}
 
 /// Una letra ya colocada. `rango` es su lugar en la línea del texto.
 #[derive(Debug, Clone, PartialEq)]
@@ -90,8 +86,17 @@ pub(crate) struct Dibujo {
     pub bloques: Vec<Bloque>,
 }
 
+/// Lo que decide la ventana.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Medidas {
+    pub ancho: f32,
+    pub tamano: f32,
+    pub escala: Escala,
+}
+
 /// Cómo se escribe el texto de una clase de línea.
 struct Forma {
+    escala: Escala,
     x: f32,
     y: f32,
     ancho: f32,
@@ -108,8 +113,14 @@ struct Forma {
 }
 
 impl Forma {
-    fn texto(ancho: f32, tamano: f32) -> Self {
+    fn texto(medidas: Medidas) -> Self {
+        let Medidas {
+            ancho,
+            tamano,
+            escala,
+        } = medidas;
         Self {
+            escala,
             x: 0.0,
             y: 0.0,
             ancho,
@@ -146,15 +157,15 @@ impl Dibujo {
         texto: &str,
         linea: &Linea,
         activa: bool,
-        ancho: f32,
-        tamano: f32,
+        medidas: Medidas,
         medidor: &mut Medidor,
     ) -> Self {
-        let mut forma = Forma::texto(ancho, tamano);
+        let Medidas { tamano, escala, .. } = medidas;
+        let mut forma = Forma::texto(medidas);
         let mut formato = Formato::default();
         let largo = texto.len();
         let mut dibujo = Dibujo::default();
-        let mut minimo = ajustado(RENGLON * tamano);
+        let mut minimo = escala.ajustado(RENGLON * tamano);
         let mut relleno = 0.0;
 
         match linea.tipo {
@@ -166,21 +177,21 @@ impl Dibujo {
                 formato.dentro(texto, 0..largo, forma.base);
             }
             Tipo::Titulo(nivel) => {
-                let (escala, renglon, arriba, abajo) = match nivel {
+                let (veces, renglon, arriba, abajo) = match nivel {
                     1 => (1.6, 1.3, 0.5, 0.1),
                     2 => (1.32, 1.35, 0.6, 0.1),
                     3 => (1.1, 1.4, 0.5, 0.0),
                     _ => (1.0, RENGLON, 0.4, 0.0),
                 };
-                forma.tamano = tamano * escala;
+                forma.tamano = tamano * veces;
                 forma.renglon = renglon;
                 forma.codigo = 0.9;
                 forma.espaciado = -0.015 * forma.tamano;
                 forma.base.peso = 600;
                 forma.base.tono = Tono::Titulo;
-                minimo = ajustado(RENGLON * forma.tamano);
-                dibujo.margen_arriba = ajustado(arriba * forma.tamano);
-                dibujo.margen_abajo = ajustado(abajo * forma.tamano);
+                minimo = escala.ajustado(RENGLON * forma.tamano);
+                dibujo.margen_arriba = escala.ajustado(arriba * forma.tamano);
+                dibujo.margen_abajo = escala.ajustado(abajo * forma.tamano);
                 let signo = nivel as usize + 1;
                 formato.signo(0..signo, forma.base);
                 formato.dentro(texto, signo..largo, forma.base);
@@ -195,7 +206,7 @@ impl Dibujo {
                 formato.dentro(texto, linea.inicio..largo, forma.base);
             }
             Tipo::Cita => {
-                forma.x = 16.0;
+                forma.x = escala.borde(2.0) + 14.0;
                 forma.ancho -= forma.x;
                 forma.base.tono = Tono::Cita;
                 let signo = signo_de_cita(texto);
@@ -203,16 +214,17 @@ impl Dibujo {
                 formato.dentro(texto, signo..largo, forma.base);
             }
             Tipo::Codigo { abre, cierra } => {
-                forma.x = 17.0;
-                forma.ancho -= 34.0;
+                let borde = escala.borde(1.0);
+                forma.x = borde + 16.0;
+                forma.ancho -= 2.0 * forma.x;
                 forma.tamano = TAMANO_CODIGO;
                 forma.renglon = RENGLON_CODIGO;
                 forma.de_codigo = true;
                 forma.base.tono = Tono::Codigo;
-                minimo = ajustado(RENGLON_CODIGO * TAMANO_CODIGO);
+                minimo = escala.ajustado(RENGLON_CODIGO * TAMANO_CODIGO);
                 if abre || cierra {
                     formato.signo(0..largo, forma.base);
-                    relleno = 8.0;
+                    relleno = 7.0 + borde;
                     if !activa {
                         let alto = if abre { 1.5 * TAMANO_CODIGO } else { 6.0 };
                         dibujo.alto = alto + relleno;
@@ -221,7 +233,7 @@ impl Dibujo {
                     formato.codigo(texto, &linea.lenguaje);
                 }
                 if abre {
-                    forma.y = 8.0;
+                    forma.y = 7.0 + borde;
                     dibujo.margen_arriba = 8.0;
                 }
                 if cierra {
@@ -244,7 +256,7 @@ impl Dibujo {
                 forma.tamano = TAMANO_CODIGO;
                 forma.renglon = RENGLON_CODIGO;
                 forma.de_codigo = true;
-                minimo = ajustado(RENGLON * TAMANO_CODIGO);
+                minimo = escala.ajustado(RENGLON * TAMANO_CODIGO);
                 let mut desde = if separa { largo } else { 0 };
                 for (i, _) in texto.match_indices('|').filter(|_| !separa) {
                     formato.dentro(texto, desde..i, forma.base);
@@ -267,6 +279,7 @@ impl Dibujo {
 
     /// Una fila de tabla sin sus barras.
     fn celdas(&mut self, texto: &str, mut forma: Forma, columnas: usize, medidor: &mut Medidor) {
+        let borde = forma.escala.borde(1.0);
         let paso = forma.ancho / columnas as f32;
         forma.ancho = paso - 12.0;
         let barras: Vec<usize> = texto.match_indices('|').map(|(i, _)| i).collect();
@@ -289,7 +302,7 @@ impl Dibujo {
             alto_fila = alto_fila.max(alto + 12.0);
             self.bloques.push(bloque);
         }
-        self.alto = y + alto_fila + 1.0;
+        self.alto = y + alto_fila + borde;
     }
 
     /// El bloque más cercano a un punto.
@@ -412,7 +425,7 @@ impl Bloque {
             return i;
         }
         let fuente = forma.fuente(&estilo);
-        let metricas = medidor.metricas(&fuente);
+        let metricas = medidor.metricas(&fuente, forma.escala);
         self.estilos.push(EstiloMedido {
             estilo,
             fuente,
@@ -473,7 +486,7 @@ impl Bloque {
                 x = fin + despues[i];
                 i += 1;
             }
-            let fila = self.fila(inicio..i, y, i < total, forma.renglon);
+            let fila = self.fila(inicio..i, y, i < total, forma);
             y += fila.alto;
             self.filas.push(fila);
             if i >= total {
@@ -483,11 +496,11 @@ impl Bloque {
         }
     }
 
-    fn fila(&self, atomos: Range<usize>, y: f32, partida: bool, renglon: f32) -> Fila {
+    fn fila(&self, atomos: Range<usize>, y: f32, partida: bool, forma: &Forma) -> Fila {
         let caja = |estilo: &EstiloMedido| {
-            let alto = ajustado(renglon * estilo.fuente.tamano);
+            let alto = forma.escala.ajustado(forma.renglon * estilo.fuente.tamano);
             let letra = estilo.sube + estilo.baja;
-            let sobre = estilo.sube + ((alto - letra) / 2.0).floor();
+            let sobre = estilo.sube + forma.escala.hacia_abajo((alto - letra) / 2.0);
             (sobre, alto - sobre)
         };
         let (mut sobre, mut bajo) = caja(&self.estilos[0]);

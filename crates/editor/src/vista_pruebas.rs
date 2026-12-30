@@ -26,25 +26,50 @@ fn medidor() -> Rc<RefCell<Medidor>> {
 }
 
 fn abrir(texto: &str) -> Vista {
+    abrir_a(texto, 1.0)
+}
+
+fn abrir_a(texto: &str, escala: f32) -> Vista {
     let mut vista = Vista::new(medidor());
-    vista.poner_medidas(640.0, 15.0, 1.0);
+    vista.poner_medidas(640.0, 15.0, escala, (0.0, 0.0));
     vista.abrir(texto);
     vista.acomodar();
     vista
 }
 
-/// Compara con lo que mide el diseño (`Home.dc.html`) en un navegador, sin
-/// cursor y con el cursor en cada línea. Cada fila es `línea:y,alto y,alto …`.
+/// Compara con lo que mide el diseño (`Home.dc.html`) en un navegador a 100, 125
+/// y 150 %, sin cursor y con el cursor en cada línea. Cada fila es `línea:y,alto y,alto …`.
 #[test]
 fn mide_igual_que_el_diseno() {
-    for (texto, medidas) in [
+    for (texto, escala, medidas) in [
         (
             EVENT_LOOP,
+            1.0,
             include_str!("../tests/textos/event-loop.medidas"),
         ),
-        (MEZCLA, include_str!("../tests/textos/mezcla.medidas")),
+        (
+            EVENT_LOOP,
+            1.25,
+            include_str!("../tests/textos/event-loop-125.medidas"),
+        ),
+        (
+            EVENT_LOOP,
+            1.5,
+            include_str!("../tests/textos/event-loop-150.medidas"),
+        ),
+        (MEZCLA, 1.0, include_str!("../tests/textos/mezcla.medidas")),
+        (
+            MEZCLA,
+            1.25,
+            include_str!("../tests/textos/mezcla-125.medidas"),
+        ),
+        (
+            MEZCLA,
+            1.5,
+            include_str!("../tests/textos/mezcla-150.medidas"),
+        ),
     ] {
-        let mut vista = abrir(texto);
+        let mut vista = abrir_a(texto, escala);
         for fila in medidas.lines() {
             let (activa, esperadas) = fila.split_once(':').unwrap();
             if let Ok(linea) = activa.parse::<usize>() {
@@ -62,7 +87,7 @@ fn mide_igual_que_el_diseno() {
                     .max((alto - alto_diseno.parse::<f32>().unwrap()).abs());
                 assert!(
                     lejos < 0.1,
-                    "línea {i} con el cursor en {activa}: {y},{alto} y no {esperada}"
+                    "línea {i} a {escala} con el cursor en {activa}: {y},{alto} y no {esperada}"
                 );
             }
         }
@@ -101,4 +126,35 @@ fn la_seleccion_respeta_bordes_y_saltos() {
     assert_eq!(franjas[2].x - franjas[1].x - franjas[1].ancho, 5.0);
     assert_eq!(franjas[3].ancho, 4.0);
     assert_eq!((franjas[4].x, franjas[4].ancho), (0.0, franjas[3].ancho));
+}
+
+/// Las letras se apoyan en pixeles enteros aunque la hoja empiece a medio
+/// pixel, como en 202 px a 125 %.
+#[test]
+fn todo_cae_en_pixeles_enteros() {
+    for (escala, resto) in [(1.0, 0.0), (1.25, 0.4), (1.5, 0.0), (1.75, 0.3)] {
+        let mut vista = abrir_a(MEZCLA, escala);
+        vista.poner_medidas(640.0, 15.0, escala, (resto, resto));
+        vista.acomodar();
+        let entero = |valor: f32| {
+            let en_pixeles = (valor + resto) * escala;
+            assert!(
+                (en_pixeles - en_pixeles.round()).abs() < 0.01,
+                "{en_pixeles} a {escala}"
+            );
+        };
+        let pintura = vista.pintar(0..vista.doc().total());
+        for l in &pintura.letras {
+            let m = vista
+                .medidor
+                .borrow_mut()
+                .metricas(&l.fuente, vista.medidas.escala);
+            entero(l.y + m.base_en_slint);
+        }
+        for r in &pintura.fondos {
+            entero(r.y);
+            entero(r.y + r.alto);
+        }
+        pintura.marcas.iter().for_each(|m| entero(m.y));
+    }
 }

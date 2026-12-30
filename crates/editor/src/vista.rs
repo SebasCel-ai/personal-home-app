@@ -5,8 +5,9 @@ use std::{cell::RefCell, ops::Range, rc::Rc, time::Duration};
 
 use crate::{
     analisis::{Linea, Tipo},
-    dibujo::{Bloque, Dibujo, NIVEL, RENGLON},
+    dibujo::{Bloque, Dibujo, Medidas, NIVEL, RENGLON},
     documento::{Documento, Punto, Seleccion, Tramo},
+    escala::Escala,
     estilo::{Clase, Tono},
     medida::{Fuente, Medidor},
 };
@@ -121,10 +122,10 @@ struct Pulsacion {
 pub struct Vista {
     doc: Documento,
     medidor: Rc<RefCell<Medidor>>,
-    ancho: f32,
-    tamano: f32,
-    /// Pixeles de la pantalla por punto: el texto se apoya en pixeles enteros.
-    escala: f32,
+    medidas: Medidas,
+    /// Lo que le falta al borde de la hoja para caer en un pixel entero. El
+    /// navegador lo suma antes de redondear.
+    resto: (f32, f32),
     /// Las casillas se ven aparte, como subtareas.
     sin_casillas: bool,
     enfocada: bool,
@@ -149,9 +150,12 @@ impl Vista {
         let mut vista = Self {
             doc: Documento::default(),
             medidor,
-            ancho: 0.0,
-            tamano: 15.0,
-            escala: 1.0,
+            medidas: Medidas {
+                ancho: 0.0,
+                tamano: 15.0,
+                escala: Escala(1.0),
+            },
+            resto: (0.0, 0.0),
             sin_casillas: false,
             enfocada: false,
             tipos: Vec::new(),
@@ -197,13 +201,17 @@ impl Vista {
         self.doc.sacar_cambiado()
     }
 
-    pub fn poner_medidas(&mut self, ancho: f32, tamano: f32, escala: f32) {
-        if (ancho, tamano) != (self.ancho, self.tamano) {
-            self.ancho = ancho;
-            self.tamano = tamano;
+    pub fn poner_medidas(&mut self, ancho: f32, tamano: f32, escala: f32, resto: (f32, f32)) {
+        let medidas = Medidas {
+            ancho,
+            tamano,
+            escala: Escala(escala),
+        };
+        if medidas != self.medidas {
+            self.medidas = medidas;
             self.dibujos.iter_mut().for_each(|d| *d = None);
         }
-        self.escala = escala;
+        self.resto = resto;
     }
 
     pub fn poner_sin_casillas(&mut self, sin_casillas: bool) {
@@ -259,7 +267,7 @@ impl Vista {
             vec![false; total]
         };
         self.arriba.clear();
-        if self.ancho <= 0.0 {
+        if self.medidas.ancho <= 0.0 {
             self.arriba.resize(total + 1, 0.0);
             return;
         }
@@ -285,8 +293,7 @@ impl Vista {
                     self.doc.linea(i),
                     self.doc.tipo(i),
                     activa,
-                    self.ancho,
-                    self.tamano,
+                    self.medidas,
                     &mut medidor,
                 )
             });
@@ -309,7 +316,7 @@ impl Vista {
     pub fn alto(&self) -> f32 {
         let alto = self.arriba.last().copied().unwrap_or(0.0);
         if self.sin_casillas {
-            alto.max(RENGLON * self.tamano)
+            alto.max(RENGLON * self.medidas.tamano)
         } else {
             alto
         }
@@ -490,7 +497,7 @@ impl Vista {
             return Cursor::default();
         };
         let (fila, x, estilo) = bloque.cursor(byte, self.fin_de_fila);
-        let base = self.en_pixel(self.arriba[linea] + bloque.filas[fila].base);
+        let base = self.en_y(self.arriba[linea] + bloque.filas[fila].base);
         Cursor {
             x,
             y: base - estilo.sube,
@@ -499,13 +506,28 @@ impl Vista {
         }
     }
 
-    /// El grueso de un borde: pixeles enteros, y al menos uno.
     fn borde(&self, grueso: f32) -> f32 {
-        (grueso * self.escala).floor().max(1.0) / self.escala
+        self.medidas.escala.borde(grueso)
     }
 
-    fn en_pixel(&self, y: f32) -> f32 {
-        (y * self.escala).round() / self.escala
+    fn en_x(&self, x: f32) -> f32 {
+        self.medidas.escala.redondo(x + self.resto.0) - self.resto.0
+    }
+
+    fn en_y(&self, y: f32) -> f32 {
+        self.medidas.escala.redondo(y + self.resto.1) - self.resto.1
+    }
+
+    /// Un fondo con sus cuatro lados en pixeles enteros.
+    fn caja(&self, figura: Figura, x: f32, y: f32, ancho: f32, alto: f32) -> Rectangulo {
+        let (x0, y0) = (self.en_x(x), self.en_y(y));
+        Rectangulo {
+            figura,
+            x: x0,
+            y: y0,
+            ancho: self.en_x(x + ancho) - x0,
+            alto: self.en_y(y + alto) - y0,
+        }
     }
 
     // --- ratón
@@ -678,17 +700,17 @@ impl Vista {
         };
         let base = self.base(linea)?;
         Some(Marca {
-            x: NIVEL * tipo.nivel as f32,
-            y: base + 2.0 - 16.0,
+            x: self.en_x(NIVEL * tipo.nivel as f32),
+            y: self.en_y(base + 2.0 - 16.0),
             hecha,
             encima: matches!(self.puntero, Some((Bajo::Marca(i), _)) if i == linea),
         })
     }
 
-    /// La línea base de la primera fila.
+    /// La línea base de la primera fila, sin redondear.
     fn base(&self, linea: usize) -> Option<f32> {
         let bloque = self.dibujos[linea].as_ref()?.bloques.first()?;
-        Some(self.en_pixel(self.arriba[linea] + bloque.filas[0].base))
+        Some(self.arriba[linea] + bloque.filas[0].base)
     }
 
     /// Las líneas que se ven entre dos alturas, y `de_mas` a cada lado.
@@ -703,7 +725,7 @@ impl Vista {
 
     pub fn pintar(&self, lineas: Range<usize>) -> Pintura {
         let mut pintura = Pintura::default();
-        if self.ancho <= 0.0 {
+        if self.medidas.ancho <= 0.0 {
             return pintura;
         }
         self.marcos_de_codigo(&lineas, &mut pintura);
@@ -729,14 +751,14 @@ impl Vista {
                 .last()
                 .unwrap_or(i);
             let (fin, alto) = self.lugar(ultima);
-            let y = self.en_pixel(self.arriba[primera]);
-            pintura.fondos.push(Rectangulo {
-                figura: Figura::Codigo,
-                x: 0.0,
+            let y = self.arriba[primera];
+            pintura.fondos.push(self.caja(
+                Figura::Codigo,
+                0.0,
                 y,
-                ancho: self.ancho,
-                alto: self.en_pixel(fin + alto) - y,
-            });
+                self.medidas.ancho,
+                fin + alto - y,
+            ));
         }
     }
 
@@ -746,27 +768,24 @@ impl Vista {
         };
         let (linea, activa) = &self.tipos[i];
         let y = self.arriba[i];
-        let fila_entera = |figura, y, ancho, alto| Rectangulo {
-            figura,
-            x: 0.0,
-            y: self.en_pixel(y),
-            ancho,
-            alto,
-        };
         match linea.tipo {
             Tipo::Cita => {
-                let alto = self.en_pixel(y + dibujo.alto) - self.en_pixel(y);
-                pintura
-                    .fondos
-                    .push(fila_entera(Figura::BarraDeCita, y, self.borde(2.0), alto));
+                pintura.fondos.push(self.caja(
+                    Figura::BarraDeCita,
+                    0.0,
+                    y,
+                    self.borde(2.0),
+                    dibujo.alto,
+                ));
             }
             Tipo::Division if !activa => {
                 let medio = y + dibujo.alto / 2.0;
-                pintura.fondos.push(fila_entera(
+                pintura.fondos.push(self.caja(
                     Figura::Division,
+                    0.0,
                     medio,
-                    self.ancho,
-                    self.borde(1.0),
+                    self.medidas.ancho,
+                    1.0,
                 ));
                 return;
             }
@@ -776,10 +795,11 @@ impl Vista {
                 } else {
                     Figura::BordeDeFila
                 };
-                let abajo = y + dibujo.alto - 1.0;
+                let borde = self.borde(1.0);
+                let abajo = y + dibujo.alto - borde;
                 pintura
                     .fondos
-                    .push(fila_entera(figura, abajo, self.ancho, self.borde(1.0)));
+                    .push(self.caja(figura, 0.0, abajo, self.medidas.ancho, borde));
             }
             Tipo::Codigo { abre: true, .. } if !activa => {
                 let lenguaje = match &*linea.lenguaje {
@@ -790,7 +810,9 @@ impl Vista {
                     Some((Bajo::Copiar(linea), _)) if linea == i => ("Copiar", Tono::Encima),
                     _ => (lenguaje, Tono::Lenguaje),
                 };
-                self.suelto(pintura, letrero, 17.0, y + 8.0, 11.0, 1.65, tono);
+                let borde = self.borde(1.0);
+                let (x, y) = (borde + 16.0, y + borde + 7.0);
+                self.suelto(pintura, letrero, x, y, 11.0, 1.65, tono);
             }
             Tipo::Casilla { .. } => pintura.marcas.extend(self.marca(i)),
             Tipo::Vineta | Tipo::Numero => self.pintar_signo(i, pintura),
@@ -815,13 +837,9 @@ impl Vista {
             _ if *activa => {
                 self.suelto(pintura, signo, x + 3.0, base - 14.0, 15.0, 1.0, Tono::Lista);
             }
-            _ => pintura.fondos.push(Rectangulo {
-                figura: Figura::Vineta,
-                x: x + 6.0,
-                y: base - 9.0,
-                ancho: 5.0,
-                alto: 5.0,
-            }),
+            _ => pintura
+                .fondos
+                .push(self.caja(Figura::Vineta, x + 6.0, base - 9.0, 5.0, 5.0)),
         }
     }
 
@@ -845,17 +863,18 @@ impl Vista {
             cursiva: false,
             espaciado: 0.0,
         };
+        let escala = self.medidas.escala;
         let mut medidor = self.medidor.borrow_mut();
-        let m = medidor.metricas(&fuente);
+        let m = medidor.metricas(&fuente, escala);
         let ancho = medidor
             .medir(texto, &[(0..texto.len(), fuente)])
             .iter()
             .map(|g| g.ancho)
             .sum();
-        let aire = ((renglon * tamano - m.sube - m.baja) / 2.0).floor();
+        let aire = escala.hacia_abajo((renglon * tamano - m.sube - m.baja) / 2.0);
         pintura.letras.push(Letras {
             x,
-            y: self.en_pixel(y + aire + m.sube) - m.base_en_slint,
+            y: self.en_y(y + aire + m.sube) - m.base_en_slint,
             ancho,
             alto: m.alto_en_slint,
             texto: texto.to_owned(),
@@ -873,7 +892,7 @@ impl Vista {
                 Clase::Enlace => 0.0,
             };
             for (fila, x0, x1) in bloque.franjas(&pieza.rango) {
-                let base = self.en_pixel(y + fila.base);
+                let base = y + fila.base;
                 let interior = pieza.rango.start..pieza.rango.start + 1;
                 let atomo = bloque.atomos_de(&interior).start;
                 let estilo = bloque
@@ -904,18 +923,18 @@ impl Vista {
                         (figura, base + 3.0, self.borde(1.0))
                     }
                 };
-                pintura.fondos.push(Rectangulo {
+                pintura.fondos.push(self.caja(
                     figura,
-                    x: x0 - borde,
-                    y: arriba,
-                    ancho: x1 - x0 + 2.0 * borde,
+                    x0 - borde,
+                    arriba,
+                    x1 - x0 + 2.0 * borde,
                     alto,
-                });
+                ));
             }
         }
         let mut medidor = self.medidor.borrow_mut();
         for fila in &bloque.filas {
-            let base = self.en_pixel(y + fila.base);
+            let base = self.en_y(y + fila.base);
             for trozo in bloque.trozos(fila) {
                 let estilo = trozo.estilo;
                 if estilo.estilo.tachado {
@@ -923,7 +942,7 @@ impl Vista {
                     pintura.fondos.push(Rectangulo {
                         figura: Figura::Tachado,
                         x: trozo.x,
-                        y: self.en_pixel(base - estilo.sube / 3.0),
+                        y: self.en_y(base - estilo.sube / 3.0),
                         ancho: trozo.ancho,
                         alto: grueso,
                     });
@@ -931,7 +950,7 @@ impl Vista {
                 if trozo.texto.trim().is_empty() {
                     continue;
                 }
-                let m = medidor.metricas(&estilo.fuente);
+                let m = medidor.metricas(&estilo.fuente, self.medidas.escala);
                 pintura.letras.push(Letras {
                     x: trozo.x,
                     y: base - m.base_en_slint,
@@ -962,14 +981,9 @@ impl Vista {
             let mut agregar = |x: f32, y: f32, ancho: f32, alto: f32| {
                 // En pixeles enteros, las franjas vecinas se tocan sin rayas.
                 let y = self.arriba[i] + y;
-                let (x0, y0) = (self.en_pixel(x), self.en_pixel(y));
-                pintura.fondos.push(Rectangulo {
-                    figura: Figura::Seleccion,
-                    x: x0,
-                    y: y0,
-                    ancho: self.en_pixel(x + ancho) - x0,
-                    alto: self.en_pixel(y + alto) - y0,
-                });
+                pintura
+                    .fondos
+                    .push(self.caja(Figura::Seleccion, x, y, ancho, alto));
             };
             for bloque in &dibujo.bloques {
                 for (x, y, ancho, alto) in bloque.elegido(&(inicio..fin), i < b.linea) {

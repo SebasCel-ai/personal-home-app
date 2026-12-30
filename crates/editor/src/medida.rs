@@ -3,6 +3,7 @@
 
 use std::{collections::HashMap, ops::Range};
 
+use crate::escala::Escala;
 use parley::{
     FontContext, FontFamily, FontFamilyName, FontStyle, FontWeight, GenericFamily, LayoutContext,
     StyleProperty,
@@ -42,7 +43,7 @@ pub struct Grafema {
 pub struct Medidor {
     fuentes: FontContext,
     contexto: LayoutContext<()>,
-    metricas: HashMap<(bool, u32, u16, bool), Metricas>,
+    metricas: HashMap<(bool, u32, u16, bool, u32), Metricas>,
     /// Familia del texto y familia del código.
     familias: [String; 2],
 }
@@ -90,12 +91,13 @@ impl Medidor {
         grafemas
     }
 
-    pub fn metricas(&mut self, fuente: &Fuente) -> Metricas {
+    pub(crate) fn metricas(&mut self, fuente: &Fuente, escala: Escala) -> Metricas {
         let clave = (
             fuente.codigo,
             fuente.tamano.to_bits(),
             fuente.peso,
             fuente.cursiva,
+            escala.0.to_bits(),
         );
         if let Some(metricas) = self.metricas.get(&clave) {
             return *metricas;
@@ -118,8 +120,8 @@ impl Medidor {
             .map(|trozo| {
                 let m = trozo.font_metrics();
                 Metricas {
-                    sube: m.ascent.round(),
-                    baja: m.descent.round(),
+                    sube: escala.redondo(m.ascent),
+                    baja: escala.redondo(m.descent),
                     base_en_slint: m.ascent + m.leading / 2.0,
                     alto_en_slint: m.ascent + m.descent + m.leading,
                     espacio,

@@ -70,6 +70,7 @@ impl Prueba {
         let ventana = VentanaPrueba::new().unwrap();
         comun::registrar_fuentes().unwrap();
         let hojas = conectar_editor(&ventana, 1);
+        hojas.adelantar(Duration::ZERO);
         let avisos = Rc::new(RefCell::new(Vec::new()));
         let (a, h) = (avisos.clone(), hojas.clone());
         // Leer el texto desde el aviso no debe chocar con el cambio.
