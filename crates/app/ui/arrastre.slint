@@ -1,0 +1,150 @@
+// Lo que se arrastra de un sitio a otro, y el viaje de una fila a su nuevo lugar.
+import { Movimiento, Tema } from "tema.slint";
+import { Icono, Iconos } from "iconos.slint";
+import { Texto } from "componentes.slint";
+
+struct Caja {
+    x: length,
+    y: length,
+    ancho: length,
+    alto: length,
+}
+
+export global Arrastre {
+    // Slint no deja armar ni abrir lo que viaja: lo hace Rust.
+    pure callback empacar(id: string) -> data-transfer;
+    // Nada si llegó de otra app.
+    pure callback abrir(paquete: data-transfer) -> string;
+
+    // Lo que se lleva ahora con el ratón, o nada.
+    in-out property <string> lleva;
+    // Lo que se soltó o cambió de columna y va hacia su nuevo lugar.
+    in-out property <string> vuela;
+    // Ya se sabe a dónde.
+    out property <bool> aterriza;
+    out property <string> nombre;
+    out property <bool> roja;
+    out property <Caja> origen;
+    out property <Caja> destino;
+    property <Caja> sitio;
+    property <length> inicio-x;
+    property <length> inicio-y;
+    property <bool> movido;
+
+    public function tomar(id: string, nombre: string, roja: bool, x: length, y: length, ancho: length, alto: length) {
+        root.nombre = nombre;
+        root.roja = roja;
+        root.vuela = "";
+        root.aterriza = false;
+        root.sitio = { x: x, y: y, ancho: ancho, alto: alto };
+        root.origen = root.sitio;
+        root.movido = false;
+        root.lleva = id;
+    }
+
+    // El ratón pasó por ahí, en coordenadas de la ventana.
+    public function mover(x: length, y: length) {
+        if (!root.movido) {
+            root.movido = true;
+            root.inicio-x = x;
+            root.inicio-y = y;
+        }
+        root.origen = {
+            x: root.sitio.x + x - root.inicio-x,
+            y: root.sitio.y + y - root.inicio-y,
+            ancho: root.sitio.ancho,
+            alto: root.sitio.alto,
+        };
+    }
+
+    // Se soltó: desde aquí viaja a donde quede.
+    public function soltar() {
+        root.aterriza = false;
+        root.vuela = root.lleva;
+        root.lleva = "";
+    }
+
+    // Lo mismo, si cambió de columna al tocar un botón.
+    public function partir(id: string, nombre: string, roja: bool, x: length, y: length, ancho: length, alto: length) {
+        root.tomar(id, nombre, roja, x, y, ancho, alto);
+        root.soltar();
+    }
+
+    // La fila nueva dice dónde está.
+    public function aterrizar(x: length, y: length, ancho: length, alto: length) {
+        root.destino = { x: x, y: y, ancho: ancho, alto: alto };
+        root.aterriza = true;
+    }
+
+    public function terminar() {
+        root.vuela = "";
+        root.aterriza = false;
+    }
+}
+
+// Lo que se puede arrastrar. Lo que se ve va como hijo.
+export component Llevable inherits DragArea {
+    in property <string> cosa;
+    in property <string> nombre;
+    in property <bool> roja;
+
+    data: Arrastre.empacar(root.cosa);
+    allow-move: true;
+    changed dragging => {
+        if (self.dragging) {
+            Arrastre.tomar(root.cosa, root.nombre, root.roja, self.absolute-position.x,
+                self.absolute-position.y, self.width, self.height);
+        } else if (Arrastre.lleva == root.cosa) {
+            // Se soltó donde no va.
+            Arrastre.lleva = "";
+        }
+    }
+}
+
+// Va encima de toda la ventana: dibuja lo que se lleva y lo que viaja.
+export component Fantasma inherits Rectangle {
+    property <float> avance: Arrastre.aterriza ? 1 : 0;
+    property <bool> se-ve: Arrastre.lleva != "" || Arrastre.aterriza;
+
+    animate avance {
+        duration: Arrastre.aterriza ? Movimiento.lento : 0ms;
+        easing: Movimiento.curva;
+    }
+
+    // Si no hay a dónde llegar, no espera más.
+    Timer {
+        interval: Movimiento.lento;
+        running: Arrastre.vuela != "";
+        triggered => { Arrastre.terminar(); }
+    }
+
+    if root.se-ve: Rectangle {
+        x: Arrastre.origen.x + (Arrastre.destino.x - Arrastre.origen.x) * root.avance;
+        y: Arrastre.origen.y + (Arrastre.destino.y - Arrastre.origen.y) * root.avance;
+        width: Arrastre.origen.ancho + (Arrastre.destino.ancho - Arrastre.origen.ancho) * root.avance;
+        height: Arrastre.origen.alto + (Arrastre.destino.alto - Arrastre.origen.alto) * root.avance;
+        opacity: 0.85 + 0.15 * root.avance;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Arrastre.roja ? Tema.borde-ayer : #202020;
+        background: @linear-gradient(180deg, #141414 0%, #0F0F0F 100%);
+
+        Rectangle {
+            x: 13px;
+            width: 18px;
+            height: 18px;
+            border-radius: 9px;
+            border-width: Math.floor(1.5px / 1phx) * 1phx;
+            border-color: #6A6A6A;
+        }
+        Texto {
+            x: 41px;
+            width: parent.width - 53px;
+            text: Arrastre.nombre;
+            color: Arrastre.roja ? Tema.ayer : Tema.texto-claro;
+            font-size: 14px;
+            font-weight: 500;
+            accessible-role: none;
+        }
+    }
+}

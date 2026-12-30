@@ -3,6 +3,7 @@ import { Texto } from "componentes.slint";
 import { Navegacion, Seccion } from "navegacion.slint";
 import { Lateral } from "lateral.slint";
 import { Aviso } from "aviso.slint";
+import { Fantasma } from "arrastre.slint";
 import { PantallaHome } from "pantallas/home.slint";
 import { PantallaPomodoro } from "pantallas/pomodoro.slint";
 import { PantallaTareas } from "pantallas/tareas.slint";
@@ -67,6 +68,7 @@ export component VentanaPrincipal inherits Window {
     if DatosPomodoro.abierto: PantallaPomodoro { }
 
     // Lo que se arrastra va por encima de todo.
+    Fantasma { }
 
     Aviso {
         x: (root.width - self.width) / 2;
