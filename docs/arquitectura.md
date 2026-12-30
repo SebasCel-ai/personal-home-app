@@ -66,7 +66,9 @@ Con varios agentes a la vez en la misma carpeta, un cambio aquí afecta a todos.
 
 `papeles.rs` conecta `crates/editor` una sola vez por ventana, con una hoja por sitio: `papeles::HOME` y `papeles::FICHA`, que sirve a la ficha y a Notas. Para mostrar un texto se pone `Editor { cual: 1; }`, importado de `papeles.slint`, y en cada refresco se llama a `Papeles::poner`. Guardar lo escrito ya está resuelto ahí. Qué se ve y cómo desplazarlo está en `crates/editor/README.md`.
 
-### Tarea nueva y selectores
+### Ficha, tarea nueva y selectores
+
+La ficha de una tarea se abre sobre la pantalla que se ve con `DatosTareas.abrir(id)`, desde Slint. `ctx.ir(Seccion::Tareas, Some(id))` lleva a Tareas con ella abierta. Cambiar de pantalla la cierra.
 
 La ventanita de tarea nueva se ve sobre cualquier pantalla. Se abre desde Slint, con lo que ya se sepa; todo puede faltar:
 

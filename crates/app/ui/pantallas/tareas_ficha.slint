@@ -1,0 +1,404 @@
+import { ScrollView } from "std-widgets.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Icono, Iconos } from "../iconos.slint";
+import { Campo, Chico, Etiqueta, Marca, Menu, Mono, Primario, Pulsable, Texto } from "../componentes.slint";
+import { Editor, Editores } from "../papeles.slint";
+import { DatosFicha, DatosTareas, SubtareaFicha } from "tareas_datos.slint";
+import { Escribe, Flecha, Fuera, GloboSelector, PuntosFriccion, Selectores } from "tareas_selector.slint";
+
+// Un botón de texto sin borde. Lo que lleve al lado va como hijo.
+export component Orden inherits Pulsable {
+    in property <string> texto;
+    in property <bool> atras;
+    in property <bool> menu;
+    out property <color> tinta: root.encima ? Tema.texto-fuerte : Tema.texto-medio;
+
+    nombre: root.texto;
+    height: 26px;
+    preferred-width: fila.preferred-width;
+    horizontal-stretch: 0;
+    radio: 13px;
+    border-radius: 13px;
+    background: root.encima ? #1A1A1A : transparent;
+
+    fila := HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 7px;
+        if root.atras: VerticalLayout {
+            alignment: center;
+            Flecha { tinta: root.tinta; }
+        }
+        Texto {
+            text: root.texto;
+            color: root.tinta;
+            font-size: 12px;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if root.menu: VerticalLayout {
+            alignment: center;
+            Icono {
+                width: 8px;
+                caja-ancho: 10;
+                grosor: 1.5;
+                dibujo: Iconos.abajo;
+                tinta: root.tinta;
+            }
+        }
+    }
+    @children
+}
+
+component Rotulo inherits Texto {
+    color: Tema.texto-claro;
+    font-weight: 500;
+    accessible-role: text;
+}
+
+component FilaSubtarea inherits VerticalLayout {
+    in property <SubtareaFicha> subtarea;
+
+    if root.subtarea.subtitulo != "": Rectangle {
+        height: 32px;
+        Texto {
+            x: 8px;
+            y: 12px - Tema.sube;
+            width: parent.width - 16px;
+            height: 18px;
+            text: root.subtarea.subtitulo;
+            color: Tema.texto-suave;
+            font-size: 12px;
+            font-weight: 500;
+            accessible-role: text;
+        }
+    }
+    Rectangle {
+        height: 36px;
+        border-radius: 8px;
+        background: abrir.encima || marca.encima || zona.has-hover ? #141414 : transparent;
+        zona := TouchArea { }
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                marca := Marca {
+                    puesta: root.subtarea.hecha;
+                    nombre: (self.puesta ? "Volver a pendiente: " : "Marcar como hecha: ") + root.subtarea.titulo;
+                    pulsado => { DatosFicha.marcar-subtarea(root.subtarea.id); }
+                }
+            }
+            abrir := Pulsable {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                nombre: root.subtarea.titulo;
+                radio: 8px;
+                pulsado => { DatosTareas.abrir(root.subtarea.id); }
+                Texto {
+                    x: 0px;
+                    y: -Tema.sube;
+                    width: 100%;
+                    height: 100%;
+                    text: root.subtarea.titulo;
+                    color: root.subtarea.hecha ? Tema.texto-suave : Tema.texto-claro;
+                    font-size: 14px;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+            }
+            if root.subtarea.proyecto != "": VerticalLayout {
+                alignment: center;
+                Etiqueta { texto: root.subtarea.proyecto; }
+            }
+            VerticalLayout {
+                alignment: center;
+                PuntosFriccion {
+                    width: root.subtarea.puntos * 7px;
+                    nivel: root.subtarea.puntos;
+                    tinta: Tema.texto-medio;
+                }
+            }
+            Mono {
+                text: root.subtarea.fecha;
+                color: root.subtarea.vencida ? Tema.ayer : root.subtarea.pasada ? Tema.borde-luz : Tema.texto-medio;
+            }
+        }
+    }
+}
+
+component Choque inherits Rectangle {
+    height: caja.preferred-height;
+    border-width: 1px;
+    border-color: #34438A;
+    border-radius: 12px;
+    background: #10142A;
+    accessible-role: groupbox;
+    accessible-label: DatosFicha.choca;
+
+    caja := HorizontalLayout {
+        padding: 10px;
+        padding-left: 15px;
+        spacing: 12px;
+        Texto {
+            horizontal-stretch: 1;
+            text: DatosFicha.choca;
+            color: #DDE3FF;
+            wrap: word-wrap;
+            accessible-role: text;
+        }
+        VerticalLayout {
+            alignment: center;
+            arreglo := Pulsable {
+                nombre: DatosFicha.arreglo;
+                height: 28px;
+                preferred-width: letras.preferred-width + 22px;
+                horizontal-stretch: 0;
+                radio: 14px;
+                border-radius: 14px;
+                border-width: 1px;
+                border-color: self.encima ? Tema.texto-suave : #5468BE;
+                pulsado => { DatosFicha.arreglar(); }
+                letras := Texto {
+                    y: -Tema.sube;
+                    height: 100%;
+                    text: DatosFicha.arreglo;
+                    color: Tema.texto-fuerte;
+                    font-size: 12px;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+}
+
+// La ficha de una tarea. Ocupa el sitio de la ventana entera y se dibuja a la
+// derecha. Se abre con `DatosTareas.abrir`.
+export component FichaTarea inherits Rectangle {
+    property <bool> abierta: DatosFicha.abierta;
+    property <bool> con-menu: menu.abierto;
+    property <float> entra: 0;
+
+    init => {
+        self.entra = 1;
+        foco.focus();
+    }
+    changed abierta => {
+        self.entra = self.abierta ? 1 : 0;
+        if (self.abierta) {
+            foco.focus();
+        }
+    }
+    changed con-menu => {
+        if (!self.con-menu && self.abierta) {
+            foco.focus();
+        }
+    }
+    animate entra { duration: Movimiento.medio; easing: Movimiento.curva; }
+    Timer {
+        interval: Movimiento.medio;
+        running: !root.abierta;
+        triggered => { DatosFicha.presente = false; }
+    }
+
+    foco := FocusScope {
+        x: parent.width - 10px - self.width + (1 - root.entra) * (self.width + 10px);
+        y: 10px;
+        width: 468px;
+        height: parent.height - 20px;
+        key-pressed(evento) => {
+            if (evento.text == Key.Escape) {
+                DatosTareas.escapar();
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            border-width: 1px;
+            border-color: Tema.borde;
+            border-radius: 18px;
+            background: #0F0F0F;
+            drop-shadow-offset-y: 30px;
+            drop-shadow-blur: 90px;
+            drop-shadow-color: black;
+            accessible-role: groupbox;
+            accessible-label: "Ficha";
+            TouchArea { }
+        }
+
+        VerticalLayout {
+            padding: 25px;
+            padding-top: 17px;
+            padding-bottom: 19px;
+
+            Rectangle {
+                height: 42px;
+                if DatosFicha.madre != "": Orden {
+                    x: -8px;
+                    y: 3px;
+                    width: min(self.preferred-width, parent.width - 60px);
+                    atras: true;
+                    texto: DatosFicha.madre;
+                    pulsado => { DatosFicha.subir(); }
+                }
+                mas := Chico {
+                    x: parent.width + 8px - 54px;
+                    y: 4px;
+                    nombre: "Más opciones";
+                    accessible-expandable: true;
+                    accessible-expanded: opciones.abierto;
+                    pulsado => { opciones.abrir(); }
+                    for i in 3: Rectangle {
+                        x: 5.5px + i * 5px;
+                        y: 10.5px;
+                        width: 3px;
+                        height: 3px;
+                        border-radius: 1.5px;
+                        background: mas.tinta;
+                    }
+                    opciones := Menu {
+                        nombre: "Más";
+                        desde-derecha: true;
+                        opciones: DatosFicha.opciones;
+                        elegida(id) => { DatosFicha.elegir-opcion(id); }
+                    }
+                }
+                Chico {
+                    x: parent.width + 8px - 24px;
+                    y: 4px;
+                    nombre: "Cerrar";
+                    pulsado => { DatosFicha.cerrar(); }
+                    Icono {
+                        width: 10px;
+                        caja-ancho: 10;
+                        grosor: 1.5;
+                        dibujo: Iconos.cerrar;
+                        tinta: parent.tinta;
+                    }
+                }
+            }
+            HorizontalLayout {
+                height: 46px;
+                padding-bottom: 14px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    Marca {
+                        lado: 22px;
+                        puesta: DatosFicha.hecha;
+                        nombre: "Marcar esta tarea";
+                        pulsado => { DatosFicha.marcar(); }
+                    }
+                }
+                Rectangle {
+                    Campo {
+                        y: -1px;
+                        height: 100%;
+                        pista: "Título";
+                        nombre: "Título";
+                        letra: 22px;
+                        peso: 600;
+                        entre-letras: -0.44px;
+                        tinta: Tema.texto-fuerte;
+                        texto <=> DatosFicha.titulo;
+                        cambiado(texto) => { DatosFicha.titular(texto); }
+                        cancelado => { DatosTareas.escapar(); }
+                    }
+                }
+            }
+            botones := Selectores {
+                vertical-stretch: 0;
+                de: "ficha";
+                piezas: DatosFicha.piezas;
+            }
+            Rectangle { height: 20px; }
+
+            zona := ScrollView {
+                vertical-stretch: 1;
+                vertical-scrollbar-policy: always-off;
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, hoja-larga.preferred-height);
+
+                hoja-larga := VerticalLayout {
+                    alignment: start;
+                    if DatosFicha.choca != "": VerticalLayout {
+                        padding-bottom: 14px;
+                        Choque { }
+                    }
+                    if DatosFicha.madre == "": VerticalLayout {
+                        HorizontalLayout {
+                            height: 18px;
+                            spacing: 10px;
+                            alignment: start;
+                            Rotulo { text: "Subtareas"; }
+                            Mono {
+                                text: DatosFicha.cuenta;
+                                color: Tema.texto-suave;
+                            }
+                        }
+                        Rectangle { height: 6px; }
+                        Rectangle {
+                            height: lista.preferred-height;
+                            lista := VerticalLayout {
+                                x: -8px;
+                                width: parent.width + 16px;
+                                for subtarea in DatosFicha.subtareas: FilaSubtarea { subtarea: subtarea; }
+                                Escribe {
+                                    pista: "+ Subtarea";
+                                    nombre: "Agregar subtarea";
+                                    letra: 14px;
+                                    aire-izquierda: 36px;
+                                    texto <=> DatosFicha.nueva-subtarea;
+                                    aceptado(texto) => { DatosFicha.agregar-subtarea(texto); }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        height: 46px;
+                        padding-top: 20px;
+                        padding-bottom: 8px;
+                        Rotulo { text: "Nota"; }
+                    }
+                    hoja := Editor {
+                        cual: 1;
+                        visible-desde: -zona.content-y - self.y;
+                        visible-alto: zona.visible-height;
+                        mostrar(y, alto) => {
+                            zona.content-y = Editores.desplazar(
+                                zona.content-y, zona.visible-height, zona.content-height, self.y, y, alto);
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                padding-top: 14px;
+                alignment: end;
+                Primario {
+                    texto: DatosFicha.en-proceso ? "Ver en Home" : "Empezar";
+                    pulsado => { DatosFicha.empezar(); }
+                }
+            }
+        }
+        if menu.abierto: Fuera { }
+        menu := GloboSelector {
+            x: 25px;
+            y: botones.y + botones.height + 6px;
+            de: "ficha";
+        }
+        // Mientras sale no estorba: el toque llega a lo de abajo.
+        if !root.abierta: TouchArea {
+            pointer-event(evento) => {
+                if (evento.kind == PointerEventKind.down && evento.button == PointerEventButton.left) {
+                    DatosFicha.presente = false;
+                    DatosTareas.tocar-fuera(
+                        self.absolute-position.x + self.mouse-x,
+                        self.absolute-position.y + self.mouse-y);
+                }
+            }
+        }
+    }
+}

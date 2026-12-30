@@ -7,10 +7,12 @@ mod pomodoro;
 mod proyectos;
 mod rutinas;
 mod tareas;
+mod tareas_ficha;
 mod tareas_nueva;
 #[cfg(test)]
 mod tareas_pruebas;
 mod tareas_selector;
+mod tareas_tarjeta;
 
 use nucleo::Id;
 use slint::SharedString;
@@ -22,7 +24,7 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
     home::conectar(ctx, ventana, &papeles);
     pomodoro::conectar(ctx, ventana);
     let selectores = tareas_selector::conectar(ctx, ventana);
-    tareas::conectar(ctx, ventana, &selectores);
+    tareas::conectar(ctx, ventana, &papeles, &selectores);
     notas::conectar(ctx, ventana);
     proyectos::conectar(ctx, ventana);
     rutinas::conectar(ctx, ventana);

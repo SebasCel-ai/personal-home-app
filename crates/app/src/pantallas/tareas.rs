@@ -1,23 +1,39 @@
 use nucleo::{Detalles, Fecha};
 use slint::ComponentHandle;
 
-use super::{tareas_nueva, tareas_selector, tareas_selector::Selectores, texto};
-use crate::{DatosNueva, DatosTareas, Seccion, VentanaPrincipal, contexto::Contexto, reloj};
+use super::{tareas_ficha, tareas_nueva, tareas_selector, tareas_selector::Selectores};
+use crate::{
+    DatosNueva, DatosTareas, VentanaPrincipal, contexto::Contexto, papeles::Papeles, reloj,
+};
 
-pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal, selectores: &Selectores) {
-    ctx.al_llegar(Seccion::Tareas, |ventana, id| {
-        ventana.global::<DatosTareas>().set_abierta(texto(id));
-    });
-    let v = ventana.as_weak();
-    let nueva = tareas_nueva::conectar(ctx, ventana, selectores, move |id| {
-        if let Some(ventana) = v.upgrade() {
-            ventana.global::<DatosTareas>().set_abierta(texto(Some(id)));
-        }
-    });
+pub fn conectar(
+    ctx: &Contexto,
+    ventana: &VentanaPrincipal,
+    papeles: &Papeles,
+    selectores: &Selectores,
+) {
+    let ficha = tareas_ficha::conectar(ctx, ventana, selectores, papeles);
+    let f = ficha.clone();
+    let nueva = tareas_nueva::conectar(
+        ctx,
+        ventana,
+        selectores,
+        {
+            let f = ficha.clone();
+            move || f.poner(None)
+        },
+        move |id| f.abrir(id),
+    );
 
     let datos = ventana.global::<DatosTareas>();
-    let n = nueva.clone();
-    let c = ctx.clone();
+    let (f, n) = (ficha.clone(), nueva.clone());
+    datos.on_abrir(move |id| {
+        if let Ok(id) = id.parse() {
+            n.cerrar();
+            f.abrir(id);
+        }
+    });
+    let (c, n) = (ctx.clone(), nueva.clone());
     datos.on_nueva(move || {
         if n.abierta() {
             n.cerrar();
@@ -39,6 +55,8 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal, selectores: &Selecto
             s.cerrar();
         } else if n.abierta() {
             n.cerrar();
+        } else {
+            ficha.poner(None);
         }
         c.refrescar();
     });
@@ -47,12 +65,8 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal, selectores: &Selecto
     datos.on_tocar_fuera(move |x, y| {
         let Some(ventana) = v.upgrade() else { return };
         s.cerrar();
-        if ventana
-            .global::<DatosNueva>()
-            .get_nombre()
-            .trim()
-            .is_empty()
-        {
+        let nombre = ventana.global::<DatosNueva>().get_nombre();
+        if nombre.trim().is_empty() {
             n.cerrar();
         }
         c.refrescar();

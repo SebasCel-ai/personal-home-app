@@ -1,11 +1,14 @@
 // Sigue la cadena de `app.slint`: esta línea no se toca.
 export * from "proyectos_datos.slint";
+import { OpcionMenu } from "../componentes.slint";
 
 // Lo que Tareas comparte con Rust. La ficha y la ventanita de tarea nueva se
 // ven sobre cualquier pantalla.
 export global DatosTareas {
-    // El id de la tarea con la ficha abierta, o nada.
-    in-out property <string> abierta;
+    // La tarea con la ficha abierta, o nada.
+    in property <string> abierta;
+    // Abre la ficha de una tarea, sobre la pantalla que se ve.
+    callback abrir(id: string);
     // Abre o cierra la ventanita de tarea nueva.
     callback nueva();
     // Cierra lo último que se abrió: un menú, la tarea nueva o la ficha.
@@ -97,4 +100,50 @@ export global DatosNueva {
     callback cerrar();
     // Con `seguir` abre su ficha después.
     callback crear(seguir: bool);
+}
+
+// La ficha
+
+export struct SubtareaFicha {
+    id: string,
+    titulo: string,
+    // Va encima, si empieza un grupo.
+    subtitulo: string,
+    hecha: bool,
+    // Solo si no es el de su tarea.
+    proyecto: string,
+    puntos: int,
+    fecha: string,
+    vencida: bool,
+    // Queda después de su tarea.
+    pasada: bool,
+}
+
+export global DatosFicha {
+    // Se ve. Al cerrarla sigue un momento, mientras sale.
+    in-out property <bool> presente;
+    in property <bool> abierta;
+    // La tarea que la contiene, o nada.
+    in property <string> madre;
+    in-out property <string> titulo;
+    in property <bool> hecha;
+    in property <bool> en-proceso;
+    in property <[PiezaSelector]> piezas;
+    // Lo que queda después de lo que debería, y cómo se arregla.
+    in property <string> choca;
+    in property <string> arreglo;
+    in property <string> cuenta;
+    in property <[SubtareaFicha]> subtareas;
+    in-out property <string> nueva-subtarea;
+    in property <[OpcionMenu]> opciones;
+
+    callback cerrar();
+    callback subir();
+    callback marcar();
+    callback titular(titulo: string);
+    callback elegir-opcion(id: string);
+    callback arreglar();
+    callback marcar-subtarea(id: string);
+    callback agregar-subtarea(titulo: string);
+    callback empezar();
 }

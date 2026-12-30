@@ -1,10 +1,11 @@
 //! Tareas con ratón y teclado, en la ventana completa.
 
-use nucleo::{Elemento, Fecha, Friccion};
+use nucleo::{Almacen, Detalles, Elemento, Estado, Fecha, Friccion, Id};
 use slint::{ComponentHandle, Model, platform::Key};
 
 use crate::{
-    DatosNueva, DatosSelector, PropuestaTarea, Seccion, VentanaPrincipal, pruebas::App, reloj,
+    DatosFicha, DatosNueva, DatosSelector, DatosTareas, PropuestaTarea, Seccion, VentanaPrincipal,
+    pruebas::App, reloj,
 };
 
 /// Dónde está el botón ＋ a 1280.
@@ -153,4 +154,190 @@ fn sin_nombre_no_se_crea() {
     app.tecla(Key::Return);
     assert!(abierta(&app.ventana));
     assert!(elementos(&app).is_empty());
+}
+
+fn dia(mas: i64) -> chrono::NaiveDate {
+    reloj::ahora().dia + chrono::TimeDelta::days(mas)
+}
+
+fn crear(almacen: &mut Almacen, nombre: &str, fecha: Fecha) -> Id {
+    let detalles = Detalles {
+        fecha,
+        ..Detalles::default()
+    };
+    let ahora = reloj::ahora();
+    almacen.crear_tarea(nombre, detalles, &ahora).unwrap().0
+}
+
+/// Una tarea de hoy con dos subtareas; la segunda queda después.
+fn con_ficha(ancho: u32) -> (App, Id) {
+    let mut id = None;
+    let app = App::abrir(ancho, |almacen| {
+        let ahora = reloj::ahora();
+        let madre = crear(almacen, "Mudanza", Fecha::Entrega(dia(0)));
+        let texto = "## Antes\n- [ ] Cajas\n- [ ] Camión\n\nCon calma.";
+        almacen.guardar_texto(madre, texto, &ahora).unwrap();
+        let camion = almacen.elementos().unwrap();
+        let camion = camion.iter().find(|e| e.titulo == "Camión").unwrap().id;
+        let fecha = Fecha::Entrega(dia(3));
+        almacen.poner_fecha(camion, fecha, &ahora).unwrap();
+        id = Some(madre);
+    });
+    let id = id.unwrap();
+    abrir(&app, id);
+    (app, id)
+}
+
+fn abrir(app: &App, id: Id) {
+    let datos = app.ventana.global::<DatosTareas>();
+    datos.invoke_abrir(id.to_string().into());
+    app.pasar(std::time::Duration::from_millis(400));
+}
+
+fn leer(app: &App, id: Id) -> Elemento {
+    app.ctx.leer(|almacen, _| almacen.elemento(id)).unwrap()
+}
+
+fn por_titulo(app: &App, titulo: &str) -> Elemento {
+    let todos = elementos(app);
+    todos.into_iter().find(|e| e.titulo == titulo).unwrap()
+}
+
+#[test]
+fn la_ficha_se_abre_sobre_cualquier_pantalla_y_escape_la_cierra() {
+    let (app, id) = con_ficha(1280);
+    let datos = app.ventana.global::<DatosFicha>();
+    let tareas = app.ventana.global::<DatosTareas>();
+    assert_eq!(app.seccion(), Seccion::Home);
+    assert!(datos.get_presente() && datos.get_abierta());
+    assert_eq!(tareas.get_abierta(), id.to_string());
+    assert_eq!(datos.get_titulo(), "Mudanza");
+    assert_eq!(datos.get_cuenta(), "0/2");
+    let subtareas: Vec<_> = datos.get_subtareas().iter().collect();
+    assert_eq!(subtareas[0].subtitulo, "Antes");
+    assert!(subtareas[1].subtitulo.is_empty() && subtareas[1].pasada);
+    app.guardar("ficha");
+    app.tecla(Key::Escape);
+    assert!(!datos.get_abierta() && !datos.get_presente());
+    assert_eq!(tareas.get_abierta(), "");
+    // Cambiar de pantalla también la cierra.
+    abrir(&app, id);
+    app.ctx.ir(Seccion::Notas, None);
+    assert!(!datos.get_abierta());
+}
+
+#[test]
+fn el_titulo_se_escribe_sin_perder_los_espacios() {
+    let (app, id) = con_ficha(1280);
+    app.tocar(1200.0, 85.0);
+    app.tecla(Key::End);
+    escribir(&app, " de casa");
+    assert_eq!(leer(&app, id).titulo, "Mudanza de casa");
+    escribir(&app, " ");
+    let datos = app.ventana.global::<DatosFicha>();
+    assert_eq!(datos.get_titulo(), "Mudanza de casa ");
+}
+
+#[test]
+fn alargar_la_tarea_quita_el_choque_y_se_deshace() {
+    let (app, id) = con_ficha(1280);
+    let datos = app.ventana.global::<DatosFicha>();
+    let dice = "“Camión” queda después de esta tarea.";
+    assert_eq!(datos.get_choca(), dice);
+    app.tocar(1170.0, 187.0);
+    assert_eq!(datos.get_choca(), "");
+    assert_eq!(leer(&app, id).fecha, Fecha::rango(dia(0), dia(3)));
+    assert_eq!(app.aviso().unwrap().1, "Deshacer");
+    let aviso = app.ventana.global::<crate::DatosAviso>();
+    aviso.invoke_tocar_accion();
+    assert_eq!(datos.get_choca(), dice);
+}
+
+#[test]
+fn las_subtareas_se_marcan_se_abren_y_se_agregan() {
+    let (app, id) = con_ficha(1280);
+    let datos = app.ventana.global::<DatosFicha>();
+    let cajas = por_titulo(&app, "Cajas").id;
+    datos.invoke_marcar_subtarea(cajas.to_string().into());
+    assert_eq!(datos.get_cuenta(), "1/2");
+    assert!(leer(&app, id).texto.contains("[x] Cajas"));
+
+    datos.invoke_agregar_subtarea("Llaves".into());
+    assert_eq!(datos.get_cuenta(), "1/3");
+
+    // Terminar la tarea termina las que faltan, y lo dice.
+    datos.invoke_marcar();
+    let dice = "También quedaron hechas 2 subtareas".to_owned();
+    assert_eq!(app.aviso(), Some((dice, "Deshacer".into())));
+
+    abrir(&app, cajas);
+    assert_eq!(datos.get_madre(), "Mudanza · Antes");
+    app.guardar("ficha-subtarea");
+    // Vaciar su título no lo pierde.
+    datos.invoke_titular("".into());
+    assert_eq!(leer(&app, cajas).titulo, "Cajas");
+    datos.invoke_elegir_opcion("sacar".into());
+    assert_eq!(leer(&app, cajas).padre, None);
+    assert_eq!(datos.get_madre(), "");
+}
+
+#[test]
+fn borrar_una_subtarea_vuelve_a_su_tarea() {
+    let (app, id) = con_ficha(1280);
+    let datos = app.ventana.global::<DatosFicha>();
+    let tareas = app.ventana.global::<DatosTareas>();
+    abrir(&app, por_titulo(&app, "Cajas").id);
+    datos.invoke_elegir_opcion("borrar".into());
+    assert_eq!(tareas.get_abierta(), id.to_string());
+    assert_eq!(app.aviso(), Some(("Se borró".into(), "Deshacer".into())));
+    datos.invoke_elegir_opcion("borrar".into());
+    assert_eq!(tareas.get_abierta(), "");
+    assert!(elementos(&app).is_empty());
+}
+
+#[test]
+fn empezar_la_toma_y_va_a_home() {
+    let (app, id) = con_ficha(640);
+    app.ctx.ir(Seccion::Tareas, Some(id));
+    let datos = app.ventana.global::<DatosFicha>();
+    assert!(datos.get_abierta());
+    app.pasar(std::time::Duration::from_millis(400));
+    app.tocar(560.0, 795.0);
+    assert_eq!(app.seccion(), Seccion::Home);
+    assert_eq!(leer(&app, id).estado, Estado::Proceso);
+    assert!(!datos.get_abierta());
+}
+
+/// Las capturas para comparar con el diseño. Necesita `MOON_CAPTURAS` y, en
+/// `MOON_DB`, una copia de los datos de ejemplo.
+fn con_ejemplo(ancho: u32) -> Option<App> {
+    std::env::var_os("MOON_CAPTURAS")?;
+    let datos = std::env::var_os("MOON_DB")?;
+    let copia = std::env::temp_dir().join(format!("moon-{:?}.db", std::thread::current().id()));
+    std::fs::copy(datos, &copia).unwrap();
+    let app = App::abrir(ancho, |almacen| *almacen = Almacen::abrir(&copia).unwrap());
+    app.ctx.ir(Seccion::Tareas, None);
+    Some(app)
+}
+
+#[test]
+fn capturas_de_la_ficha() {
+    for (ancho, nombre) in [(1280, "d-ficha"), (640, "d-ficha-media")] {
+        let captura = std::thread::spawn(move || {
+            let Some(app) = con_ejemplo(ancho) else {
+                return;
+            };
+            abrir(&app, por_titulo(&app, "MVP de Moon").id);
+            app.guardar(nombre);
+            app.tocar(ancho as f32 - 450.0, 128.0);
+            app.guardar(&format!("{nombre}-estado"));
+            app.tecla(Key::Escape);
+            app.tocar(ancho as f32 - 69.0, 43.0);
+            app.guardar(&format!("{nombre}-mas"));
+            app.tecla(Key::Escape);
+            abrir(&app, por_titulo(&app, "Bloqueo").id);
+            app.guardar(&format!("{nombre}-sub"));
+        });
+        captura.join().unwrap();
+    }
 }

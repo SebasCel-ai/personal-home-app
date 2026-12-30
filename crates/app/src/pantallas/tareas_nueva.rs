@@ -16,6 +16,7 @@ use crate::{
 pub struct Nueva {
     ctx: Contexto,
     ventana: Weak<VentanaPrincipal>,
+    al_abrir: Rc<dyn Fn()>,
     selectores: Selectores,
     /// Lo elegido hasta ahora, si está abierta.
     detalles: Rc<Cell<Option<Detalles>>>,
@@ -37,6 +38,7 @@ impl Nueva {
     pub fn abrir(&self, nombre: &str, detalles: Detalles) {
         if let Some(ventana) = self.ventana.upgrade() {
             self.selectores.cerrar();
+            (self.al_abrir)();
             ventana.global::<DatosNueva>().set_nombre(nombre.into());
             self.detalles.set(Some(detalles));
             self.ctx.refrescar();
@@ -62,16 +64,18 @@ impl Nueva {
     }
 }
 
-/// `seguir` abre la ficha de la que se creó.
+/// `al_abrir` cierra lo demás; `seguir` abre la ficha de la que se creó.
 pub fn conectar(
     ctx: &Contexto,
     ventana: &VentanaPrincipal,
     selectores: &Selectores,
+    al_abrir: impl Fn() + 'static,
     seguir: impl Fn(Id) + 'static,
 ) -> Nueva {
     let nueva = Nueva {
         ctx: ctx.clone(),
         ventana: ventana.as_weak(),
+        al_abrir: Rc::new(al_abrir),
         selectores: selectores.clone(),
         detalles: Rc::default(),
     };
