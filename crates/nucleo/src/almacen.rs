@@ -57,6 +57,13 @@ impl Almacen {
         Self::preparar(Connection::open_in_memory()?)
     }
 
+    /// Junta en el archivo lo que SQLite deja aparte, en `-wal`. Si el programa
+    /// termina sin esto no se pierde nada, pero una copia del archivo solo
+    /// quedaría incompleta.
+    pub fn cerrar(self) -> Resultado<()> {
+        Ok(self.conexion.close().map_err(|(_, error)| error)?)
+    }
+
     fn preparar(mut conexion: Connection) -> Resultado<Self> {
         // La ventana espera mientras tanto: mejor avisar pronto que congelarse.
         conexion.busy_timeout(Duration::from_secs(1))?;
@@ -117,6 +124,26 @@ mod pruebas {
             .query_row("SELECT count(*) FROM migraciones", [], |f| f.get(0))
             .unwrap();
         assert_eq!(guardadas, total as i64);
+    }
+
+    #[test]
+    fn al_cerrar_todo_queda_en_un_solo_archivo() {
+        let carpeta = std::env::temp_dir().join(format!("moon-cierre-{}", std::process::id()));
+        std::fs::create_dir_all(&carpeta).unwrap();
+        let (ruta, aparte) = (carpeta.join("moon.db"), carpeta.join("moon.db-wal"));
+        let almacen = Almacen::abrir(&ruta).unwrap();
+        assert!(aparte.metadata().unwrap().len() > 0);
+        almacen.cerrar().unwrap();
+        assert!(!aparte.exists());
+
+        let copia = carpeta.join("copia.db");
+        std::fs::copy(&ruta, &copia).unwrap();
+        let guardadas: i64 = Connection::open(&copia)
+            .unwrap()
+            .query_row("SELECT count(*) FROM migraciones", [], |f| f.get(0))
+            .unwrap();
+        assert!(guardadas > 0);
+        std::fs::remove_dir_all(&carpeta).unwrap();
     }
 
     #[test]

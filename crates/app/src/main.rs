@@ -102,12 +102,14 @@ fn main() -> Result<(), slint::PlatformError> {
     };
 
     let pulso = Timer::default();
-    pulso.start(TimerMode::Repeated, PULSO, move || ctx.refrescar());
+    let c = ctx.clone();
+    pulso.start(TimerMode::Repeated, PULSO, move || c.refrescar());
     marco::mostrar(&ventana, !escondida)?;
     // Sigue aunque no haya ninguna ventana a la vista.
     slint::run_event_loop_until_quit()?;
     ventana.invoke_cerrando();
     residente::terminar();
+    ctx.cerrar();
     Ok(())
 }
 

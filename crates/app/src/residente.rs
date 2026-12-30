@@ -71,6 +71,7 @@ fn ocurrio(suceso: Suceso) {
             if let Some(ctx) = con(|r| r.ctx.clone()) {
                 ctx.puede_cerrar();
                 ctx.refrescar();
+                ctx.cerrar();
             }
             Ok(())
         }

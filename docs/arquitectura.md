@@ -252,6 +252,7 @@ $env:MOON_NAVEGADOR_PID = (Start-Process msedge "--user-data-dir=$env:TEMP\perfi
 ## Siempre activa
 
 - La X esconde la ventana y Moon sigue: `residente.rs` y `crates/sistema`. Se sale con «Salir», en el ícono junto al reloj. El ícono no es el de Slint, que no muestra avisos ni dice cuándo se apaga el equipo.
+- Al salir y al apagar el equipo, `Contexto::cerrar` cierra la base y todo queda en `moon.db`, sin `moon.db-wal`.
 - Escondida no dibuja. Para avisar algo entonces está `residente::avisar`, que usa los avisos de Windows.
 - Hay una sola Moon por base de datos. Abrirla otra vez muestra la que ya está y termina.
 - Arranca con Windows con `--escondida`, desde la entrada `Moon` de `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Solo se crea la primera vez y después se corrige la ruta. Si la persona la apaga en Configuración, Windows lo anota en otra clave que Moon nunca toca.

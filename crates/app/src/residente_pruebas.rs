@@ -3,7 +3,7 @@
 use std::{cell::Cell, time::Duration};
 
 use chrono::{Local, TimeDelta};
-use nucleo::Momento;
+use nucleo::{Almacen, Momento};
 use slint::platform::WindowEvent;
 
 use super::*;
@@ -50,6 +50,26 @@ fn se_registra_una_vez_y_despues_solo_corrige_la_ruta() {
         true
     });
     assert!(llamada.get());
+}
+
+/// Las pantallas guardan copias del contexto: soltar la suya no cierra la base.
+#[test]
+fn al_salir_todo_queda_en_un_solo_archivo() {
+    let ruta = std::env::temp_dir().join(format!("moon-salir-{}.db", std::process::id()));
+    let aparte = ruta.with_extension("db-wal");
+    let app = App::abrir(1280, |almacen| *almacen = Almacen::abrir(&ruta).unwrap());
+    app.ctx
+        .cambiar(|almacen, ahora| almacen.primera_vez(UnaVez::Escondida, ahora));
+    assert!(aparte.metadata().unwrap().len() > 0);
+    app.ctx.cerrar();
+    assert!(!aparte.exists());
+    assert!(
+        Almacen::abrir(&ruta)
+            .unwrap()
+            .ya_paso(UnaVez::Escondida)
+            .unwrap()
+    );
+    std::fs::remove_file(&ruta).unwrap();
 }
 
 /// Los avisos de Windows de un pomodoro de 25 minutos que empezó hace tanto.

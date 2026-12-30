@@ -108,6 +108,17 @@ impl Contexto {
         ctx
     }
 
+    /// Cierra la base al salir. Las pantallas guardan copias del contexto y nunca
+    /// se sueltan, así que no se cerraría sola. Después no hay que guardar nada.
+    pub fn cerrar(&self) {
+        if let (Ok(mut almacen), Ok(vacio)) =
+            (self.0.almacen.try_borrow_mut(), Almacen::en_memoria())
+        {
+            // Si no puede, lo aparte se junta la próxima vez que abra.
+            let _ = std::mem::replace(&mut *almacen, vacio).cerrar();
+        }
+    }
+
     // Ventana
 
     /// Si la ventana no está minimizada, oculta ni en otro escritorio.
