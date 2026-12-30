@@ -72,6 +72,27 @@ fn maximizada_ocupa_justo_el_monitor_y_deja_salir_la_barra() {
 }
 
 #[test]
+fn al_abrir_cabe_en_lo_libre_y_queda_en_el_centro() {
+    let libre = |left, top, right, bottom| RECT {
+        left,
+        top,
+        right,
+        bottom,
+    };
+    // 1920 × 1080 a 125 %, con la barra de tareas abajo: solo sobra alto.
+    let ((x, y), tamano) = centrada(libre(0, 0, 1920, 1020), (1600, 1055), 9);
+    assert_eq!(tamano, (1600, 1002));
+    assert_eq!((x, y), (151, 9));
+    assert_eq!(y + tamano.1 + 9, 1020);
+    // Si cabe, no cambia. En otro monitor, a la izquierda y con la barra arriba.
+    let suya = centrada(libre(-2560, 48, 0, 1440), (1280, 844), 8);
+    assert_eq!(suya, ((-1928, 322), (1280, 844)));
+    // Tampoco cabe a lo ancho.
+    let suya = centrada(libre(0, 0, 1024, 700), (1280, 844), 8);
+    assert_eq!(suya, ((0, 8), (1008, 684)));
+}
+
+#[test]
 fn arriba_se_cambia_el_tamano_salvo_maximizada() {
     let en = |x, y, borde| donde((x, y), ENTERA, borde, false);
     assert_eq!(en(500, 50, Some(8)), HTTOP);
@@ -360,10 +381,11 @@ fn en_el_pomodoro_tambien() {
         app.pasar(std::time::Duration::from_millis(600));
         app.guardar(&format!("ventana-{ancho}-pomodoro"));
         arrastrar(&app, 300.0, 20.0);
+        // Sin cerrar: ahí confundiría con la X que vuelve a la app.
         for x in [34.0, 62.0, 90.0] {
             app.tocar(x, 48.0);
         }
-        assert_eq!(pasos.take(), ["mover", "minimizar", "maximizar", "cerrar"]);
+        assert_eq!(pasos.take(), ["mover", "minimizar", "maximizar"]);
         assert_eq!(sitio.get(), (48.0, 28.0));
         app.ventana.global::<DatosPomodoro>().set_abierto(false);
         app.pasar(std::time::Duration::from_millis(400));

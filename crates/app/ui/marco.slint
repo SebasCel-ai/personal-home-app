@@ -67,19 +67,22 @@ component BotonVentana inherits Pulsable {
     }
 }
 
-// Minimizar, maximizar y cerrar. Mide 84 × 28, o 72 × 28 si `asoman`.
+// Minimizar, maximizar y cerrar. Mide 84 × 28, o 72 × 28 si `asoman`. Sin
+// cerrar, 56 × 28.
 export component BotonesVentana inherits Rectangle {
     // Solo se ven con el ratón encima o al llegar con el teclado.
     in property <bool> asoman;
     // Falso si algo cubre estos y hay otros a la vista.
     in property <bool> activos: true;
-    property <bool> a-la-vista: !root.asoman || zona.has-hover
-        || minimizar.encima || maximizar.encima || cerrar.encima
-        || minimizar.enfocado || maximizar.enfocado || cerrar.enfocado;
+    in property <bool> con-cerrar: true;
+    property <bool> en-cerrar;
+    property <bool> a-la-vista: !root.asoman || zona.has-hover || root.en-cerrar
+        || minimizar.encima || maximizar.encima
+        || minimizar.enfocado || maximizar.enfocado;
     property <length> max-x: maximizar.absolute-position.x;
     property <length> max-y: maximizar.absolute-position.y;
 
-    width: root.asoman ? 72px : 84px;
+    width: root.asoman ? 72px : root.con-cerrar ? 84px : 56px;
     height: 28px;
 
     function avisar() {
@@ -117,7 +120,9 @@ export component BotonesVentana inherits Rectangle {
                     : "M3 2h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z";
                 pulsado => { Marco.maximizar(); }
             }
-            cerrar := BotonVentana {
+            if root.con-cerrar: BotonVentana {
+                property <bool> aqui: self.encima || self.enfocado;
+                changed aqui => { root.en-cerrar = self.aqui; }
                 nombre: "Cerrar";
                 dibujo: Iconos.cerrar;
                 pulsado => { Marco.cerrar(); }

@@ -372,11 +372,13 @@ export component PantallaPomodoro inherits Rectangle {
                 }
             }
 
-            // Desde aquí también se mueve y se minimiza la ventana.
+            // Desde aquí también se mueve y se minimiza la ventana. No se cierra:
+            // confundiría con la X que vuelve a la app.
             ZonaVentana { height: 76px; }
             BotonesVentana {
                 x: 20px;
                 y: 34px;
+                con-cerrar: false;
             }
 
             if !root.angosta: HorizontalLayout {

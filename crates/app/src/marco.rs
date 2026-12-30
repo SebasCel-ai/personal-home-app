@@ -99,6 +99,10 @@ pub fn mostrar(ventana: &VentanaPrincipal) -> Result<(), slint::PlatformError> {
             });
             if quitada {
                 PRINCIPAL.set(Some(numero));
+                // Una captura pide su tamaño y se queda lejos.
+                if !crate::en_captura() {
+                    acomodar(&ventana, numero);
+                }
             }
         }
         if let Err(error) = ventana.show() {
@@ -108,6 +112,26 @@ pub fn mostrar(ventana: &VentanaPrincipal) -> Result<(), slint::PlatformError> {
     })
     .map_err(|error| slint::PlatformError::Other(error.to_string()))?;
     Ok(())
+}
+
+/// La centra en el espacio libre de su monitor, y la achica si no cabe. El
+/// tamaño se le pide a Slint: si no, al mostrarla pondría el del diseño.
+fn acomodar(ventana: &VentanaPrincipal, numero: HWND) {
+    let (mut entera, mut area) = (RECT::default(), RECT::default());
+    // SAFETY: solo consulta la ventana y escribe en las dos.
+    unsafe {
+        let _ = GetWindowRect(numero, &mut entera);
+        let _ = GetClientRect(numero, &mut area);
+    }
+    let libre = monitor(entera).rcWork;
+    let ((x, y), (ancho, alto)) = centrada(libre, (area.right, area.bottom), borde(numero));
+    let tamano = slint::PhysicalSize::new(ancho as u32, alto as u32);
+    ventana.window().set_size(tamano);
+    // SAFETY: la ventana es de este hilo.
+    unsafe {
+        let modo = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+        let _ = SetWindowPos(numero, None, x, y, 0, 0, modo);
+    }
 }
 
 /// Le manda un mensaje a la ventana, con el lugar del ratón. Se atiende después
@@ -176,8 +200,8 @@ unsafe extern "system" fn atender(
                 let medidas = &mut *(l.0 as *mut NCCALCSIZE_PARAMS);
                 let entera = medidas.rgrc[0];
                 let resultado = seguir();
-                let grande =
-                    maximizada(ventana).then(|| (borde(ventana), escondidas(monitor(entera))));
+                let grande = maximizada(ventana)
+                    .then(|| (borde(ventana), escondidas(monitor(entera).rcMonitor)));
                 medidas.rgrc[0] = contenido(entera, medidas.rgrc[0], grande);
                 resultado
             }
@@ -342,6 +366,18 @@ fn contenido(entera: RECT, suya: RECT, grande: Option<(i32, Escondidas)>) -> REC
     area
 }
 
+/// Dónde va la ventana y cuánto mide su contenido para quedar en el centro de
+/// `libre`. El borde invisible también cabe: si no, el de abajo quedaría tras la
+/// barra de tareas y no se podría tomar.
+fn centrada(libre: RECT, (ancho, alto): (i32, i32), borde: i32) -> ((i32, i32), (i32, i32)) {
+    let hay = (libre.right - libre.left, libre.bottom - libre.top);
+    let ancho = ancho.min(hay.0 - 2 * borde).max(1);
+    let alto = alto.min(hay.1 - 2 * borde).max(1);
+    let x = libre.left + (hay.0 - ancho) / 2 - borde;
+    let y = libre.top + (hay.1 - alto) / 2;
+    ((x, y), (ancho, alto))
+}
+
 /// Qué parte de la ventana es un punto del contenido. Los otros bordes quedan
 /// fuera de él y los atiende Windows.
 fn donde((x, y): (i32, i32), area: RECT, borde: Option<i32>, en_boton: bool) -> u32 {
@@ -397,7 +433,7 @@ fn borde(ventana: HWND) -> i32 {
     }
 }
 
-fn monitor(area: RECT) -> RECT {
+fn monitor(area: RECT) -> MONITORINFO {
     let mut datos = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
@@ -406,7 +442,7 @@ fn monitor(area: RECT) -> RECT {
     unsafe {
         let _ = GetMonitorInfoW(MonitorFromRect(&area, MONITOR_DEFAULTTONEAREST), &mut datos);
     }
-    datos.rcMonitor
+    datos
 }
 
 /// Los lados de ese monitor con una barra de tareas que se esconde sola.

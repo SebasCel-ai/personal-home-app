@@ -80,8 +80,9 @@ Guardar en cada tecla trababa las notas largas. Por eso `ctx.escribir` espera 40
 La ventana principal no tiene la franja de título de Windows. `marco.rs` conserva el marco nativo y le quita solo la franja (`WM_NCCALCSIZE`): la sombra, las esquinas, los acomodos y las animaciones siguen siendo de Windows. Con `no-frame` de Slint habría que imitarlos.
 
 - `marco::mostrar` reemplaza a `ventana.run()`: quita la franja antes de mostrar la ventana, para que no se vea ni un momento. Después corre `slint::run_event_loop()`.
+- Al abrir queda centrada en el espacio libre del monitor. Si 1280 × 844 no cabe, se achica; nunca abre maximizada.
 - Se mueve desde `ZonaVentana`, los 62 px de arriba. Va detrás de todo, así que solo recibe lo que no quiere un botón o un campo. Una pantalla que cubre su fondo con un `TouchArea` pone una propia encima de él y debajo de su contenido.
-- Los botones son `BotonesVentana`. Mandan lo mismo que los de Windows (`WM_SYSCOMMAND`), así que cerrar llega a `on_close_requested`.
+- Los botones son `BotonesVentana`. Mandan lo mismo que los de Windows (`WM_SYSCOMMAND`), así que cerrar llega a `on_close_requested`. En el pomodoro no está cerrar, para no confundirlo con la X que vuelve a la app.
 - El borde de arriba para cambiar el tamaño ocupa unos 8 px del contenido; los otros quedan fuera de él.
 - Sobre maximizar, Windows muestra sus acomodos y se queda con el ratón. `marco.rs` se lo devuelve a Slint.
 - winit suma la franja al pedir un tamaño; `marco.rs` la descuenta. Las capturas miden lo que se pide.
