@@ -17,7 +17,7 @@ mod rutas;
 use std::{error::Error, time::Duration};
 
 use nucleo::Almacen;
-use slint::{ComponentHandle, Timer, TimerMode};
+use slint::{CloseRequestResponse, ComponentHandle, Timer, TimerMode};
 
 use contexto::Contexto;
 
@@ -48,7 +48,16 @@ fn main() -> Result<(), slint::PlatformError> {
     let ctx = Contexto::nuevo(almacen, &ventana);
     lateral::conectar(&ctx, &ventana);
     pantallas::conectar(&ctx, &ventana);
-    // En una captura no: podría tapar el navegador de la persona.
+    let c = ctx.clone();
+    ventana.window().on_close_requested(move || {
+        if c.puede_cerrar() {
+            CloseRequestResponse::HideWindow
+        } else {
+            CloseRequestResponse::KeepWindowShown
+        }
+    });
+    // En una captura no: podría tapar el navegador de la persona. También
+    // atiende el cierre, para ocultar su ventana.
     if !en_captura() {
         bloqueo::conectar(&ctx, &ventana)?;
     }

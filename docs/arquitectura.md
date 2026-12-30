@@ -31,7 +31,7 @@ Con varios agentes a la vez en la misma carpeta, un cambio aquí afecta a todos.
 
 - `ui/app.slint`, `tema.slint`, `iconos.slint`, `componentes.slint`, `navegacion.slint`, `aviso.slint` y `lateral.slint`. Lo que usa una sola pantalla se queda en su archivo.
 - `src/main.rs`, `contexto.rs`, `lateral.rs`, `formato.rs`, `modelos.rs`, `reloj.rs`, `rutas.rs`, `captura.rs`, `pantallas/mod.rs` y `pruebas/`.
-- En `nucleo`: `lib.rs`, `almacen.rs`, `deshacer.rs`, `error.rs`, `texto.rs`, `id.rs`, `momento.rs`, `anteriores/`, `tests/comun` y `tests/migracion.rs`.
+- En `nucleo`: `lib.rs`, `almacen.rs`, `deshacer.rs`, `unir.rs`, `error.rs`, `texto.rs`, `id.rs`, `momento.rs`, `anteriores/`, `tests/comun` y `tests/migracion.rs`.
 - `Cargo.toml` y `Cargo.lock`.
 
 ## Cómo se arma una pantalla
@@ -46,6 +46,7 @@ Con varios agentes a la vez en la misma carpeta, un cambio aquí afecta a todos.
 | --- | --- |
 | Guardar y refrescar todo | `ctx.cambiar(\|almacen, ahora\| …)`. Si falla, el error sale en el aviso. |
 | Poner algo en proceso | `ctx.tomar(id)`. También lo deja elegido; `ctx.elegida(&en_proceso)` dice cuál es. |
+| Guardar lo que se escribe | `ctx.escribir(id, Escrito::Titulo, texto, …)`. Espera un momento: ver «Lo que se escribe». |
 | Avisar | `ctx.avisar(texto)`, `ctx.avisar_deshacer(texto, cambio)` y `ctx.avisar_ver(texto, accion)`. |
 | Cambiar de pantalla | `ctx.ir(seccion, id)` en Rust; `Navegacion.ir` y `Navegacion.abrir` en Slint. |
 
@@ -53,6 +54,15 @@ Con varios agentes a la vez en la misma carpeta, un cambio aquí afecta a todos.
 - Las listas se actualizan con `modelos::igualar`, que toca solo lo que cambió. Reemplazar el modelo entero perdería el foco y las animaciones.
 - La pantalla que no se ve no existe: al salir se pierde lo que no esté en su `global`.
 - Al cambiar de pantalla se borran las notas y tareas que quedaron sin título ni texto, menos la que se va a abrir.
+
+#### Lo que se escribe
+
+Guardar en cada tecla trababa las notas largas. Por eso `ctx.escribir` espera 400 ms sin teclas, o 2 segundos si no se deja de escribir.
+
+- **Nadie ve la base atrasada.** `ctx.leer`, `ctx.cambiar`, `ctx.ir` y `ctx.refrescar` guardan antes lo que falte. También se guarda al cerrar, al minimizar y al pasar a otra ventana.
+- Guardar no refresca ni se llama a sí mismo. Si los datos están en uso no hace nada, y lo guarda la espera.
+- Si falla, lo escrito se conserva, sale en el aviso y se reintenta cada 5 segundos. Mientras tanto `ctx.cambiar` no hace nada, y `ctx.sin_guardar(id, que)` da lo que hay que mostrar en vez de lo que dice la base. Cerrar la app pide insistir.
+- Deshacer no borra lo escrito después: devuelve solo las columnas que tocó el cambio, conserva el título nuevo y une las dos ediciones del texto (`nucleo/src/unir.rs`). Si chocan, gana lo escrito.
 
 ### Interfaz
 

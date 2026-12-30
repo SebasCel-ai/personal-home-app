@@ -5,17 +5,24 @@ use std::{
     time::Duration,
 };
 
-use nucleo::{Almacen, Deshacer, EnProceso, Id, Momento};
+use nucleo::{Almacen, Deshacer, EnProceso, Error, Id, Momento};
 use slint::{ComponentHandle, Timer, TimerMode, Weak};
 
 use crate::{DatosAviso, Navegacion, Seccion, VentanaPrincipal, reloj};
 
 type Refresco = Box<dyn Fn(&VentanaPrincipal, &mut Almacen, &Momento) -> nucleo::Resultado<()>>;
 type Llegada = Rc<dyn Fn(&VentanaPrincipal, Option<Id>)>;
+type Escribir = Box<dyn Fn(&mut Almacen, &str, &Momento) -> nucleo::Resultado<()>>;
 
 const AVISO: Duration = Duration::from_millis(2600);
 /// Con algo que tocar se queda más.
 const AVISO_CON_ACCION: Duration = Duration::from_secs(6);
+/// Lo escrito se guarda este rato después de la última tecla.
+const PAUSA: Duration = Duration::from_millis(400);
+/// Y, si no se deja de escribir, este rato después de la primera.
+const TOPE: Duration = Duration::from_secs(2);
+/// Cada cuánto se reintenta lo que no se pudo guardar.
+const REINTENTO: Duration = Duration::from_secs(5);
 
 /// Lo que comparten las pantallas: los datos, la ventana, la navegación y el
 /// aviso.
@@ -31,6 +38,28 @@ struct Interior {
     elegida: Cell<Option<Id>>,
     accion: RefCell<Option<Accion>>,
     aviso: Timer,
+    por_guardar: RefCell<Vec<PorGuardar>>,
+    /// Se guardó algo que las pantallas aún no muestran.
+    atrasada: Cell<bool>,
+    /// Ya se dijo que cerrar otra vez descarta lo que no se pudo guardar.
+    aviso_de_cierre: Cell<bool>,
+    pausa: Timer,
+    tope: Timer,
+}
+
+/// Algo que se está escribiendo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Escrito {
+    #[allow(dead_code, reason = "lo usa Notas")]
+    Titulo,
+    Texto,
+}
+
+struct PorGuardar {
+    id: Id,
+    que: Escrito,
+    texto: String,
+    escribir: Escribir,
 }
 
 enum Accion {
@@ -48,6 +77,11 @@ impl Contexto {
             elegida: Cell::default(),
             accion: RefCell::default(),
             aviso: Timer::default(),
+            por_guardar: RefCell::default(),
+            atrasada: Cell::default(),
+            aviso_de_cierre: Cell::default(),
+            pausa: Timer::default(),
+            tope: Timer::default(),
         }));
         let navegacion = ventana.global::<Navegacion>();
         let c = ctx.clone();
@@ -58,6 +92,10 @@ impl Contexto {
         ventana
             .global::<DatosAviso>()
             .on_tocar_accion(move || c.tocar_accion());
+        let c = ctx.clone();
+        ventana.on_cerrando(move || {
+            c.guardar();
+        });
         ctx
     }
 
@@ -77,6 +115,8 @@ impl Contexto {
         let Some(ventana) = self.0.ventana.upgrade() else {
             return;
         };
+        self.guardar();
+        self.0.atrasada.set(false);
         let ahora = reloj::ahora();
         for refresco in self.0.refrescos.borrow().iter() {
             let resultado = refresco(&ventana, &mut self.0.almacen.borrow_mut(), &ahora);
@@ -91,16 +131,21 @@ impl Contexto {
         &self,
         lectura: impl FnOnce(&Almacen, &Momento) -> nucleo::Resultado<T>,
     ) -> Option<T> {
+        self.guardar();
         let resultado = lectura(&self.0.almacen.borrow(), &reloj::ahora());
         resultado.map_err(|error| self.avisar(error)).ok()
     }
 
     /// Hace un cambio y refresca todas las pantallas. Si falla, lo dice en el
-    /// aviso y devuelve `None`.
+    /// aviso y devuelve `None`. Antes guarda lo escrito; si no puede, no hace el
+    /// cambio, porque el texto que falta lo borraría al guardarse después.
     pub fn cambiar<T>(
         &self,
         cambio: impl FnOnce(&mut Almacen, &Momento) -> nucleo::Resultado<T>,
     ) -> Option<T> {
+        if !self.guardar() {
+            return None;
+        }
         let resultado = cambio(&mut self.0.almacen.borrow_mut(), &reloj::ahora());
         match resultado {
             Ok(valor) => {
@@ -112,6 +157,106 @@ impl Contexto {
                 None
             }
         }
+    }
+
+    // Lo que se está escribiendo
+
+    /// Guarda dentro de un momento, para no trabar la escritura. Lo último que
+    /// llega de un mismo título o texto reemplaza a lo anterior. Toda lectura,
+    /// cambio o refresco lo guarda antes, así que nadie ve la base atrasada.
+    pub fn escribir(
+        &self,
+        id: Id,
+        que: Escrito,
+        texto: String,
+        escribir: impl Fn(&mut Almacen, &str, &Momento) -> nucleo::Resultado<()> + 'static,
+    ) {
+        let nuevo = PorGuardar {
+            id,
+            que,
+            texto,
+            escribir: Box::new(escribir),
+        };
+        {
+            let mut por_guardar = self.0.por_guardar.borrow_mut();
+            match por_guardar.iter_mut().find(|p| (p.id, p.que) == (id, que)) {
+                Some(viejo) => *viejo = nuevo,
+                None => por_guardar.push(nuevo),
+            }
+        }
+        self.guardar_en(&self.0.pausa, PAUSA);
+        if !self.0.tope.running() {
+            self.guardar_en(&self.0.tope, TOPE);
+        }
+    }
+
+    /// Lo escrito que todavía no está en la base. En un refresco solo hay algo
+    /// si no se pudo guardar.
+    pub fn sin_guardar(&self, id: Id, que: Escrito) -> Option<String> {
+        let por_guardar = self.0.por_guardar.borrow();
+        let suyo = por_guardar.iter().find(|p| (p.id, p.que) == (id, que));
+        suyo.map(|p| p.texto.clone())
+    }
+
+    /// Guarda ya lo que falte. Lo que falla se conserva, se dice en el aviso y
+    /// se reintenta; entonces devuelve falso.
+    pub fn guardar(&self) -> bool {
+        if self.0.por_guardar.borrow().is_empty() {
+            return true;
+        }
+        // Si alguien está usando los datos, lo guardará la espera.
+        let Ok(mut almacen) = self.0.almacen.try_borrow_mut() else {
+            return false;
+        };
+        let ahora = reloj::ahora();
+        let mut fallo = None;
+        let mut quedan = self.0.por_guardar.take();
+        quedan.retain(|p| match (p.escribir)(&mut almacen, &p.texto, &ahora) {
+            Ok(()) => {
+                self.0.atrasada.set(true);
+                false
+            }
+            Err(error) => {
+                // Si ya no existe, no hay dónde guardarlo.
+                let queda = !matches!(error, Error::NoExiste);
+                fallo = Some(error);
+                queda
+            }
+        });
+        drop(almacen);
+        let guardado = quedan.is_empty();
+        self.0.por_guardar.replace(quedan);
+        if let Some(error) = fallo {
+            self.avisar(format!("No se guardó lo último que escribiste. {error}"));
+        }
+        if guardado {
+            self.0.aviso_de_cierre.set(false);
+            self.0.tope.stop();
+        } else {
+            self.0.pausa.stop();
+            self.guardar_en(&self.0.tope, REINTENTO);
+        }
+        guardado
+    }
+
+    /// Si la app se puede cerrar. Con algo sin guardar lo dice y no la deja,
+    /// salvo que se insista.
+    pub fn puede_cerrar(&self) -> bool {
+        if self.guardar() || self.0.aviso_de_cierre.replace(true) {
+            return true;
+        }
+        self.avisar("No se guardó lo último que escribiste. Cierra otra vez para salir sin eso");
+        false
+    }
+
+    fn guardar_en(&self, espera: &Timer, cuanto: Duration) {
+        let ctx = self.clone();
+        espera.start(TimerMode::SingleShot, cuanto, move || {
+            ctx.guardar();
+            if ctx.0.atrasada.get() {
+                ctx.refrescar();
+            }
+        });
     }
 
     // En proceso
@@ -154,14 +299,17 @@ impl Contexto {
         let Some(ventana) = self.0.ventana.upgrade() else {
             return;
         };
-        // Las notas y tareas que quedaron sin nada escrito no se conservan.
-        let limpieza = self
-            .0
-            .almacen
-            .borrow_mut()
-            .borrar_vacias(abrir, &reloj::ahora());
-        if let Err(error) = limpieza {
-            self.avisar(error);
+        // Las notas y tareas que quedaron sin nada escrito no se conservan. Si no
+        // se pudo guardar lo escrito, no se sabe cuáles son.
+        if self.guardar() {
+            let limpieza = self
+                .0
+                .almacen
+                .borrow_mut()
+                .borrar_vacias(abrir, &reloj::ahora());
+            if let Err(error) = limpieza {
+                self.avisar(error);
+            }
         }
         let llegadas = self.0.llegadas.borrow().clone();
         for (_, llegada) in llegadas.iter().filter(|(suya, _)| *suya == seccion) {
@@ -217,7 +365,13 @@ impl Contexto {
         }
     }
 
-    fn tocar_accion(&self) {
+    /// La base tal como está, sin guardar antes lo escrito.
+    #[cfg(test)]
+    pub fn base<T>(&self, lectura: impl FnOnce(&Almacen) -> T) -> T {
+        lectura(&self.0.almacen.borrow())
+    }
+
+    pub fn tocar_accion(&self) {
         let accion = self.0.accion.take();
         self.callar();
         match accion {

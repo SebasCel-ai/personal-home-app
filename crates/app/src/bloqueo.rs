@@ -84,6 +84,9 @@ pub fn conectar(ctx: &Contexto, principal: &VentanaPrincipal) -> Result<(), slin
     // La ventana de bloqueo oculta no debe dejar la app abierta sin que se vea.
     let b = bloqueo.clone();
     principal.window().on_close_requested(move || {
+        if !b.ctx.puede_cerrar() {
+            return CloseRequestResponse::KeepWindowShown;
+        }
         b.ctx.refrescar();
         b.ocultar();
         let _ = slint::quit_event_loop();

@@ -18,18 +18,21 @@ use slint::{
 };
 
 /// Entrega completos esos signos. Ocupa el filtro de eventos de la ventana, que
-/// es uno solo: quien necesite otro debe llamar a [`signo_suelto`] desde él.
+/// es uno solo: quien necesite otro debe llamar a [`atender`] desde él.
 pub fn atender_teclas_muertas(ventana: &Window) {
-    ventana.on_winit_window_event(|ventana, evento| {
-        let Some(signo) = signo_suelto(evento) else {
-            return EventResult::Propagate;
-        };
-        let text = signo.into();
-        match ventana.dispatch_event_with_result(WindowEvent::KeyPressed { text }) {
-            Ok(_) => EventResult::PreventDefault,
-            Err(_) => EventResult::Propagate,
-        }
-    });
+    ventana.on_winit_window_event(atender);
+}
+
+/// Lo que hace el filtro con cada evento.
+pub fn atender(ventana: &Window, evento: &Evento) -> EventResult {
+    let Some(signo) = signo_suelto(evento) else {
+        return EventResult::Propagate;
+    };
+    let text = signo.into();
+    match ventana.dispatch_event_with_result(WindowEvent::KeyPressed { text }) {
+        Ok(_) => EventResult::PreventDefault,
+        Err(_) => EventResult::Propagate,
+    }
 }
 
 /// El texto que Slint perdería con este evento.

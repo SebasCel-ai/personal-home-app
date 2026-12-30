@@ -3,6 +3,7 @@
 // Sin edición, como build.rs, para probar lo mismo que ve la app.
 #[allow(deprecated)]
 mod componentes;
+mod guardado;
 
 use std::{cell::Cell, fs::File, ops::Deref, rc::Rc, time::Duration};
 

@@ -2,17 +2,22 @@
 //! sola vez por ventana y tiene una hoja por cada sitio donde se escribe.
 //!
 //! Quien muestra un texto pone `Editor { cual: … }` con el número de su hoja y,
-//! en cada refresco, llama a [`Papeles::poner`]. Guardarlo ocurre aquí.
+//! en cada refresco, llama a [`Papeles::poner`]. Guardarlo ocurre aquí, un
+//! momento después de dejar de escribir.
 
 use std::{cell::RefCell, rc::Rc};
 
 use editor::Hojas;
-use nucleo::Id;
-use slint::ComponentHandle;
+use nucleo::{Almacen, Id, Momento};
+use slint::{
+    ComponentHandle,
+    winit_030::{WinitWindowAccessor, winit::event::WindowEvent as Evento},
+};
 
 use crate::{
     AccionEditor, ClicEditor, Editores, Enlaces, FiguraEditor, HojaEditor, LetrasEditor,
-    MarcaEditor, RectanguloEditor, TemaEditor, TonoEditor, VentanaPrincipal, contexto::Contexto,
+    MarcaEditor, RectanguloEditor, TemaEditor, TonoEditor, VentanaPrincipal,
+    contexto::{Contexto, Escrito},
 };
 
 editor::puente!(VentanaPrincipal);
@@ -46,6 +51,7 @@ struct Abierto {
 /// Se puede clonar: todas las copias son las mismas hojas.
 #[derive(Clone)]
 pub struct Papeles {
+    ctx: Contexto,
     hojas: Hojas,
     abiertos: Rc<RefCell<[Option<Abierto>; TOTAL]>>,
 }
@@ -53,11 +59,20 @@ pub struct Papeles {
 impl Papeles {
     pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) -> Self {
         let papeles = Self {
+            ctx: ctx.clone(),
             hojas: conectar_editor(ventana, TOTAL),
             abiertos: Rc::default(),
         };
-        let (p, c) = (papeles.clone(), ctx.clone());
-        papeles.hojas.al_cambiar(move |cual| p.guardar(cual, &c));
+        // Al salir de la ventana, al minimizarla o al taparla se guarda sin esperar.
+        let c = ctx.clone();
+        ventana.window().on_winit_window_event(move |v, evento| {
+            if matches!(evento, Evento::Focused(false) | Evento::Occluded(true)) {
+                c.guardar();
+            }
+            editor::teclado::atender(v, evento)
+        });
+        let p = papeles.clone();
+        papeles.hojas.al_cambiar(move |cual| p.guardar(cual));
         let c = ctx.clone();
         papeles
             .hojas
@@ -85,10 +100,13 @@ impl Papeles {
             self.hojas
                 .configurar(cual, papel.tamano, papel.sin_casillas);
         }
+        // Si no se pudo guardar, vale lo escrito y no lo que hay en la base.
+        let escrito = self.ctx.sin_guardar(papel.id, Escrito::Texto);
+        let texto = escrito.as_deref().unwrap_or(papel.texto);
         if antes.map(|a| a.id) != Some(papel.id) {
-            self.hojas.abrir(cual, papel.texto);
-        } else if self.hojas.texto(cual) != papel.texto {
-            self.hojas.reemplazar(cual, papel.texto);
+            self.hojas.abrir(cual, texto);
+        } else if self.hojas.texto(cual) != texto {
+            self.hojas.reemplazar(cual, texto);
         }
     }
 
@@ -98,17 +116,19 @@ impl Papeles {
         &self.hojas
     }
 
-    fn guardar(&self, cual: usize, ctx: &Contexto) {
+    fn guardar(&self, cual: usize) {
         let Some(abierto) = self.abiertos.borrow()[cual] else {
             return;
         };
         let texto = self.hojas.texto(cual);
-        ctx.cambiar(|almacen, ahora| {
+        let escribir = move |almacen: &mut Almacen, texto: &str, ahora: &Momento| {
             if abierto.es_rutina {
-                almacen.guardar_texto_rutina(abierto.id, &texto, ahora)
+                almacen.guardar_texto_rutina(abierto.id, texto, ahora)
             } else {
-                almacen.guardar_texto(abierto.id, &texto, ahora)
+                almacen.guardar_texto(abierto.id, texto, ahora)
             }
-        });
+        };
+        self.ctx
+            .escribir(abierto.id, Escrito::Texto, texto, escribir);
     }
 }
