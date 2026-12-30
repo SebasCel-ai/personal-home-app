@@ -2,7 +2,8 @@
 //! compararla con las capturas del diseño. La ventana no se ve, no toma el foco
 //! ni sale en la barra de tareas.
 //!
-//! - `MOON_CAPTURA`: el PNG que se va a escribir.
+//! - `MOON_CAPTURA`: el PNG que se va a escribir. Vacía, la app sigue escondida
+//!   después de los toques, para probar el bloqueo.
 //! - `MOON_TAMANO`: `1280x844` si no se dice.
 //! - `MOON_TOCAR`: dónde tocar antes, como `110,119;600,300`. Una sola
 //!   coordenada con `!` al final, como `110,119!`, deja el ratón ahí sin tocar.
@@ -14,8 +15,6 @@ use slint::{
     platform::{PointerEventButton, WindowEvent},
     winit_030::winit::{dpi::PhysicalPosition, platform::windows::WindowAttributesExtWindows},
 };
-
-use crate::VentanaPrincipal;
 
 /// Entre un toque y otro caben la animación más larga y un poco más.
 const CUADRO: Duration = Duration::from_millis(50);
@@ -40,7 +39,7 @@ pub fn esconder() -> Result<(), slint::PlatformError> {
         .select()
 }
 
-pub fn preparar(ventana: &VentanaPrincipal) {
+pub fn preparar<V: ComponentHandle + 'static>(ventana: &V) {
     let Ok(ruta) = std::env::var("MOON_CAPTURA") else {
         return;
     };
@@ -59,14 +58,17 @@ pub fn preparar(ventana: &VentanaPrincipal) {
         })
         .collect();
     toques.reverse();
+    if ruta.is_empty() && toques.is_empty() {
+        return;
+    }
 
     ventana.window().set_size(LogicalSize::new(ancho, alto));
     seguir(ventana.as_weak(), toques, ruta, CUADROS);
 }
 
 /// Un toque a la vez, con `faltan` cuadros antes; al acabarlos, la foto.
-fn seguir(
-    ventana: slint::Weak<VentanaPrincipal>,
+fn seguir<V: ComponentHandle + 'static>(
+    ventana: slint::Weak<V>,
     mut toques: Vec<(f32, f32, bool)>,
     ruta: String,
     faltan: u32,
@@ -96,6 +98,9 @@ fn seguir(
             }
             return seguir(ventana, toques, ruta, CUADROS);
         }
+        if ruta.is_empty() {
+            return;
+        }
         if let Err(error) = guardar(&abierta, &ruta) {
             eprintln!("No se pudo guardar la captura: {error}");
         }
@@ -103,7 +108,7 @@ fn seguir(
     });
 }
 
-fn guardar(ventana: &VentanaPrincipal, ruta: &str) -> Result<(), Box<dyn Error>> {
+fn guardar(ventana: &impl ComponentHandle, ruta: &str) -> Result<(), Box<dyn Error>> {
     let imagen = ventana.window().take_snapshot()?;
     let archivo = BufWriter::new(File::create(ruta)?);
     let mut png = png::Encoder::new(archivo, imagen.width(), imagen.height());

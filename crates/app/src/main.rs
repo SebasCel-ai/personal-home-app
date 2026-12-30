@@ -58,13 +58,23 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     // En una captura no: podría tapar el navegador de la persona. También
     // atiende el cierre, para ocultar su ventana.
-    if !en_captura() {
-        bloqueo::conectar(&ctx, &ventana)?;
+    if !en_captura() || navegador_de_prueba() {
+        bloqueo::conectar(&ctx, &ventana);
     }
     ctx.refrescar();
 
     #[cfg(debug_assertions)]
-    captura::preparar(&ventana);
+    let _tapa = match bloqueo::para_captura(&ctx)? {
+        Some(tapa) => {
+            tapa.show()?;
+            captura::preparar(&tapa);
+            Some(tapa)
+        }
+        None => {
+            captura::preparar(&ventana);
+            None
+        }
+    };
 
     let pulso = Timer::default();
     pulso.start(TimerMode::Repeated, PULSO, move || ctx.refrescar());
@@ -79,6 +89,11 @@ fn en_captura() -> bool {
     return captura::pedida();
     #[cfg(not(debug_assertions))]
     false
+}
+
+/// Al desarrollar, el bloqueo mira solo un navegador abierto para probarlo.
+fn navegador_de_prueba() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("MOON_NAVEGADOR_PID").is_some()
 }
 
 fn abrir_datos() -> Result<Almacen, Box<dyn Error>> {
