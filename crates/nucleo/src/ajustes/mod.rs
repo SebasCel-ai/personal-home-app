@@ -1,15 +1,22 @@
 //! Preferencias. Mientras no se guarde nada valen las de [`Ajustes::default`].
 
+mod una_vez;
+
+pub use una_vez::UnaVez;
+
 use std::ops::RangeInclusive;
 
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{Almacen, Error, Id, Momento, Resultado, almacen::Migracion};
 
-pub(crate) const MIGRACIONES: &[Migracion] = &[Migracion::sql(
-    "ajustes/0040_preferencias",
-    include_str!("0040_preferencias.sql"),
-)];
+pub(crate) const MIGRACIONES: &[Migracion] = &[
+    Migracion::sql(
+        "ajustes/0040_preferencias",
+        include_str!("0040_preferencias.sql"),
+    ),
+    Migracion::sql("ajustes/0050_una_vez", include_str!("0050_una_vez.sql")),
+];
 
 pub const EN_PROCESO: RangeInclusive<u32> = 1..=5;
 pub const TRABAJO: RangeInclusive<u32> = 10..=90;
