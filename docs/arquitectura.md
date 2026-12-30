@@ -133,6 +133,19 @@ Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
 - Un nombre a medias también crea el proyecto, al tocar fuera o al cambiar de pantalla. Escape lo cancela.
 - Al borrar un proyecto se recuerda cuál era: si se deshace, vuelve su página.
 
+### Rutinas
+
+`rutinas.rs` siempre pasa 14 días; a media pantalla Slint muestra los últimos 7. Las marcas de todas las filas van en una sola lista, 14 por fila.
+
+- Cada rutina conserva su fila en el modelo y solo cambia de `lugar`: así se desliza cuando cambia su hora.
+- La hora usa `HoraEscrita`, la de Tareas. Al editar se guarda al dejar el campo, no en cada tecla, para que la fila no se mueva mientras se escribe. Sin minutos es en punto.
+- `rutinas_frase.rs` decide qué dice el menú de crear y si ya se puede crear.
+- Al borrar una se recuerda cuál era: si se deshace, vuelve abierta.
+
+### Ajustes
+
+Todo vale al tocarlo, menos Instagram: lo elegido espera en `ajustes.rs` hasta «Guardar». Los botones no dejan elegir lo que ese día no se puede; quien lo impide de verdad es `cambiar_instagram`, en `nucleo`.
+
 ### Comparar con el diseño
 
 Al desarrollar, la app puede fingir la hora y guardar una imagen de sí misma sin aparecer en la pantalla:
