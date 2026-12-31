@@ -459,6 +459,7 @@ export component Campo inherits Rectangle {
         x: 0px;
         width: max(parent.width, self.preferred-width + 2px);
         height: 100%;
+        opacity: cortado.visible ? 0 : 1;
         color: root.tinta;
         font-size: root.letra;
         font-weight: root.peso;
@@ -483,6 +484,7 @@ export component Campo inherits Rectangle {
         accepted => { root.aceptado(self.text); }
         changed has-focus => {
             if (!self.has-focus) {
+                self.x = 0px;
                 root.dejado();
             }
         }
@@ -496,6 +498,22 @@ export component Campo inherits Rectangle {
             }
             reject
         }
+    }
+    // Lo que no cabe se corta con «…» mientras no se escribe.
+    cortado := Texto {
+        x: 0px;
+        width: parent.width;
+        height: 100%;
+        visible: !entrada.has-focus && entrada.preferred-width > root.width;
+        text: entrada.text;
+        color: root.tinta;
+        font-size: root.letra;
+        font-weight: root.peso;
+        font-family: root.familia;
+        letter-spacing: root.entre-letras;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
     }
 }
 
