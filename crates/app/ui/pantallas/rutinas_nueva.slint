@@ -53,10 +53,11 @@ export component NuevaRutina inherits MenuRutina {
         padding-top: 1.5px;
         padding-bottom: 1px;
         alignment: start;
-        Grupo {
+        horas := Grupo {
             HorizontalLayout {
                 spacing: 4px;
                 Opcion {
+                    aqui(d) => { horas.ir(d); }
                     texto: "Cualquiera";
                     elegida: !DatosRutinas.con-hora;
                     pulsado => { DatosRutinas.quitar-hora(); }

@@ -3,6 +3,7 @@ import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
 import { Chico, Consejo, Latido, Marca, Pulsable, Texto } from "../componentes.slint";
 import { Arrastre, Llevable } from "../arrastre.slint";
+import { Fluido, Origen } from "../vidrio.slint";
 import { Cuenta, Renglon } from "home_textos.slint";
 import { DatosHome, FaseFila, FilaHome } from "home_datos.slint";
 
@@ -119,6 +120,21 @@ component Dentro inherits Rectangle {
 
 export component Tarjeta inherits Movil {
     property <bool> mete: destino.parte == Parte.dentro;
+    // Se fue con su ficha.
+    property <bool> fuera: Origen.cual != "" && Origen.cual == root.fila.id;
+    property <float> queda: root.fuera && !Origen.vuelve ? 0 : 1;
+    animate queda {
+        duration: Origen.vuelve ? 120ms : 0ms;
+        delay: Origen.vuelve ? Fluido.vuelve-atras - 160ms : 0ms;
+    }
+    property <length> en-x: self.absolute-position.x;
+    property <length> en-y: self.absolute-position.y;
+    changed en-x => { root.corre(); }
+    changed en-y => { root.corre(); }
+    function corre() {
+        if (root.fuera) { Origen.mueve(root.en-x, root.en-y, self.width, self.height); }
+    }
+
     alto: 44px;
     accessible-role: list-item;
     accessible-label: root.fila.nombre;
@@ -153,6 +169,7 @@ export component Tarjeta inherits Movil {
         }
         Rectangle {
             y: zona.has-hover ? -1px : 0px;
+            opacity: root.queda;
             height: root.height;
             clip: root.se-va;
             border-radius: 12px;
@@ -189,7 +206,10 @@ export component Tarjeta inherits Movil {
                     min-width: 0px;
                     radio: 4px;
                     nombre: root.fila.nombre;
-                    pulsado => { DatosHome.abrir(root.fila.id); }
+                    pulsado => {
+                        Origen.sale(root.fila.id, root.en-x, root.en-y, root.width, root.height, 12px);
+                        DatosHome.abrir(root.fila.id);
+                    }
                     Texto {
                         width: parent.width;
                         text: root.fila.nombre;
@@ -246,10 +266,10 @@ export component FilaCurso inherits Movil {
         Rectangle {
             border-radius: 11px;
             border-width: 1px;
-            border-color: root.mete ? Tema.borde-luz : root.elegida ? Tema.borde-luz.with-alpha(0.4) : transparent;
+            border-color: root.mete ? Tema.borde-luz : transparent;
+            // El realce de la elegida lo pinta `EnProceso`, y viaja de una a otra.
             background: root.mete ? Tema.fondo-acento
-                : root.elegida ? Tema.luz.with-alpha(0.16)
-                : zona.has-hover ? Tema.texto-fuerte.with-alpha(0.06) : transparent;
+                : zona.has-hover && !root.elegida ? Tema.texto-fuerte.with-alpha(0.06) : transparent;
             animate background { duration: Movimiento.rapido; }
         }
         zona := TouchArea {
@@ -294,6 +314,7 @@ export component FilaCurso inherits Movil {
                     font-size: root.elegida ? 18px : 14px;
                     font-weight: root.elegida ? 600 : 500;
                     letter-spacing: root.elegida ? -0.36px : 0px;
+                    animate font-size, letter-spacing, color { duration: Movimiento.medio; easing: Movimiento.curva; }
                     accessible-role: none;
                 }
             }

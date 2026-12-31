@@ -162,13 +162,13 @@ export component VentanaBloqueo inherits Window {
         // Con poco alto, lo que se toca vale más que el dibujo.
         property <bool> con-luna: root.height >= resto.preferred-height + 166px;
 
-        y: (self.llega - 1) * 6px;
+        y: (1 - self.llega) * 26px;
         width: 100%;
         height: 100%;
-        opacity: self.llega;
+        opacity: min(1, self.llega);
         animate llega {
-            duration: root.a-la-vista ? Movimiento.lento : 0ms;
-            easing: ease-out;
+            duration: root.a-la-vista ? Movimiento.abre : 0ms;
+            easing: Movimiento.asienta;
         }
 
         VerticalLayout {
@@ -238,7 +238,17 @@ export component VentanaBloqueo inherits Window {
                     VerticalLayout {
                         width: min(360px, root.width - 64px);
                         spacing: 8px;
-                        for opcion in root.opciones: Opcional {
+                        for opcion[i] in root.opciones: Opcional {
+                            // Una después de otra, cuando ya está el título.
+                            property <float> llega: root.a-la-vista ? 1 : 0;
+                            animate llega {
+                                duration: root.a-la-vista ? Movimiento.mueve : 0ms;
+                                delay: root.a-la-vista ? 140ms + i * 45ms : 0ms;
+                                easing: Movimiento.resorte;
+                            }
+                            opacity: min(1, max(0, self.llega));
+                            transform-scale-x: 0.9 + 0.1 * self.llega;
+                            transform-scale-y: self.transform-scale-x;
                             texto: opcion.nombre;
                             pulsado => { root.elegir(opcion.id); }
                         }

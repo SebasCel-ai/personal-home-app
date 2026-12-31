@@ -310,6 +310,8 @@ impl Home {
         let elegida = filas.iter().position(|fila| fila.elegida);
         ui.set_ocupadas(filas.len() as i32);
         ui.set_lugar_elegida(elegida.map_or(-1, |i| i as i32));
+        let cual = elegida.map(|i| filas[i].id.clone());
+        ui.set_elegida(cual.unwrap_or_default());
         h.en_proceso.poner(0, filas, hecha);
 
         let filas: Vec<_> = dias.hechas.iter().map(|t| fila(t.id, &t.titulo)).collect();

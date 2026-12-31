@@ -1,6 +1,6 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Campo, Chico, Globo, Grupo, Mono, Opcion, Pastilla, Pulsable, Texto } from "../componentes.slint";
+import { Campo, Chico, Desliza, Globo, Grupo, Mono, Opcion, Pastilla, Pulsable, Texto } from "../componentes.slint";
 import { DatosSelector, DatosTareas, DiaSelector, OpcionSelector, PiezaSelector } from "tareas_datos.slint";
 
 // Los menús de proyecto, fricción y fecha. Quien los usa pone `Selectores`, con
@@ -363,10 +363,12 @@ component FechaSelector inherits Globo {
                 border-color: Tema.borde-zona;
                 border-radius: 17px;
                 background: Tema.grupo;
+                dias := Desliza { }
                 HorizontalLayout {
                     padding: 3px;
                     spacing: 3px;
                     Opcion {
+                        aqui(d) => { dias.ir(d); }
                         horizontal-stretch: 1;
                         preferred-width: 0px;
                         min-width: 0px;
@@ -377,6 +379,7 @@ component FechaSelector inherits Globo {
                         pulsado => { DatosSelector.poner-varios(false); }
                     }
                     Opcion {
+                        aqui(d) => { dias.ir(d); }
                         horizontal-stretch: 1;
                         preferred-width: 0px;
                         min-width: 0px;
@@ -392,10 +395,11 @@ component FechaSelector inherits Globo {
                 padding-top: 12px;
                 padding-bottom: 12px;
                 alignment: start;
-                Grupo {
+                rapidas := Grupo {
                     HorizontalLayout {
                         spacing: 4px;
                         for rapida in DatosSelector.rapidas: Opcion {
+                            aqui(d) => { rapidas.ir(d); }
                             texto: rapida.nombre;
                             elegida: rapida.elegida;
                             pulsado => { DatosSelector.elegir-rapida(rapida.id); }

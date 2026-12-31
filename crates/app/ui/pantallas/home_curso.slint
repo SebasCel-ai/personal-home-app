@@ -115,6 +115,20 @@ export component EnProceso inherits Rectangle {
         content-height: root.alto-filas;
         mouse-drag-pan-enabled: false;
 
+        // El realce viaja a la que se elige.
+        Rectangle {
+            property <int> lugar: max(0, DatosHome.lugar-elegida);
+            y: self.lugar * 40px;
+            width: parent.width;
+            height: 50px;
+            border-radius: 11px;
+            border-width: 1px;
+            border-color: Tema.borde-luz.with-alpha(0.4);
+            background: Tema.luz.with-alpha(0.16);
+            opacity: DatosHome.lugar-elegida >= 0 ? 1 : 0;
+            animate y { duration: Movimiento.mueve; easing: Movimiento.resorte; }
+            animate opacity { duration: Movimiento.rapido; }
+        }
         for fila in DatosHome.en-proceso: FilaCurso {
             width: parent.width;
             fila: fila;

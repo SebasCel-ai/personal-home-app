@@ -172,6 +172,9 @@ export component Marca inherits Pulsable {
         grosor: 1.8;
         dibujo: Iconos.hecho;
         tinta: root.tinta;
+        // El visto crece con lo blanco.
+        transform-scale-x: root.puesta ? 0.3 + 0.7 * root.llena : 1;
+        transform-scale-y: self.transform-scale-x;
     }
 }
 
@@ -268,50 +271,94 @@ export component Secundario inherits Boton {
     }
 }
 
+// Dónde está una opción, en la ventana, y si es la elegida.
+export struct Donde {
+    x: length,
+    y: length,
+    ancho: length,
+    alto: length,
+    elegida: bool,
+    // Se acaba de elegir: la marca viaja hasta ahí.
+    viaja: bool,
+}
+
+// La marca de la elegida en un grupo de opciones. Se desliza de una a otra y se
+// estira en el camino. Va debajo de ellas, y cada una le dice dónde está.
+export component Desliza inherits Rectangle {
+    // Sin ninguna elegida se apaga. Mientras no se ve, aparece ya en su sitio.
+    property <bool> puesta;
+    property <float> asoma: root.puesta ? 1 : 0;
+    property <bool> viaja;
+    property <bool> adelante;
+    property <length> izquierda;
+    property <length> derecha;
+    property <length> arriba;
+    property <length> alto;
+    // Hasta dónde va.
+    property <length> meta-x;
+    property <length> meta-y;
+    property <length> meta-ancho;
+
+    public function ir(d: Donde) {
+        let x = d.x - self.absolute-position.x;
+        let y = d.y - self.absolute-position.y;
+        let ahi = abs((x - self.meta-x) / 1px) < 0.5 && abs((y - self.meta-y) / 1px) < 0.5;
+        if (!d.elegida) {
+            // La nueva pudo avisar antes que la de antes.
+            if (ahi) { self.puesta = false; }
+            return;
+        }
+        let igual = ahi && abs((d.ancho - self.meta-ancho) / 1px) < 0.5;
+        if (!igual) {
+            // Al elegirla cambia un poco de ancho: sigue en camino.
+            let cerca = abs((x - self.meta-x) / 1px) < 8 && abs((d.ancho - self.meta-ancho) / 1px) < 8;
+            self.viaja = (d.viaja || (self.viaja && cerca)) && self.asoma > 0;
+            self.adelante = x > self.meta-x;
+            self.meta-x = x;
+            self.meta-y = y;
+            self.meta-ancho = d.ancho;
+            self.izquierda = x;
+            self.derecha = x + d.ancho;
+            self.arriba = y;
+        }
+        self.alto = d.alto;
+        self.puesta = true;
+    }
+    animate asoma { duration: Movimiento.rapido; }
+    animate izquierda {
+        duration: !root.viaja ? 0ms : root.adelante ? Movimiento.estira : Movimiento.mueve;
+        easing: Movimiento.resorte;
+    }
+    animate derecha {
+        duration: !root.viaja ? 0ms : root.adelante ? Movimiento.mueve : Movimiento.estira;
+        easing: Movimiento.resorte;
+    }
+    animate arriba { duration: root.viaja ? Movimiento.mueve : 0ms; easing: Movimiento.resorte; }
+
+    Rectangle {
+        x: min(root.izquierda, root.derecha);
+        y: root.arriba;
+        width: abs(root.derecha - root.izquierda);
+        height: root.alto;
+        border-radius: min(self.width, self.height) / 2;
+        background: Tema.principal;
+        opacity: root.asoma;
+    }
+}
+
 // El fondo que comparten las opciones de un grupo, para leerse como un solo
-// control. Adentro va el layout que las reparte, con 4 px entre una y otra.
+// control. Adentro va el layout que las reparte, con 4 px entre una y otra, y cada
+// una dice dónde está con `aqui(d) => { grupo.ir(d); }`.
 export component Grupo inherits Rectangle {
     border-width: 1px;
     border-color: Tema.borde-zona;
     border-radius: min(17px, self.height / 2);
     background: Tema.grupo;
+    public function ir(d: Donde) { marca.ir(d); }
+    marca := Desliza { }
     VerticalLayout {
         padding: 2px;
         @children
-    }
-}
-
-// La marca de la elegida en un grupo de opciones. Se desliza de una a otra y se
-// estira en el camino. Va debajo del grupo, y cada Opcion le dice dónde está.
-export component Desliza inherits Rectangle {
-    // Antes de moverse por primera vez aparece ya en su sitio.
-    property <bool> lista;
-    property <bool> adelante;
-    property <length> izquierda;
-    property <length> derecha;
-
-    // En coordenadas de la ventana.
-    public function ir(x: length, ancho: length, mueve: bool) {
-        let desde = x - self.absolute-position.x;
-        self.lista = mueve;
-        self.adelante = desde > self.izquierda;
-        self.izquierda = desde;
-        self.derecha = desde + ancho;
-    }
-    animate izquierda {
-        duration: !root.lista ? 0ms : root.adelante ? Movimiento.estira : Movimiento.mueve;
-        easing: Movimiento.resorte;
-    }
-    animate derecha {
-        duration: !root.lista ? 0ms : root.adelante ? Movimiento.mueve : Movimiento.estira;
-        easing: Movimiento.resorte;
-    }
-
-    Rectangle {
-        x: min(root.izquierda, root.derecha);
-        width: abs(root.derecha - root.izquierda);
-        border-radius: min(self.width, self.height) / 2;
-        background: Tema.principal;
     }
 }
 
@@ -320,21 +367,26 @@ export component Opcion inherits Pulsable {
     in property <string> texto;
     in property <bool> elegida;
     in property <string> icono;
-    // Con una Desliza debajo, que pinta la elegida.
-    in property <bool> con-desliza;
-    // Dónde está la elegida, en la ventana, y si se llegó a ella eligiéndola.
-    callback aqui(x: length, ancho: length, mueve: bool);
-    property <length> sitio: root.absolute-position.x;
+    // La marca blanca la pinta la `Desliza` que va debajo.
+    callback aqui(donde: Donde);
+    property <length> sitio-x: root.absolute-position.x;
+    property <length> sitio-y: root.absolute-position.y;
 
-    function decir(mueve: bool) {
-        if (root.con-desliza && root.elegida) {
-            root.aqui(root.sitio, root.width, mueve);
-        }
+    function decir(viaja: bool) {
+        root.aqui({
+            x: root.sitio-x,
+            y: root.sitio-y,
+            ancho: root.width,
+            alto: root.height,
+            elegida: root.elegida,
+            viaja: viaja,
+        });
     }
-    init => { self.decir(false); }
+    init => { if (self.elegida) { self.decir(false); } }
     changed elegida => { self.decir(true); }
-    changed sitio => { self.decir(false); }
-    changed width => { self.decir(false); }
+    changed sitio-x => { if (self.elegida) { self.decir(false); } }
+    changed sitio-y => { if (self.elegida) { self.decir(false); } }
+    changed width => { if (self.elegida) { self.decir(false); } }
 
     nombre: root.texto;
     height: 30px;
@@ -344,8 +396,7 @@ export component Opcion inherits Pulsable {
     horizontal-stretch: 0;
     radio: 15px;
     border-radius: 15px;
-    background: root.elegida ? (root.con-desliza ? transparent : Tema.principal)
-        : root.apretado ? Tema.boton-apretado : root.encima ? Tema.boton-encima : transparent;
+    background: root.elegida ? transparent : root.apretado ? Tema.boton-apretado : root.encima ? Tema.boton-encima : transparent;
     accessible-checkable: true;
     accessible-checked: root.elegida;
 
@@ -1036,6 +1087,32 @@ export component Parte inherits Rectangle {
             padding-bottom: -18px * (1 - root.llega);
             @children
         }
+    }
+}
+
+// Cada vez que cambia `cual`, lo de adentro entra desde un lado. Su sitio no cambia.
+export component Pasa inherits Rectangle {
+    in property <string> cual;
+    // 1, desde la derecha; -1, desde la izquierda.
+    in property <float> lado: 1;
+    // Entra de abajo o de arriba, no de un lado.
+    in property <bool> en-alto;
+    property <float> pasa: 0;
+    property <float> meta: 0;
+    property <float> falta: min(1, root.meta - root.pasa);
+
+    changed cual => {
+        self.meta += 1;
+        self.pasa = self.meta;
+    }
+    animate pasa { duration: Movimiento.mueve; easing: Movimiento.resorte; }
+    Rectangle {
+        x: root.en-alto ? 0px : 56px * root.lado * root.falta;
+        y: root.en-alto ? 12px * root.lado * root.falta : 0px;
+        width: root.width;
+        height: root.height;
+        opacity: min(1, 1 - root.falta);
+        @children
     }
 }
 

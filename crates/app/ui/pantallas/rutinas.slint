@@ -47,7 +47,9 @@ component Punto inherits Pulsable {
         border-color: root.marca.hecha ? (root.hoy ? Tema.texto-fuerte : Tema.texto-medio)
             : root.hoy ? Tema.texto-medio : root.encima ? Tema.texto-claro : Tema.aro;
         background: !root.marca.hecha ? transparent : root.hoy ? Tema.texto-fuerte : Tema.texto-medio;
-        animate width, border-color, background { duration: Movimiento.rapido; }
+        animate border-color, background { duration: Movimiento.rapido; }
+        // Al soltarlo rebota.
+        animate width { duration: root.apretado ? Movimiento.toque : Movimiento.mueve; easing: Movimiento.resorte; }
 
         Icono {
             width: 12px;
@@ -100,7 +102,7 @@ component EditarRutina inherits Rectangle {
     property <float> entra: 0;
 
     init => { self.entra = 1; }
-    animate entra { duration: Movimiento.rapido; easing: ease-out; }
+    animate entra { duration: Movimiento.mueve; easing: Movimiento.resorte; }
 
     // Sale un poco a cada lado: lo de adentro queda en línea con la tabla.
     Rectangle {
@@ -108,16 +110,16 @@ component EditarRutina inherits Rectangle {
         y: -2px;
         width: parent.width + 20px;
         height: 46px;
-        opacity: root.entra;
+        opacity: min(1, root.entra);
         border-width: 1px;
         border-color: Tema.borde-zona;
         border-radius: 14px;
         background: Tema.zona;
     }
     Rectangle {
-        y: 4px - 6px * (1 - root.entra);
+        y: 4px - 18px * (1 - root.entra);
         height: 34px;
-        opacity: root.entra;
+        opacity: min(1, root.entra);
 
         Rectangle {
             x: 0px;
@@ -218,6 +220,9 @@ component FilaTabla inherits Rectangle {
     // Dónde está en el modelo: ahí empiezan sus marcas.
     in property <int> indice;
     in property <bool> abierta;
+    // Cuánto les falta a los días para llegar a su sitio.
+    in property <length> corre;
+    in property <float> nitido: 1;
     callback suelta();
     property <length> nombres: root.width - Tabla.dias * Tabla.paso - Tabla.cuenta;
     property <string> como: root.abierta ? DatosRutinas.nombre : root.fila.nombre;
@@ -270,8 +275,9 @@ component FilaTabla inherits Rectangle {
     for _[i] in Tabla.dias: Punto {
         property <int> dia: i + 14 - Tabla.dias;
 
-        x: root.nombres + i * Tabla.paso;
+        x: root.nombres + i * Tabla.paso + root.corre;
         y: 1px;
+        opacity: root.nitido;
         width: Tabla.paso;
         height: 62px;
         hoy: DatosRutinas.dias[self.dia].hoy;
@@ -301,11 +307,26 @@ component TablaRutinas inherits Panel {
     property <length> lados: Tabla.angosta ? 16px : 22px;
     property <length> nombres: caja.width - Tabla.dias * Tabla.paso - Tabla.cuenta;
 
+    // Otros días entran desde su lado.
+    property <float> lado;
+    property <float> pasa: 0;
+    property <float> meta: 0;
+    property <float> falta: min(1, root.meta - root.pasa);
+    property <length> corre: 23px * root.lado * root.falta;
+    property <float> nitido: min(1, 1 - root.falta);
+    animate pasa { duration: Movimiento.mueve; easing: Movimiento.resorte; }
+    function pasar(dias: int) {
+        self.lado = dias > 0 ? -1 : 1;
+        self.meta += 1;
+        self.pasa = self.meta;
+        DatosRutinas.pasar(dias);
+    }
+
     height: 2px + root.arriba + 54px + DatosRutinas.filas.length * Tabla.fila
         + (DatosRutinas.editada >= 0 ? Tabla.edicion : 0px) + (Tabla.angosta ? 8px : 10px);
     accessible-role: groupbox;
     accessible-label: "Tabla de rutinas";
-    animate height { duration: Movimiento.medio; easing: Movimiento.curva; }
+    animate height { duration: Movimiento.mueve; easing: Movimiento.asienta; }
 
     caja := Rectangle {
         x: 1px + root.lados;
@@ -318,7 +339,7 @@ component TablaRutinas inherits Panel {
             cuerpo: true;
             nombre: "Días anteriores";
             activo: DatosRutinas.anteriores >= Tabla.dias;
-            pulsado => { DatosRutinas.pasar(Tabla.dias); }
+            pulsado => { root.pasar(Tabla.dias); }
             Flecha { tinta: parent.tinta; }
         }
         Chico {
@@ -327,12 +348,13 @@ component TablaRutinas inherits Panel {
             cuerpo: true;
             nombre: "Días siguientes";
             activo: DatosRutinas.hay-siguientes;
-            pulsado => { DatosRutinas.pasar(-Tabla.dias); }
+            pulsado => { root.pasar(-Tabla.dias); }
             Flecha { adelante: true; tinta: parent.tinta; }
         }
         for _[i] in Tabla.dias: CabezaDia {
-            x: root.nombres + i * Tabla.paso;
+            x: root.nombres + i * Tabla.paso + root.corre;
             y: 0px;
+            opacity: root.nitido;
             width: Tabla.paso;
             height: 54px;
             dia: DatosRutinas.dias[i + 14 - Tabla.dias];
@@ -359,14 +381,23 @@ component TablaRutinas inherits Panel {
             fila: fila;
             indice: i;
             abierta: self.es-la-editada;
+            corre: root.corre;
+            nitido: root.nitido;
             suelta => { root.suelta(); }
-            animate y { duration: Movimiento.medio; easing: Movimiento.curva; }
+            animate y { duration: Movimiento.mueve; easing: Movimiento.resorte; }
         }
     }
 }
 
 export component PantallaRutinas inherits Rectangle {
     in property <bool> angosta;
+    // Lo que se cierra sigue hasta terminar de irse. Se anota al abrir.
+    property <bool> nueva-presente;
+    property <bool> con-nueva: DatosRutinas.creando;
+    changed con-nueva => { if (self.con-nueva) { root.nueva-presente = true; } }
+    property <bool> repite-presente;
+    property <bool> con-repite: DatosRutinas.eligiendo;
+    changed con-repite => { if (self.con-repite) { root.repite-presente = true; } }
 
     init => {
         Tabla.angosta = root.angosta;
@@ -455,13 +486,17 @@ export component PantallaRutinas inherits Rectangle {
         }
         if DatosRutinas.eligiendo: TouchArea { clicked => { DatosRutinas.elegir-repeticion(); } }
         // Debajo de su botón, o más arriba si no cabe.
-        if DatosRutinas.eligiendo: RepetirEditada {
+        if DatosRutinas.eligiendo || root.repite-presente: RepetirEditada {
+            abierta: DatosRutinas.eligiendo;
+            cerrada => { root.repite-presente = false; }
             tope: root.height - 18px;
             x: min(root.angosta ? 181px : 227px, root.width - self.width - 20px);
             y: max(8px, min(root.height - self.height - 10px, 76px + hoja.content-y
                 + (root.angosta ? 65px : 69px) + (DatosRutinas.editada + 1) * Tabla.fila + 44px));
         }
-        if DatosRutinas.creando: NuevaRutina {
+        if DatosRutinas.creando || root.nueva-presente: NuevaRutina {
+            abierta: DatosRutinas.creando;
+            cerrada => { root.nueva-presente = false; }
             tope: root.height - 18px;
             x: parent.width - self.width - 20px;
             // En una ventana muy baja sube, para que se vea «Crear rutina».

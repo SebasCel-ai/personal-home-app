@@ -176,7 +176,17 @@ export component PieSubtareas inherits Rectangle {
             x: 7px;
             width: parent.width - 14px;
             alignment: start;
-            for subtarea in DatosNotas.subtareas: FilaSubtareaNota { subtarea: subtarea; }
+            for subtarea[i] in DatosNotas.subtareas: FilaSubtareaNota {
+                // Al abrir el pie suben una después de otra; al cerrarlo se van con él.
+                property <float> llega: root.abierto ? 1 : 0;
+                animate llega {
+                    duration: root.abierto ? Movimiento.mueve : Movimiento.rapido;
+                    delay: root.abierto ? min(i, 10) * 18ms : 0ms;
+                    easing: Movimiento.asienta;
+                }
+                opacity: min(1, self.llega);
+                subtarea: subtarea;
+            }
             Rectangle { height: 4px; }
             campo := Suma {
                 pista: "+ Subtarea";

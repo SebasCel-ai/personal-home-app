@@ -3,7 +3,7 @@ import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
 import { Boton, Campo, Chico, ConIcono, Etiqueta, Marca, Menu, Mono, Primario, Pulsable, Suma, Texto } from "../componentes.slint";
 import { DatosFicha, DatosSelector, DatosTareas, SubtareaFicha } from "tareas_datos.slint";
-import { Brota } from "../vidrio.slint";
+import { Brota, Origen } from "../vidrio.slint";
 import { Flecha, Fuera, GloboSelector, PuntosFriccion, Selectores } from "tareas_selector.slint";
 
 // Vuelve a la tarea que contiene a esta.
@@ -213,9 +213,13 @@ export component FichaTarea inherits Rectangle {
             filo: Tema.borde-ventana;
             desde-derecha: true;
             en-la-orilla: true;
+            de-origen: Origen.cual != "";
             accessible-role: groupbox;
             accessible-label: "Ficha";
-            cerrada => { DatosFicha.presente = false; }
+            cerrada => {
+                DatosFicha.presente = false;
+                Origen.llega();
+            }
 
             VerticalLayout {
                 x: 32px * root.lado * root.falta;
@@ -330,9 +334,18 @@ export component FichaTarea inherits Rectangle {
 
                     hoja-larga := VerticalLayout {
                         alignment: start;
-                        if DatosFicha.choca != "": VerticalLayout {
-                            padding-bottom: 14px;
-                            Choque { }
+                        // Se abre empujando lo de abajo.
+                        if DatosFicha.choca != "": Rectangle {
+                            property <float> abre: 0;
+                            init => { self.abre = 1; }
+                            animate abre { duration: Movimiento.mueve; easing: Movimiento.asienta; }
+                            height: (choque.height + 14px) * self.abre;
+                            opacity: self.abre;
+                            clip: self.abre < 1;
+                            choque := Choque {
+                                y: 0px;
+                                width: 100%;
+                            }
                         }
                         if DatosFicha.lleva-subtareas: VerticalLayout {
                             HorizontalLayout {

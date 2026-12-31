@@ -3,6 +3,7 @@ import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
 import { Borrar, Boton, BotonMas, Cabecera, Campo, Chico, Consejo, Marca, Mono, Panel, Pantalla, Pulsable, Suma, Texto } from "../componentes.slint";
 import { ZonaVentana } from "../marco.slint";
+import { Brota } from "../vidrio.slint";
 import { Navegacion, Seccion } from "../navegacion.slint";
 import { DatosTareas } from "tareas_datos.slint";
 import { CajaProyecto, DatosProyectos, ParteTarea, PideProyectos, TareaProyecto } from "proyectos_datos.slint";
@@ -75,7 +76,7 @@ component TarjetaNueva inherits Rectangle {
         root.atender();
     }
     changed pide => { root.atender(); }
-    animate entra { duration: Movimiento.rapido; easing: ease-out; }
+    animate entra { duration: Movimiento.mueve; easing: Movimiento.resorte; }
 
     function atender() {
         if (root.pide == PideProyectos.nuevo) {
@@ -85,9 +86,10 @@ component TarjetaNueva inherits Rectangle {
     }
 
     Rectangle {
-        y: -6px * (1 - root.entra);
+        transform-scale-x: 0.85 + 0.15 * root.entra;
+        transform-scale-y: self.transform-scale-x;
         height: 100%;
-        opacity: root.entra;
+        opacity: min(1, root.entra);
         border-radius: 18px;
         border-width: 1px;
         border-color: Tema.foco;
@@ -135,8 +137,21 @@ component ListaProyectos inherits Rectangle {
         for caja[i] in DatosProyectos.cajas: TarjetaProyecto {
             property <int> lugar: i + root.antes;
 
-            x: mod(self.lugar, root.columnas) * (root.ancho + 10px);
-            y: floor(self.lugar / root.columnas) * 186px;
+            // En lugares y no en píxeles: si la ventana cambia de ancho, van con ella.
+            property <float> columna: mod(self.lugar, root.columnas);
+            property <float> fila: floor(self.lugar / root.columnas);
+            property <float> llega: 0;
+            init => { self.llega = 1; }
+            animate columna, fila { duration: Movimiento.mueve; easing: Movimiento.resorte; }
+            animate llega {
+                duration: Movimiento.mueve;
+                delay: min(self.lugar, 12) * 18ms;
+                easing: Movimiento.asienta;
+            }
+
+            x: self.columna * (root.ancho + 10px);
+            y: self.fila * 186px + 20px * (1 - self.llega);
+            opacity: min(1, self.llega);
             width: root.ancho;
             height: 176px;
             caja: caja;
@@ -274,6 +289,8 @@ component FilaNotaProyecto inherits Pulsable {
 }
 
 component PaginaProyecto inherits Panel {
+    // Se tocó donde no hay nada: deja de escribir.
+    callback suelta();
     property <PideProyectos> pide: DatosProyectos.pide;
     // Lo de adentro, sin el margen de 40 ni el borde.
     property <length> ancho: root.width - 82px;
@@ -294,6 +311,7 @@ component PaginaProyecto inherits Panel {
     accessible-role: groupbox;
     accessible-label: "Proyecto";
 
+    TouchArea { clicked => { root.suelta(); } }
     Rectangle {
         x: 41px;
         y: 27px;
@@ -425,7 +443,7 @@ component PaginaProyecto inherits Panel {
             for tarea in DatosProyectos.tareas: FilaTareaProyecto {
                 y: tarea.lugar * 36px;
                 tarea: tarea;
-                animate y { duration: DatosProyectos.quieto ? 0ms : Movimiento.medio; easing: Movimiento.curva; }
+                animate y { duration: DatosProyectos.quieto ? 0ms : Movimiento.mueve; easing: Movimiento.resorte; }
             }
             Suma {
                 x: 8px;
@@ -491,6 +509,18 @@ component PaginaProyecto inherits Panel {
 
 export component PantallaProyectos inherits Rectangle {
     in property <bool> angosta;
+    // Cada una sigue ahí mientras la otra termina de llegar.
+    property <bool> lista-presente;
+    property <bool> pagina-presente;
+    property <bool> en-lista: DatosProyectos.abierto == "";
+    function anotar() {
+        if (self.en-lista) { self.lista-presente = true; } else { self.pagina-presente = true; }
+    }
+    init => { self.anotar(); }
+    changed en-lista => {
+        self.anotar();
+        if (self.en-lista && !DatosProyectos.creando) { teclas.focus(); }
+    }
 
     teclas := FocusScope {
         focus-on-click: false;
@@ -521,8 +551,18 @@ export component PantallaProyectos inherits Rectangle {
                 }
             }
             Rectangle {
-                if DatosProyectos.abierto == "": ListaProyectos { }
-                if DatosProyectos.abierto != "": PaginaProyecto { }
+                if DatosProyectos.abierto == "" || root.lista-presente: ListaProyectos { }
+                // La caja que se tocó se vuelve la página, y al volver se encoge ahí.
+                if DatosProyectos.abierto != "" || root.pagina-presente: Brota {
+                    property <bool> llego: self.va >= 1;
+                    changed llego => { if (self.llego && self.abierta) { root.lista-presente = false; } }
+                    abierta: DatosProyectos.abierto != "";
+                    radio: 14px;
+                    fondo: Tema.panel;
+                    filo: Tema.borde-panel;
+                    cerrada => { root.pagina-presente = false; }
+                    PaginaProyecto { suelta => { teclas.focus(); } }
+                }
             }
         }
     }

@@ -21,6 +21,8 @@ export global DatosTareas {
     in property <string> periodo;
     // No es el de hoy.
     in property <bool> movido;
+    // De qué lado entra lo próximo que se vea: 1, de la derecha; -1, de la izquierda.
+    in-out property <float> viene: 1;
     in property <bool> con-rutinas: true;
     // En el tablero, además de esos días, las que no tienen fecha.
     in property <bool> sin-fecha;

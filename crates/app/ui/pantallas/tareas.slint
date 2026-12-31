@@ -1,6 +1,6 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Boton, BotonMas, Chico, Grupo, Menu, Mono, Opcion, OpcionMenu, Panel, Pantalla, Pulsable, Texto, Titulo } from "../componentes.slint";
+import { Boton, BotonMas, Chico, Grupo, Menu, Mono, Opcion, OpcionMenu, Panel, Pantalla, Parte, Pasa, Pulsable, Texto, Titulo } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { ColumnaTareas, DatosTablero, DatosTareas } from "tareas_datos.slint";
 import { Flecha } from "tareas_selector.slint";
@@ -8,18 +8,23 @@ import { Agregar, FantasmaTarea, TarjetaTarea } from "tareas_tarjeta.slint";
 import { AgendaTareas, MesTareas, SemanaTareas } from "tareas_calendario.slint";
 
 component VistasTareas inherits VerticalLayout {
+    property <int> lugar: DatosTareas.vista == "tablero" ? 0 : DatosTareas.vista == "semana" ? 1 : 2;
     alignment: center;
-    Grupo {
+    grupo := Grupo {
         HorizontalLayout {
             spacing: 4px;
-            for vista in [
+            for vista[i] in [
                 { id: "tablero", nombre: "Tablero" },
                 { id: "semana", nombre: "Semana" },
                 { id: "mes", nombre: "Mes" },
             ]: Opcion {
+                aqui(d) => { grupo.ir(d); }
                 texto: vista.nombre;
                 elegida: DatosTareas.vista == vista.id;
-                pulsado => { DatosTareas.ver(vista.id); }
+                pulsado => {
+                    if (i != root.lugar) { DatosTareas.viene = i > root.lugar ? 1 : -1; }
+                    DatosTareas.ver(vista.id);
+                }
             }
         }
     }
@@ -93,13 +98,24 @@ component Llave inherits Pulsable {
         border-radius: 8px;
         background: root.puesta ? Tema.texto-claro : Tema.boton;
         animate background { duration: Movimiento.rapido; }
+        // Las dos orillas de la bolita: la de adelante llega primero y la estira.
+        property <length> izquierda: root.puesta ? 14px : 2px;
+        property <length> derecha: root.puesta ? 26px : 14px;
+        animate izquierda {
+            duration: root.puesta ? Movimiento.mueve : Movimiento.toque;
+            easing: Movimiento.resorte;
+        }
+        animate derecha {
+            duration: root.puesta ? Movimiento.toque : Movimiento.mueve;
+            easing: Movimiento.resorte;
+        }
         Rectangle {
-            x: root.puesta ? 14px : 2px;
-            width: 12px;
+            x: parent.izquierda;
+            width: max(8px, parent.derecha - parent.izquierda);
             height: 12px;
             border-radius: 6px;
             background: root.puesta ? Tema.fondo : Tema.texto-suave;
-            animate x, background { duration: Movimiento.rapido; }
+            animate background { duration: Movimiento.rapido; }
         }
     }
     rotulo := Texto {
@@ -144,7 +160,10 @@ component AjustesVista inherits HorizontalLayout {
             Chico {
                 cuerpo: true;
                 nombre: "Anterior";
-                pulsado => { DatosTareas.pasar(false); }
+                pulsado => {
+                    DatosTareas.viene = -1;
+                    DatosTareas.pasar(false);
+                }
                 Flecha { tinta: parent.tinta; }
             }
         }
@@ -165,7 +184,10 @@ component AjustesVista inherits HorizontalLayout {
             Chico {
                 cuerpo: true;
                 nombre: "Siguiente";
-                pulsado => { DatosTareas.pasar(true); }
+                pulsado => {
+                    DatosTareas.viene = 1;
+                    DatosTareas.pasar(true);
+                }
                 Flecha { adelante: true; tinta: parent.tinta; }
             }
         }
@@ -177,7 +199,10 @@ component AjustesVista inherits HorizontalLayout {
                 width: letras.preferred-width;
                 radio: 13px;
                 border-radius: 13px;
-                pulsado => { DatosTareas.volver-a-hoy(); }
+                pulsado => {
+                    DatosTareas.viene = -DatosTareas.viene;
+                    DatosTareas.volver-a-hoy();
+                }
                 letras := HorizontalLayout {
                     padding-left: 9px;
                     padding-right: 9px;
@@ -263,7 +288,7 @@ component ColumnaTablero inherits Panel {
         width: parent.width - 24px;
         columna: root.columna.clave;
         nombre: "Agregar en " + root.columna.nombre;
-        animate y { duration: DatosTablero.quieto ? 0ms : Movimiento.medio; easing: Movimiento.curva; }
+        animate y { duration: DatosTablero.quieto ? 0ms : Movimiento.mueve; easing: Movimiento.resorte; }
     }
 }
 
@@ -274,8 +299,12 @@ component TableroTareas inherits Rectangle {
         width: columna.ancho;
         height: root.height;
         columna: columna;
+        animate x, width { duration: DatosTablero.quieto ? 0ms : Movimiento.mueve; easing: Movimiento.resorte; }
     }
-    for tarjeta in DatosTablero.tarjetas: TarjetaTarea { tarjeta: tarjeta; }
+    for tarjeta[i] in DatosTablero.tarjetas: TarjetaTarea {
+        tarjeta: tarjeta;
+        orden: i;
+    }
 }
 
 export component PantallaTareas inherits Pantalla {
@@ -339,10 +368,14 @@ export component PantallaTareas inherits Pantalla {
             accept
         }
 
-        if DatosTareas.vista == "tablero": TableroTareas { }
-        if DatosTareas.vista == "semana" && !root.angosta: SemanaTareas { }
-        if DatosTareas.vista == "semana" && root.angosta: AgendaTareas { }
-        if DatosTareas.vista == "mes": MesTareas { }
+        Pasa {
+            cual: DatosTareas.vista + DatosTareas.periodo;
+            lado: DatosTareas.viene;
+            if DatosTareas.vista == "tablero": TableroTareas { }
+            if DatosTareas.vista == "semana" && !root.angosta: SemanaTareas { }
+            if DatosTareas.vista == "semana" && root.angosta: AgendaTareas { }
+            if DatosTareas.vista == "mes": MesTareas { }
+        }
 
         // Escape suelta lo que se lleva, sin moverlo.
         teclas := FocusScope {

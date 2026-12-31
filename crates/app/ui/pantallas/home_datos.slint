@@ -82,6 +82,8 @@ export global DatosHome {
     in property <[DiaHome]> dias;
     // 0 es hoy y 7, sin fecha.
     in property <int> dia;
+    // De qué lado entra lo próximo que se vea: 1, de la derecha; -1, de la izquierda.
+    in-out property <float> viene: 1;
     callback ver-dia(dia: int);
 
     // Nueva tarea
@@ -124,6 +126,8 @@ export global DatosHome {
     in property <int> tope;
     in property <int> ocupadas;
     in property <int> lugar-elegida;
+    // Cuál es, o nada.
+    in property <string> elegida;
     // Cuántas había la última vez que se vio Home, para notar que se empezó otra.
     in-out property <int> vistas: -1;
     callback elegir(id: string);

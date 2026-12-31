@@ -14,7 +14,9 @@ import { PieSubtareas } from "notas_subtareas.slint";
 component Prende inherits Pulsable {
     in property <bool> encendido;
     property <color> tinta: root.encendido ? Tema.tinta-acento : Tema.tinta-boton;
-    property <float> tamano: root.apretado ? 0.93 : 1;
+    // Se hunde al apretarlo, y al soltarlo o cambiar rebota.
+    property <float> tamano: root.apretado ? 0.86 : 1;
+    animate tamano { duration: root.apretado ? Movimiento.toque : Movimiento.mueve; easing: Movimiento.resorte; }
 
     nombre: "Es una tarea";
     width: 34px;
@@ -55,6 +57,18 @@ component Prende inherits Pulsable {
 component PastillaPieza inherits Pastilla {
     in property <string> de;
     in property <PiezaNotas> pieza;
+    in property <int> orden;
+    // Brota en su sitio, una después de otra.
+    property <float> nace: 0;
+    init => { self.nace = 1; }
+    animate nace {
+        duration: Movimiento.mueve;
+        delay: root.orden * 22ms;
+        easing: Movimiento.resorte;
+    }
+    transform-scale-x: 0.8 + 0.2 * root.nace;
+    transform-scale-y: self.transform-scale-x;
+    opacity: min(1, max(0, root.nace));
 
     texto: root.pieza.texto;
     nombre: root.pieza.nombre;
@@ -88,7 +102,8 @@ component PiezasNota inherits FlexboxLayout {
 
     spacing: 6px;
     cross-axis-line-alignment: start;
-    for pieza in root.piezas: PastillaPieza {
+    for pieza[i] in root.piezas: PastillaPieza {
+        orden: i;
         de: root.de;
         pieza: pieza;
     }

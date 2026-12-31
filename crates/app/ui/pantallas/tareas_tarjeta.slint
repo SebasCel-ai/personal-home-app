@@ -1,6 +1,6 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono } from "../iconos.slint";
-import { Toque } from "../vidrio.slint";
+import { Fluido, Origen } from "../vidrio.slint";
 import { Boton, Etiqueta, Latido, Marca, Mono, Suma, Texto } from "../componentes.slint";
 import { BarraTareas, DatosTablero, DatosTareas, TarjetaTareas } from "tareas_datos.slint";
 import { PuntosFriccion } from "tareas_selector.slint";
@@ -11,6 +11,26 @@ export component Tomable inherits TouchArea {
     in property <length> ancho: self.width;
     in property <length> alto: self.height;
     in property <length> radio: 12px;
+    // Su tarjeta está en la ficha, no aquí.
+    out property <bool> fuera: Origen.cual != "" && Origen.cual == root.clave;
+    out property <float> queda: root.fuera && !Origen.vuelve ? 0 : 1;
+    animate queda {
+        duration: Origen.vuelve ? 120ms : 0ms;
+        delay: Origen.vuelve ? Fluido.vuelve-atras - 160ms : 0ms;
+    }
+    property <length> en-x: self.absolute-position.x;
+    property <length> en-y: self.absolute-position.y;
+    changed en-x => { root.corre(); }
+    changed en-y => { root.corre(); }
+    changed width => { root.corre(); }
+    changed height => { root.corre(); }
+    function corre() {
+        if (root.fuera) { Origen.mueve(root.en-x, root.en-y, self.width, self.height); }
+    }
+    // De aquí nace la ficha. Va antes de abrirla.
+    public function sale() {
+        Origen.sale(root.clave, root.en-x, root.en-y, self.width, self.height, root.radio);
+    }
     callback tocado();
     property <bool> movido;
     property <bool> llevando;
@@ -42,8 +62,6 @@ export component Tomable inherits TouchArea {
     }
     clicked => {
         if (!root.movido) {
-            // De aquí nace la ficha.
-            Toque.en(self.absolute-position.x, self.absolute-position.y, self.width, self.height, root.radio);
             root.tocado();
         }
     }
@@ -178,7 +196,10 @@ export component TarjetaTarea inherits Rectangle {
     property <length> fondo: root.tarjeta.fondo;
     property <length> alto: cuerpo.height;
     property <bool> encima: zona.has-hover || marca.encima;
-    property <duration> dura: DatosTablero.quieto || root.tarjeta.salta ? 0ms : Movimiento.medio;
+    // En qué orden entra.
+    in property <int> orden;
+    property <float> entra: 0;
+    property <duration> dura: DatosTablero.quieto || root.tarjeta.salta ? 0ms : Movimiento.mueve;
 
     x: root.sitio-x - 1px;
     y: root.tope;
@@ -186,10 +207,18 @@ export component TarjetaTarea inherits Rectangle {
     height: max(0px, root.fondo - root.tope);
     clip: true;
     opacity: root.tarjeta.saliendo || !root.tarjeta.medida ? 0 : 1;
-    animate sitio-x, sitio-y, ancho, tope, fondo { duration: root.dura; easing: Movimiento.curva; }
+    animate sitio-x, sitio-y, ancho, tope, fondo { duration: root.dura; easing: Movimiento.resorte; }
     animate opacity { duration: root.tarjeta.saliendo ? Movimiento.medio : 0ms; }
 
-    init => { DatosTablero.medida(root.tarjeta.id, root.alto); }
+    init => {
+        DatosTablero.medida(root.tarjeta.id, root.alto);
+        self.entra = 1;
+    }
+    animate entra {
+        duration: Movimiento.mueve;
+        delay: min(root.orden, 12) * 18ms;
+        easing: Movimiento.asienta;
+    }
     changed alto => { DatosTablero.medida(root.tarjeta.id, root.alto); }
 
     Rectangle {
@@ -197,7 +226,12 @@ export component TarjetaTarea inherits Rectangle {
         y: root.sitio-y - root.tope + (root.encima && !root.tarjeta.recibe ? -1px : 0px);
         width: root.ancho;
         height: cuerpo.height;
-        animate y { duration: root.dura; easing: Movimiento.curva; }
+        opacity: zona.queda * root.entra;
+        // Mientras entra es una sola imagen: apagar cada pieza aparte cuesta mucho.
+        cache-rendering-hint: root.entra < 1;
+        transform-scale-x: 0.9 + 0.1 * root.entra;
+        transform-scale-y: self.transform-scale-x;
+        animate y { duration: root.dura; easing: Movimiento.resorte; }
 
         if root.tarjeta.recibe: Rectangle {
             width: parent.width + 6px;
@@ -227,6 +261,7 @@ export component TarjetaTarea inherits Rectangle {
             mouse-cursor: self.en-titulo && !DatosTablero.llevando ? pointer : grab;
             tocado => {
                 if (self.en-titulo) {
+                    self.sale();
                     DatosTareas.abrir(root.tarjeta.id);
                 }
             }
@@ -239,9 +274,10 @@ export component TarjetaTarea inherits Rectangle {
             focus-on-click: false;
             accessible-role: button;
             accessible-label: root.tarjeta.titulo;
-            accessible-action-default => { DatosTareas.abrir(root.tarjeta.id); }
+            accessible-action-default => { zona.sale(); DatosTareas.abrir(root.tarjeta.id); }
             key-pressed(evento) => {
                 if (evento.text == Key.Return || evento.text == " ") {
+                    zona.sale();
                     DatosTareas.abrir(root.tarjeta.id);
                     return accept;
                 }
@@ -312,10 +348,11 @@ export component Faltan inherits Boton {
 
 // Una tarea en una línea: se toca o se arrastra entera.
 export component BarraTarea inherits CuerpoBarra {
+    opacity: zona.queda;
     encima: zona.has-hover;
     accessible-role: button;
     accessible-label: root.barra.texto;
-    accessible-action-default => { DatosTareas.abrir(root.barra.id); }
+    accessible-action-default => { zona.sale(); DatosTareas.abrir(root.barra.id); }
 
     if root.barra.recibe: Rectangle {
         x: -3px;
@@ -339,6 +376,7 @@ export component BarraTarea inherits CuerpoBarra {
         focus-on-click: false;
         key-pressed(evento) => {
             if (evento.text == Key.Return || evento.text == " ") {
+                zona.sale();
                 DatosTareas.abrir(root.barra.id);
                 return accept;
             }
@@ -348,7 +386,10 @@ export component BarraTarea inherits CuerpoBarra {
     zona := Tomable {
         clave: root.barra.clave;
         radio: 6px;
-        tocado => { DatosTareas.abrir(root.barra.id); }
+        tocado => {
+            self.sale();
+            DatosTareas.abrir(root.barra.id);
+        }
     }
 }
 

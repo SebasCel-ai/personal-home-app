@@ -1,36 +1,28 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { Grupo, Texto } from "../componentes.slint";
+import { Brota } from "../vidrio.slint";
 import { DatosRutinas, PasoRutina } from "rutinas_datos.slint";
 import { BotonDia, OpcionJusta, Paso } from "rutinas_campos.slint";
 
-// El recuadro de los menús de Rutinas.
+// El recuadro de los menús de Rutinas. Nace del botón que lo abrió y vuelve a él.
 export component MenuRutina inherits Rectangle {
     // Si no cabe en la ventana, se desplaza.
     in property <length> tope;
-    property <float> entra: 0;
+    in property <bool> abierta: true;
+    callback cerrada();
 
     width: 380px;
     height: min(root.tope, caja.preferred-height);
+    // Al elegir otra forma de repetir crece o se encoge.
+    animate height { duration: Movimiento.mueve; easing: Movimiento.asienta; }
     accessible-role: groupbox;
 
-    init => { self.entra = 1; }
-    animate entra { duration: Movimiento.rapido; easing: ease-out; }
-
-    Rectangle {
-        y: -6px * (1 - root.entra);
-        height: 100%;
-        opacity: root.entra;
-
-        Rectangle {
-            border-width: 1px;
-            border-color: Tema.borde-ventana;
-            border-radius: 16px;
-            background: Tema.ventana;
-            drop-shadow-offset-y: 30px;
-            drop-shadow-blur: 80px;
-            drop-shadow-color: black;
-            TouchArea { }
-        }
+    Brota {
+        abierta: root.abierta;
+        radio: 16px;
+        fondo: Tema.ventana;
+        filo: Tema.borde-ventana;
+        cerrada => { root.cerrada(); }
         Flickable {
             content-height: caja.preferred-height;
             interactive: caja.preferred-height > root.tope;
@@ -97,11 +89,12 @@ component PasoRepetir inherits HorizontalLayout {
 
 // Lo común a un toque y, con «Otra…», el resto.
 export component Repetir inherits VerticalLayout {
-    Grupo {
+    comunes := Grupo {
         FlexboxLayout {
             spacing: 4px;
             cross-axis-line-alignment: start;
             for texto[i] in ["Todos los días", "Entre semana", "Día de por medio", "Días…", "Otra…"]: OpcionJusta {
+                aqui(d) => { comunes.ir(d); }
                 texto: texto;
                 elegida: DatosRutinas.comun == i;
                 pulsado => { DatosRutinas.elegir-comun(i); }
@@ -110,11 +103,12 @@ export component Repetir inherits VerticalLayout {
     }
     if DatosRutinas.comun == 4: VerticalLayout {
         padding-top: 14px;
-        Grupo {
+        otras := Grupo {
             FlexboxLayout {
                 spacing: 4px;
                 cross-axis-line-alignment: start;
                 for texto[i] in ["Cada varios días", "Cada varias semanas", "Veces por semana", "Cada mes"]: OpcionJusta {
+                    aqui(d) => { otras.ir(d); }
                     texto: texto;
                     elegida: DatosRutinas.otra == i;
                     pulsado => { DatosRutinas.elegir-otra(i); }
@@ -125,10 +119,11 @@ export component Repetir inherits VerticalLayout {
     if DatosRutinas.forma >= 0: HorizontalLayout {
         padding-top: 14px;
         alignment: start;
-        Grupo {
+        formas := Grupo {
             HorizontalLayout {
                 spacing: 4px;
                 for texto[i] in [DatosRutinas.dia-fijo, DatosRutinas.dia-suelto]: OpcionJusta {
+                    aqui(d) => { formas.ir(d); }
                     texto: texto;
                     elegida: DatosRutinas.forma == i;
                     pulsado => { DatosRutinas.elegir-forma(i); }

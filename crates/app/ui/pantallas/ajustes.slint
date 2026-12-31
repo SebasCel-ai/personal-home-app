@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Cabecera, Chico, Consejo, Grupo, Mono, Panel, Pantalla, Primario, Suma, Texto } from "../componentes.slint";
+import { Cabecera, Chico, Consejo, Grupo, Mono, Panel, Pantalla, Pasa, Primario, Suma, Texto } from "../componentes.slint";
 import { ZonaVentana } from "../marco.slint";
 import { DatosAjustes, SitioAjustes } from "ajustes_datos.slint";
 import { OpcionJusta, Paso } from "rutinas_campos.slint";
@@ -59,6 +59,8 @@ component Contador inherits FilaAjuste {
     in property <bool> puede-mas;
     callback menos();
     callback mas();
+    // El número entra desde arriba o desde abajo, según si sube o baja.
+    property <float> lado: 1;
 
     VerticalLayout {
         horizontal-stretch: 0;
@@ -69,22 +71,34 @@ component Contador inherits FilaAjuste {
                 signo: "−";
                 nombre: root.nombre-menos;
                 activo: root.puede-menos;
-                pulsado => { root.menos(); }
+                pulsado => {
+                    root.lado = -1;
+                    root.menos();
+                }
             }
-            Mono {
+            Pasa {
                 width: 72px;
-                height: 34px - 2 * Tema.sube + 2 * root.baja;
-                horizontal-alignment: center;
-                text: root.valor;
-                color: Tema.texto-fuerte;
-                font-size: 17px;
-                accessible-role: text;
+                cual: root.valor;
+                lado: root.lado;
+                en-alto: true;
+                Mono {
+                    width: 72px;
+                    height: 34px - 2 * Tema.sube + 2 * root.baja;
+                    horizontal-alignment: center;
+                    text: root.valor;
+                    color: Tema.texto-fuerte;
+                    font-size: 17px;
+                    accessible-role: text;
+                }
             }
             Paso {
                 signo: "+";
                 nombre: root.nombre-mas;
                 activo: root.puede-mas;
-                pulsado => { root.mas(); }
+                pulsado => {
+                    root.lado = 1;
+                    root.mas();
+                }
             }
         }
     }
@@ -92,6 +106,13 @@ component Contador inherits FilaAjuste {
 
 component Sitio inherits Rectangle {
     in property <SitioAjustes> sitio;
+    // El que se agrega brota en su sitio.
+    property <float> nace: 0;
+    init => { self.nace = 1; }
+    animate nace { duration: Movimiento.mueve; easing: Movimiento.resorte; }
+    transform-scale-x: 0.8 + 0.2 * root.nace;
+    transform-scale-y: self.transform-scale-x;
+    opacity: min(1, max(0, root.nace));
 
     // Slint redondea hacia arriba el ancho de cada texto.
     width: fila.width - 1px;
@@ -268,10 +289,11 @@ component PanelTareas inherits Panel {
             VerticalLayout {
                 horizontal-stretch: 0;
                 alignment: center;
-                Grupo {
+                cuantas := Grupo {
                     HorizontalLayout {
                         spacing: 4px;
                         for i in 5: OpcionJusta {
+                            aqui(d) => { cuantas.ir(d); }
                             texto: i + 1;
                             elegida: DatosAjustes.en-proceso == i + 1;
                             pulsado => { DatosAjustes.poner-en-proceso(i + 1); }
@@ -289,7 +311,7 @@ component PanelTareas inherits Panel {
         HorizontalLayout {
             padding-bottom: 8px;
             alignment: start;
-            Grupo {
+            tiempos := Grupo {
                 HorizontalLayout {
                     spacing: 4px;
                     for par in [
@@ -298,6 +320,7 @@ component PanelTareas inherits Panel {
                         { trabajo: 50, descanso: 10 },
                         { trabajo: 90, descanso: 10 },
                     ]: OpcionJusta {
+                        aqui(d) => { tiempos.ir(d); }
                         texto: par.trabajo + " y " + par.descanso;
                         elegida: DatosAjustes.trabajo == par.trabajo && DatosAjustes.descanso == par.descanso;
                         pulsado => { DatosAjustes.poner-pomodoro(par.trabajo, par.descanso); }

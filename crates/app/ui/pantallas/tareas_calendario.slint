@@ -147,26 +147,41 @@ export component SemanaTareas inherits Rectangle {
         height: parent.height - 2px;
         if i > 0: ColumnaDia { columna: columna; }
     }
-    for tarjeta in DatosTablero.tarjetas: TarjetaTarea { tarjeta: tarjeta; }
+    for tarjeta[i] in DatosTablero.tarjetas: TarjetaTarea {
+        tarjeta: tarjeta;
+        orden: i;
+    }
     for barra in DatosTablero.barras: BarraTarea {
         x: barra.x;
         y: barra.y;
         width: barra.ancho;
         height: barra.alto;
         barra: barra;
-        animate x, y, width { duration: DatosTablero.quieto ? 0ms : Movimiento.medio; easing: Movimiento.curva; }
+        animate x, y, width { duration: DatosTablero.quieto ? 0ms : Movimiento.mueve; easing: Movimiento.resorte; }
     }
 }
 
 component FilaAgenda inherits Rectangle {
     in property <DiaTareas> dia;
     in property <int> numero;
+    // Entran una después de otra.
+    property <float> llega: 0;
+    animate llega {
+        duration: Movimiento.mueve;
+        delay: root.numero * 24ms;
+        easing: Movimiento.asienta;
+    }
+    opacity: min(1, root.llega);
+
 
     height: max(caja.preferred-height, DatosTareas.con-rutinas && root.dia.rutinas.length > 0 ? 56px : 49px);
     background: root.dia.hoy ? Tema.tinte-hoy : transparent;
     accessible-role: groupbox;
     accessible-label: root.dia.largo;
-    init => { DatosTablero.medida-fila(root.numero, root.height); }
+    init => {
+        DatosTablero.medida-fila(root.numero, root.height);
+        self.llega = 1;
+    }
     changed height => { DatosTablero.medida-fila(root.numero, self.height); }
 
     Rectangle {
@@ -201,7 +216,7 @@ component FilaAgenda inherits Rectangle {
         }
     }
     caja := VerticalLayout {
-        x: 88px;
+        x: 88px + 26px * (1 - root.llega);
         y: 0px;
         width: parent.width - 102px;
         padding-top: 11px;
@@ -338,6 +353,6 @@ export component MesTareas inherits Panel {
         width: barra.ancho;
         height: barra.alto;
         barra: barra;
-        animate x, y, width { duration: DatosTablero.quieto ? 0ms : Movimiento.medio; easing: Movimiento.curva; }
+        animate x, y, width { duration: DatosTablero.quieto ? 0ms : Movimiento.mueve; easing: Movimiento.resorte; }
     }
 }

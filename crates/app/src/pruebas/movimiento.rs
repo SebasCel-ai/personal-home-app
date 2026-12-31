@@ -311,3 +311,61 @@ fn una_carpeta_se_abre_fila_por_fila_y_se_cierra_sin_dejar_nada() {
     app.pasar(Duration::from_secs(1));
     assert_eq!((filas().len(), idas()), (5, 0));
 }
+
+#[test]
+fn la_tarjeta_se_va_con_su_ficha_y_reaparece_al_cerrar() {
+    let app = App::abrir(1280, |almacen| tareas_en_proceso(almacen, 1));
+    app.ventana
+        .global::<Navegacion>()
+        .invoke_ir(Seccion::Tareas);
+    app.pasar(Duration::from_secs(1));
+    // Cuántos puntos se distinguen del fondo donde está la tarjeta.
+    let escrito = || {
+        let imagen = app.dibujar();
+        let zona = (125..150).flat_map(|y| (610..780).map(move |x| y * 1280 + x));
+        zona.filter(|i| imagen[*i].b > 0x40).count()
+    };
+    assert!(escrito() > 100);
+
+    // Al lado del título no se abre nada, y la tarjeta sigue ahí.
+    let ficha = app.ventana.global::<crate::DatosFicha>();
+    tocar_ya(&app, 640.0, 160.0);
+    cuadros(&app, 2);
+    assert!(!ficha.get_presente() && escrito() > 100);
+
+    tocar_ya(&app, 625.0, 137.0);
+    app.pasar(Duration::from_secs(1));
+    assert!(ficha.get_presente());
+    assert_eq!(escrito(), 0);
+
+    ficha.invoke_cerrar();
+    app.pasar(Duration::from_secs(1));
+    assert!(!ficha.get_presente() && escrito() > 100);
+}
+
+#[test]
+fn la_marca_blanca_viaja_a_la_opcion_elegida() {
+    let app = App::abrir(1280, |_| {});
+    app.ventana
+        .global::<Navegacion>()
+        .invoke_ir(Seccion::Tareas);
+    app.pasar(Duration::from_secs(1));
+    // De dónde a dónde va lo blanco, por encima de las letras.
+    let blanco = || {
+        let imagen = app.dibujar();
+        let fila = &imagen[27 * 1280 + 310..27 * 1280 + 530];
+        let de = fila.iter().position(|p| p.b > 0xD0).unwrap();
+        let a = fila.iter().rposition(|p| p.b > 0xD0).unwrap();
+        (de, a)
+    };
+    let (de, a) = blanco();
+    app.ventana
+        .global::<crate::DatosTareas>()
+        .invoke_ver("mes".into());
+    cuadros(&app, 5);
+    let (medio, _) = blanco();
+    app.pasar(Duration::from_secs(1));
+    let (fin, tope) = blanco();
+    assert!(de < medio && medio < fin, "{de}, {medio}, {fin}");
+    assert!(fin > a && tope > fin, "{fin} a {tope}");
+}
