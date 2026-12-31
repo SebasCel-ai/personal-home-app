@@ -10,9 +10,11 @@ Home, Tareas, Proyectos, Notas, Rutinas y Ajustes. Todas funcionan también a 64
 ## Tareas y notas
 - Una tarea solo necesita título. Lo demás es opcional: proyecto, fricción de 1 a 3, hora, y una fecha de entrega **o** un rango de días, nunca los dos.
 - Estados: pendiente, en proceso y hecha. En proceso caben 3; se puede cambiar de 1 a 5. Las rutinas en proceso también cuentan.
-- Una subtarea es una tarea completa dentro de otra, con su propio proyecto y su propia fecha. Dos niveles como máximo.
+- Una subtarea es una tarea completa dentro de otra, con su propio proyecto y su propia fecha. Tres niveles como máximo: tarea, subtarea y subtarea de esta.
+- Una tarea con subtareas entra completa en otra. Se arrastra encima o se elige por su nombre en la ficha. Separarla la deja como tarea aparte.
+- La ficha muestra datos y subtareas. La nota completa se ve en Home y en Notas.
 - Nota y tarea son el mismo elemento. El ícono vuelve tarea una nota, y al revés, sin perder nada.
-- En una tarea, cada `[ ]` del texto es una subtarea y recuerda el subtítulo donde está. La casilla y la subtarea cambian juntas. En una nota son solo casillas.
+- En una tarea, cada `[ ]` del texto es una subtarea y recuerda el subtítulo donde está. Con sangría, es subtarea de la casilla de arriba. La casilla y la subtarea cambian juntas. En una nota son solo casillas.
 - Las carpetas ordenan notas. Los proyectos van aparte, con nombre y descripción. No hay enlaces entre notas.
 - En rojo va solo lo que quedó de ayer o antes.
 

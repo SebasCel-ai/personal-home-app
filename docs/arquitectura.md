@@ -90,7 +90,7 @@ La ventana principal no tiene la franja de título de Windows. `marco.rs` conser
 
 ### Textos con formato
 
-`papeles.rs` conecta `crates/editor` una sola vez por ventana, con una hoja por sitio: `papeles::HOME` y `papeles::FICHA`, que sirve a la ficha y a Notas. Para mostrar un texto se pone `Editor { cual: 1; }`, importado de `papeles.slint`, y en cada refresco se llama a `Papeles::poner`. Guardar lo escrito ya está resuelto ahí. Qué se ve y cómo desplazarlo está en `crates/editor/README.md`.
+`papeles.rs` conecta `crates/editor` una sola vez por ventana, con una hoja por sitio: `papeles::HOME` y `papeles::FICHA`, la de Notas. Para mostrar un texto se pone `Editor { cual: 1; }`, importado de `papeles.slint`, y en cada refresco se llama a `Papeles::poner`. Guardar lo escrito ya está resuelto ahí. Qué se ve y cómo desplazarlo está en `crates/editor/README.md`.
 
 ### Tablero, semana y mes
 
@@ -102,6 +102,10 @@ La ventana principal no tiene la franja de título de Windows. `marco.rs` conser
 Las tarjetas son una sola lista con su `id` y su sitio, no una lista por columna. Así la misma tarjeta se desliza cuando cambia de lugar. Slint mide su alto y lo avisa con `DatosTablero.medida`; hasta entonces no se ve.
 
 Una rutina del lateral sobre el centro de una tarjeta la resalta y, al soltarla, solo avisa que no lleva subtareas.
+
+El centro de una tarjeta o de una barra recibe lo que se suelta como subtarea. En la agenda es Slint quien mide cada barra y lo avisa con `DatosTablero.medida-barra`.
+
+La llave «Sin fecha» agrega al tablero una columna con las que no la tienen (`Destino::SinFecha`). Al pasar de ahí a otra columna, una tarea toma la fecha de los días que se miran.
 
 ### Home y sus animaciones
 
@@ -127,6 +131,10 @@ DatosNueva.abrir({ nombre: "Pagar el agua", proyecto: id, desde: "", hasta: "202
 
 Los días van como `2026-12-28`. Con uno solo es una entrega; con los dos, un rango. `DatosNueva.abierta` dice si está abierta y `DatosNueva.cerrar()` la cierra. Crear, avisar y abrir la ficha con «Agregar más» ya está resuelto.
 
+La ficha no muestra el texto. «Abrir nota» lo abre en Notas, y lo que se agrega como subtarea sigue creando su línea.
+
+Para unir tareas están los campos `madre` y `hija` del mismo selector, con búsqueda. `tareas_unir.rs` dice cuáles se ofrecen y en qué orden; `tareas_tarjeta::meter` y `sacar` hacen el cambio y avisan con deshacer.
+
 Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
 
 1. En Slint, `Selectores { de: "mi-pantalla"; piezas: … }` dibuja los botones. Encima de lo demás va un `GloboSelector` con el mismo `de`, 6 px debajo, y entre los dos `if globo.abierto: Fuera { }`, para que se cierre al tocar otra cosa. `NuevaTarea`, en `tareas_nueva.slint`, es el ejemplo.
@@ -138,14 +146,13 @@ Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
 
 `notas_lista.rs` convierte carpetas y notas en filas con su altura; Slint crea solo las que están a la vista, porque puede haber miles. Las notas en una carpeta que ya no existe salen sueltas.
 
-- La hoja es la de la ficha: `notas.rs` solo la toca con la pantalla a la vista.
 - `DatosNotas.pide` dice quién debe recibir el teclado. Lo atiende quien exista o quien se dibuje después, como el título de una nota recién creada.
 - El nombre de una carpeta vive en `DatosNotas.nombre`: tocar cualquier otra cosa también lo guarda.
 - Las carpetas abiertas y la nota que se lee se recuerdan mientras la app está abierta.
 
 ### Proyectos
 
-`nucleo::proyectos::tareas_de` dice qué tareas son de un proyecto: una subtarea sale por su cuenta solo si la tarea que la contiene es de otro.
+`nucleo::proyectos::tareas_de` dice qué tareas son de un proyecto: una subtarea sale por su cuenta solo si las que la contienen son de otro.
 
 - Cada tarea conserva su fila en el modelo y solo cambia de `lugar`: así se desliza al terminarla. Cuando llega, las filas toman ese orden sin moverse, para que Tab siga lo que se ve; el teclado se queda en la misma tarea.
 - Un nombre a medias también crea el proyecto, al tocar fuera, al cambiar de pantalla o al cerrar la app. Escape lo cancela.
@@ -214,6 +221,9 @@ Cada área tiene su lista `MIGRACIONES` y sus archivos `.sql`. Para cambiar el e
 En `elementos/casillas.rs` y `elementos/sincronia.rs`. El texto no lleva marcas ocultas: cada subtarea recuerda qué casilla es.
 
 - Al guardar el texto manda el texto: cada casilla se empareja con su subtarea, primero por nombre y sitio, luego por nombre y luego por sitio. Las que sobran se crean y las que faltan se quitan. Si una casilla vuelve, su subtarea vuelve con lo que tenía.
+- Son tres niveles, `NIVELES`. `padre` es la tarea que contiene a otra y `hoja`, la tarea en cuyo texto está su casilla. Son distintas cuando la casilla va con sangría dentro de otra. `reglas::Familia` y `reglas::arbol` recorren los niveles.
+- En el último nivel las casillas son solo casillas. Las que cuelgan más adentro quedan como hermanas.
+- `meter` lleva la tarea con sus subtareas, que siguen en su propio texto, y rechaza un ciclo o un cuarto nivel. `sacar` se lleva a su texto lo que colgaba de su línea.
 - Al cambiar una subtarea se corrige solo su línea.
 - Una nota no tiene subtareas. Al volverse tarea, sus casillas se convierten en ellas.
 
