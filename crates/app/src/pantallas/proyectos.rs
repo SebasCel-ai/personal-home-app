@@ -383,6 +383,7 @@ fn fila(tarea: &Elemento, lugar: i32, elementos: &[Elemento], hoy: NaiveDate) ->
         fecha: cuando(tarea, hoy).into(),
         vencida: tarea.vencida(hoy),
         pasada: madre.is_some_and(|madre| tarea.se_pasa_de(madre)),
+        con_nota: tarea.tiene_nota(),
         lugar,
     }
 }
