@@ -50,7 +50,7 @@ Con varios agentes a la vez en la misma carpeta, un cambio aquí afecta a todos.
 | Guardar lo que se escribe | `ctx.escribir(id, Escrito::Titulo, texto, …)`. Espera un momento: ver «Lo que se escribe». |
 | Guardar un campo que solo se guarda al dejarlo | `ctx.al_cerrar(…)`, por si la app se cierra sin salir de él. |
 | Saber si la ventana está a la vista | `ctx.se_ve()`. Escondida, no cambies nada de la interfaz cada segundo. |
-| Avisar | `ctx.avisar(texto)`, `ctx.avisar_deshacer(texto, cambio)` y `ctx.avisar_ver(texto, accion)`. |
+| Avisar | `ctx.avisar(texto)`, `ctx.avisar_deshacer(texto, cambio)` y `ctx.avisar_ver(texto, accion)`. Para marcar o desmarcar, `tareas_tarjeta::cambiar_estado`, que ya avisa lo que cambió abajo. |
 | Cambiar de pantalla | `ctx.ir(seccion, id)` en Rust; `Navegacion.ir` y `Navegacion.abrir` en Slint. |
 
 - El refresco ocurre al abrir, al cambiar de pantalla, tras cada cambio y cada 30 segundos, para notar el cambio de día. **No debe pisar lo que se está escribiendo.** Dentro de un refresco no se puede llamar a `ctx.cambiar`: los datos ya están en uso.
@@ -155,6 +155,7 @@ Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
 - El nombre de una carpeta vive en `DatosNotas.nombre`: tocar cualquier otra cosa también lo guarda.
 - Las carpetas y los proyectos abiertos, la nota que se lee y los pies abiertos se recuerdan mientras la app está abierta.
 - `notas_subtareas.rs` arma el pie de una nota que es tarea. Está fuera de lo que se desplaza y mide como mucho el 40 % de la hoja. Sus filas miden lo mismo en Rust y en Slint.
+- El aviso de abajo sale encima del pie: `DatosNotas.alto-pie` dice cuánto ocupa, y `app.slint` lo suma.
 - Marcar en el pie o en el texto es lo mismo: `escribir_texto`, en `nucleo`, también marca o desmarca lo que hay debajo. Deshacerlo no quita lo escrito.
 - Al ampliar, la hoja es la misma y solo cambia de ancho: así conserva el cursor y lo elegido. `Notas::acomodar` deja arriba el mismo renglón, o el sitio exacto si no se movió.
 - Los colores de la zona y de los botones con cuerpo están en `notas_superficies.slint`.
