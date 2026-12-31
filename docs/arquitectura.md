@@ -114,7 +114,7 @@ La llave «Sin fecha» agrega al tablero una columna con las que no la tienen (`
 
 `home.rs` lee los datos y reparte: `home_dia.rs` dice qué tarea sale en qué día, `home_franja.rs` arma «Tu día», `home_lista.rs` conserva las filas que se están yendo y `home_acciones.rs` atiende los botones y lo que se suelta.
 
-Cada fila guarda su lugar en `lugar` y se mueve sola hacia él, así las demás abren espacio. La que se termina espera llena, se cierra y solo entonces sale del modelo.
+Cada fila guarda su lugar en `lugar` y se mueve sola hacia él, así las demás abren espacio. La que se termina espera llena, se cierra y solo entonces sale del modelo. Los tiempos de `home_lista.rs` siguen a los de `Movimiento`: si se cortan antes, las filas saltan.
 
 Para arrastrar algo, envuélvelo en `Llevable`, de `arrastre.slint`, y recíbelo con una `DropArea` que llame a `Arrastre.mover`, `abrir` y `soltar`. El `Fantasma` de `app.slint` dibuja lo que se lleva y su viaje. Slint entrega lo soltado a la `DropArea` de más arriba aunque la haya rechazado: ninguna puede tapar a otra que deba recibir.
 

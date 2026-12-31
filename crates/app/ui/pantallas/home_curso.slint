@@ -60,7 +60,7 @@ export component EnProceso inherits Activa {
     property <length> alto-filas: max(0px, DatosHome.ocupadas * 40px + 10px);
 
     height: 62px + min(130px, root.alto-filas);
-    animate height { duration: Movimiento.medio; easing: Movimiento.curva; }
+    animate height { duration: Movimiento.mueve; easing: Movimiento.asienta; }
 
     Texto {
         x: 21px;

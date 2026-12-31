@@ -10,8 +10,11 @@ use crate::{FaseFila, FilaHome};
 
 /// Lo que tarda en llenarse el círculo: `Movimiento.rapido`.
 const LLENA: Duration = Duration::from_millis(160);
-/// Lo que tarda en cerrarse o correrse una fila: `Movimiento.medio`.
+/// Lo que tarda en cerrarse una fila: `Movimiento.medio`.
 const CIERRA: Duration = Duration::from_millis(220);
+/// Lo que tardan las demás en quedarse quietas: `Movimiento.mueve` y el final del
+/// resorte. Si se ordenan antes, dan un salto.
+const ASIENTA: Duration = Duration::from_millis(600);
 
 #[derive(Clone)]
 pub struct Lista(Rc<Interior>);
@@ -70,22 +73,38 @@ impl Lista {
                 }
                 lista.seguir();
             });
+        } else if hay(FaseFila::Sale) {
+            // Cerrada ya no se ve: no espera a que las demás se queden quietas.
+            self.0.reloj.start(TimerMode::SingleShot, CIERRA, move || {
+                lista.quitar_cerradas();
+                lista.acomodar_en(ASIENTA - CIERRA);
+            });
         } else {
-            self.0
-                .reloj
-                .start(TimerMode::SingleShot, CIERRA, move || lista.acomodar());
+            self.acomodar_en(ASIENTA);
         }
     }
 
-    /// Quita las que ya se cerraron y deja el modelo en el orden en que se ve,
-    /// que es el del teclado.
-    fn acomodar(&self) {
+    fn acomodar_en(&self, espera: Duration) {
+        let lista = self.clone();
+        self.0
+            .reloj
+            .start(TimerMode::SingleShot, espera, move || lista.acomodar());
+    }
+
+    fn quitar_cerradas(&self) {
         let modelo = &self.0.modelo;
         for i in (0..modelo.row_count()).rev() {
             if modelo.row_data(i).is_some_and(|f| f.fase == FaseFila::Sale) {
                 modelo.remove(i);
             }
         }
+    }
+
+    /// Quita las que ya se cerraron y deja el modelo en el orden en que se ve,
+    /// que es el del teclado.
+    fn acomodar(&self) {
+        self.quitar_cerradas();
+        let modelo = &self.0.modelo;
         for i in 0..modelo.row_count() {
             let Some(j) = modelo.iter().position(|fila| fila.lugar as usize == i) else {
                 continue;

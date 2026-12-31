@@ -34,10 +34,16 @@ component Movil inherits Rectangle {
     clip: root.cierre > 0;
     init => { self.llegada = 1; }
 
-    animate x, y, cierre, height { duration: Movimiento.medio; easing: Movimiento.curva; }
+    // Al llegar crece un poco; al irse, se encoge mientras las demás se corren.
+    transform-scale-x: 0.94 + 0.06 * root.llegada * (1 - root.cierre);
+    transform-scale-y: self.transform-scale-x;
+
+    // `home_lista.rs` espera a que termine lo más lento.
+    animate x, y { duration: Movimiento.mueve; easing: Movimiento.resorte; }
+    animate cierre, height { duration: Movimiento.medio; easing: Movimiento.curva; }
     animate llegada {
-        duration: root.fila.fase == FaseFila.entra ? Movimiento.medio : 0ms;
-        easing: Movimiento.curva;
+        duration: root.fila.fase == FaseFila.entra ? Movimiento.mueve : 0ms;
+        easing: Movimiento.asienta;
     }
 
     // Si viene de otra columna, le dice al que viaja a dónde ir. Espera un

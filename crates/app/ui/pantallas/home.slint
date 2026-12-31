@@ -1,6 +1,6 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono } from "../iconos.slint";
-import { BotonMas, Campo, Mono, Opcion, Panel, Pantalla, Pulsable, Texto, Titulo } from "../componentes.slint";
+import { BotonMas, Campo, Desliza, Globo, Mono, Opcion, Panel, Pantalla, Parte, Pulsable, Texto, Titulo } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { DatosHome, DiaHome } from "home_datos.slint";
 import { Cuenta, Renglon } from "home_textos.slint";
@@ -181,21 +181,14 @@ component BotonOrden inherits Pulsable {
             DatosHome.ordenar-por-friccion(friccion);
         }
 
-        Rectangle {
-            border-radius: 12px;
-            background: #141414;
-            drop-shadow-offset-y: 16px;
-            drop-shadow-blur: 40px;
-            drop-shadow-color: black;
-        }
-        Rectangle {
-            border-width: 1px;
-            border-color: Tema.borde;
-            border-radius: 12px;
-            background: #141414;
+        Globo {
+            origen-x: root.absolute-position.x + root.menu-x;
+            origen-y: root.absolute-position.y + root.menu-y;
+            radio: 12px;
+            aire: 5px;
+            desde-derecha: true;
             accessible-role: list;
             VerticalLayout {
-                padding: 6px;
                 FilaOrden {
                     texto: "Mi orden";
                     elegida: !DatosHome.por-friccion;
@@ -423,25 +416,35 @@ component Pomodoros inherits Panel {
     }
 }
 
-component Pestanas inherits HorizontalLayout {
+component Pestanas inherits Rectangle {
     in property <string> pestana;
     in property <bool> con-nota;
-    alignment: start;
-    spacing: 6px;
-    if root.con-nota: Opcion {
-        texto: "Nota";
-        elegida: root.pestana == "nota";
-        pulsado => { DatosHome.pestana = "nota"; }
-    }
-    Opcion {
-        texto: DatosHome.nombre-dia + " " + DatosHome.cuantas;
-        elegida: root.pestana == "hacer";
-        pulsado => { DatosHome.pestana = "hacer"; }
-    }
-    Opcion {
-        texto: "Hecho " + DatosHome.cuantas-hechas;
-        elegida: root.pestana == "hecho";
-        pulsado => { DatosHome.pestana = "hecho"; }
+
+    marca := Desliza { }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 6px;
+        if root.con-nota: Opcion {
+            texto: "Nota";
+            con-desliza: true;
+            aqui(x, ancho, mueve) => { marca.ir(x, ancho, mueve); }
+            elegida: root.pestana == "nota";
+            pulsado => { DatosHome.pestana = "nota"; }
+        }
+        Opcion {
+            texto: DatosHome.nombre-dia + " " + DatosHome.cuantas;
+            con-desliza: true;
+            aqui(x, ancho, mueve) => { marca.ir(x, ancho, mueve); }
+            elegida: root.pestana == "hacer";
+            pulsado => { DatosHome.pestana = "hacer"; }
+        }
+        Opcion {
+            texto: "Hecho " + DatosHome.cuantas-hechas;
+            con-desliza: true;
+            aqui(x, ancho, mueve) => { marca.ir(x, ancho, mueve); }
+            elegida: root.pestana == "hecho";
+            pulsado => { DatosHome.pestana = "hecho"; }
+        }
     }
 }
 
@@ -474,32 +477,44 @@ export component PantallaHome inherits Pantalla {
         }
     }
 
-    TuDia { angosta: root.angosta; }
+    Parte {
+        orden: 1;
+        TuDia { angosta: root.angosta; }
+    }
 
     if !root.angosta: HorizontalLayout {
         vertical-stretch: 1;
         spacing: 14px;
-        PorHacer {
+        Parte {
+            orden: 2;
             width: 256px;
+            PorHacer { }
         }
-        Rectangle {
+        Parte {
+            orden: 3;
             horizontal-stretch: 1;
-            Recibe {
-                llega(id) => { DatosHome.tomar(id); }
+            // En el mismo sitio, no uno debajo del otro.
+            Rectangle {
+                Recibe {
+                    llega(id) => { DatosHome.tomar(id); }
+                }
+                VerticalLayout {
+                    spacing: 14px;
+                    if root.hay: EnProceso { }
+                    if root.hay: NotaElegida { vertical-stretch: 1; }
+                    if !root.hay: Pregunta { }
+                    if !root.hay: LunaVacia { vertical-stretch: 1; }
+                }
             }
+        }
+        Parte {
+            orden: 4;
+            width: 222px;
             VerticalLayout {
                 spacing: 14px;
-                if root.hay: EnProceso { }
-                if root.hay: NotaElegida { vertical-stretch: 1; }
-                if !root.hay: Pregunta { }
-                if !root.hay: LunaVacia { vertical-stretch: 1; }
+                Hecho { vertical-stretch: 1; }
+                Pomodoros { }
             }
-        }
-        VerticalLayout {
-            width: 222px;
-            spacing: 14px;
-            Hecho { vertical-stretch: 1; }
-            Pomodoros { }
         }
     }
 
