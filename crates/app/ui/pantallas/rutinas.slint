@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Cabecera, Campo, Chico, Consejo, Mono, Panel, Pantalla, Pastilla, Pulsable, Texto } from "../componentes.slint";
+import { Borrar, Cabecera, Campo, Chico, Consejo, Mono, Panel, Pantalla, Pastilla, Pulsable, Texto } from "../componentes.slint";
 import { ZonaVentana } from "../marco.slint";
 import { DatosRutinas, DiaRutina, DiaTabla, FilaRutina } from "rutinas_datos.slint";
 import { BotonDia, HoraRutina } from "rutinas_campos.slint";
@@ -31,12 +31,12 @@ component Punto inherits Pulsable {
     accessible-checkable: true;
     accessible-checked: root.marca.hecha;
 
-    // Se puede marcar, pero no faltó: es solo un punto.
-    if root.marca.libre && !root.encima: Rectangle {
-        width: 4px;
-        height: 4px;
-        border-radius: 2px;
-        background: Tema.aro;
+    // No toca: una raya. Si se puede marcar, muestra su círculo al pasar.
+    if !root.marca.toca || (root.marca.libre && !root.encima): Rectangle {
+        width: 8px;
+        height: 2px;
+        border-radius: 1px;
+        background: Tema.borde-boton;
     }
     if root.marca.toca && (!root.marca.libre || root.encima): Rectangle {
         width: root.apretado ? 21px : 24px;
@@ -45,7 +45,7 @@ component Punto inherits Pulsable {
         // Los navegadores redondean el borde hacia abajo al píxel de la pantalla.
         border-width: Math.floor(1.5px / 1phx) * 1phx;
         border-color: root.marca.hecha ? (root.hoy ? Tema.texto-fuerte : Tema.texto-medio)
-            : root.hoy ? Tema.texto-medio : root.encima ? Tema.texto-suave : Tema.borde;
+            : root.hoy ? Tema.texto-medio : root.encima ? Tema.texto-claro : Tema.aro;
         background: !root.marca.hecha ? transparent : root.hoy ? Tema.texto-fuerte : Tema.texto-medio;
         animate width, border-color, background { duration: Movimiento.rapido; }
 
@@ -102,6 +102,18 @@ component EditarRutina inherits Rectangle {
     init => { self.entra = 1; }
     animate entra { duration: Movimiento.rapido; easing: ease-out; }
 
+    // Sale un poco a cada lado: lo de adentro queda en línea con la tabla.
+    Rectangle {
+        x: -10px;
+        y: -2px;
+        width: parent.width + 20px;
+        height: 46px;
+        opacity: root.entra;
+        border-width: 1px;
+        border-color: Tema.borde-zona;
+        border-radius: 14px;
+        background: Tema.zona;
+    }
     Rectangle {
         y: 4px - 6px * (1 - root.entra);
         height: 34px;
@@ -189,26 +201,14 @@ component EditarRutina inherits Rectangle {
                 }
             }
         }
-        Chico {
+        Borrar {
             x: parent.width - self.width;
-            width: 28px;
-            height: 28px;
-            radio: 14px;
-            border-radius: 14px;
+            con-verbo: !Tabla.angosta;
             nombre: "Borrar rutina";
             pulsado => {
                 root.suelta();
                 DatosRutinas.borrar();
             }
-            Icono {
-                width: 13px;
-                caja-ancho: 13;
-                caja-alto: 14;
-                grosor: 1.2;
-                dibujo: "M1.5 3.5h10M4.5 3.5V2h4v1.5M2.7 3.5l.6 8.5h6.4l.6-8.5";
-                tinta: parent.tinta;
-            }
-            Tooltip { Consejo { texto: "Borrar"; } }
         }
     }
 }
@@ -315,18 +315,18 @@ component TablaRutinas inherits Panel {
         Chico {
             x: 0px;
             y: 15px;
+            cuerpo: true;
             nombre: "Días anteriores";
             activo: DatosRutinas.anteriores >= Tabla.dias;
-            opacity: self.activo ? 1 : 0.25;
             pulsado => { DatosRutinas.pasar(Tabla.dias); }
             Flecha { tinta: parent.tinta; }
         }
         Chico {
             x: 28px;
             y: 15px;
+            cuerpo: true;
             nombre: "Días siguientes";
             activo: DatosRutinas.hay-siguientes;
-            opacity: self.activo ? 1 : 0.25;
             pulsado => { DatosRutinas.pasar(-Tabla.dias); }
             Flecha { adelante: true; tinta: parent.tinta; }
         }
@@ -405,7 +405,7 @@ export component PantallaRutinas inherits Rectangle {
                         height: 40px;
                         radio: 20px;
                         border-radius: 20px;
-                        background: Tema.principal;
+                        background: self.apretado ? Tema.texto : self.encima ? Tema.texto-fuerte : Tema.principal;
                         accessible-expandable: true;
                         accessible-expanded: DatosRutinas.creando;
                         pulsado => {
