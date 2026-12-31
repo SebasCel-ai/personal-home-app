@@ -333,6 +333,36 @@ impl Almacen {
         Ok(())
     }
 
+    /// Guarda lo escrito y termina lo que hay debajo de cada subtarea que se
+    /// marcó en el texto, igual que al marcarla en una lista. Devuelve cuántas
+    /// terminó así, y cómo deshacer solo eso.
+    pub fn escribir_texto(
+        &mut self,
+        id: Id,
+        texto: &str,
+        ahora: &Momento,
+    ) -> Resultado<(usize, Deshacer)> {
+        let con_marca = |almacen: &Self, hecha: bool| -> Resultado<Vec<Id>> {
+            let suyas = de_la_hoja(&almacen.conexion, id)?.into_iter();
+            let suyas = suyas.filter(|e| (e.estado == Estado::Hecha) == hecha);
+            Ok(suyas.map(|e| e.id).collect())
+        };
+        let faltaban = con_marca(self, false)?;
+        self.guardar_texto(id, texto, ahora)?;
+        let mut marcadas = con_marca(self, true)?;
+        marcadas.retain(|marcada| faltaban.contains(marcada));
+        if marcadas.is_empty() {
+            return Ok((0, Deshacer::default()));
+        }
+        self.anotar(ahora, |l| {
+            let mut cuantas = 0;
+            for marcada in marcadas {
+                cuantas += poner_estado(l, marcada, Estado::Hecha)?;
+            }
+            Ok(cuantas)
+        })
+    }
+
     /// Cuántas subtareas se terminaron con ella.
     pub fn cambiar_estado(
         &mut self,

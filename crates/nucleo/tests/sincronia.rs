@@ -655,3 +655,54 @@ fn deshacer_el_paso_a_nota_o_a_tarea_conserva_lo_escrito() {
     assert!(nota.es_nota);
     assert_eq!(nota.texto, "escrito");
 }
+
+#[test]
+fn marcar_en_el_texto_termina_lo_de_abajo_como_en_la_lista() {
+    let escrito = "- [ ] Casa\n  - [ ] cocina\n  - [x] baño\n- [ ] Patio";
+    let mut a = almacen();
+    let id = con_texto(&mut a, "Arreglos", escrito);
+    let marcado = escrito.replacen("[ ]", "[x]", 1) + "\nfin";
+    let (cuantas, cambio) = a.escribir_texto(id, &marcado, &hoy()).unwrap();
+    assert_eq!(cuantas, 1);
+    let todo = "- [x] Casa\n  - [x] cocina\n  - [x] baño\n- [ ] Patio\nfin";
+    assert_eq!(texto(&a, id), todo);
+    cuadra(&a, id);
+
+    // Deshacer devuelve solo lo que se terminó de más.
+    a.deshacer(&cambio, &hoy()).unwrap();
+    assert_eq!(texto(&a, id), marcado);
+    cuadra(&a, id);
+    // Lo que ya estaba marcado no vuelve a terminar nada.
+    let (cuantas, cambio) = a.escribir_texto(id, &(marcado + "."), &hoy()).unwrap();
+    assert!(cuantas == 0 && cambio.vacio());
+
+    // En una nota son solo casillas.
+    let nota = a.crear_nota("Ideas", None, None, &hoy()).unwrap().0;
+    a.guardar_texto(nota, escrito, &hoy()).unwrap();
+    let marcado = escrito.replacen("[ ]", "[x]", 1);
+    assert_eq!(a.escribir_texto(nota, &marcado, &hoy()).unwrap().0, 0);
+    assert_eq!(texto(&a, nota), marcado);
+}
+
+#[test]
+fn una_nota_con_casillas_pasa_entera_a_tarea() {
+    let escrito = "- [ ] Casa\n\n## Obra\n\n- [x] Pintar\n  - [ ] comprar\n    - [x] rodillo";
+    let mut a = almacen();
+    let nota = a.crear_nota("Mudanza", None, None, &hoy()).unwrap().0;
+    a.guardar_texto(nota, escrito, &hoy()).unwrap();
+    a.volver_tarea(nota, Detalles::default(), &hoy()).unwrap();
+    let elementos = a.elementos().unwrap();
+    let ver: Vec<_> = reglas::arbol(&elementos, nota)
+        .into_iter()
+        .map(|(nivel, e)| (nivel, e.titulo.as_str(), e.subtitulo.as_str(), e.estado))
+        .collect();
+    let (falta, hecha) = (Estado::Pendiente, Estado::Hecha);
+    let espera = [
+        (0, "Casa", "", falta),
+        (0, "Pintar", "Obra", hecha),
+        (1, "comprar", "", falta),
+        (1, "rodillo", "", hecha),
+    ];
+    assert_eq!(ver, espera);
+    assert_eq!(texto(&a, nota), escrito);
+}
