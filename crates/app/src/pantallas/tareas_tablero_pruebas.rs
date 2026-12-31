@@ -738,6 +738,37 @@ fn de_una_nota_se_vuelve_al_tablero_angosto_como_estaba() {
     });
 }
 
+/// La semana, o la agenda si la ventana es angosta, muestra las tareas del día.
+fn la_semana_no_queda_vacia(ancho: u32) {
+    let (app, ..) = con_dos(ancho);
+    semana(&app);
+    app.pasar(Duration::from_millis(400));
+    if ancho >= 1080 {
+        assert!(se_ve(&app, "Una"));
+        return;
+    }
+    let dias = app.ventana.global::<DatosTablero>().get_dias();
+    let mut barras = dias
+        .iter()
+        .flat_map(|d| d.tareas.iter().collect::<Vec<_>>());
+    assert!(barras.any(|b| b.texto == "Una"));
+}
+
+#[test]
+fn a_1024_la_agenda_no_queda_vacia() {
+    la_semana_no_queda_vacia(1024);
+}
+
+#[test]
+fn a_1079_la_agenda_no_queda_vacia() {
+    la_semana_no_queda_vacia(1079);
+}
+
+#[test]
+fn a_1080_la_semana_no_queda_vacia() {
+    la_semana_no_queda_vacia(1080);
+}
+
 #[test]
 fn de_una_nota_se_vuelve_a_la_misma_semana() {
     ir_a_la_nota_y_volver(1280, |app| {
