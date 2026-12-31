@@ -144,11 +144,13 @@ Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
 
 ### Notas
 
-`notas_lista.rs` convierte carpetas y notas en filas con su altura; Slint crea solo las que están a la vista, porque puede haber miles. Las notas en una carpeta que ya no existe salen sueltas.
+`notas_lista.rs` convierte carpetas, proyectos y notas en filas con su altura; Slint crea solo las que están a la vista, porque puede haber miles. Una nota sale en su carpeta; sin carpeta, en su proyecto; sin ninguno, suelta. Una carpeta o un proyecto que ya no existe no cuenta.
 
 - `DatosNotas.pide` dice quién debe recibir el teclado. Lo atiende quien exista o quien se dibuje después, como el título de una nota recién creada.
 - El nombre de una carpeta vive en `DatosNotas.nombre`: tocar cualquier otra cosa también lo guarda.
-- Las carpetas abiertas y la nota que se lee se recuerdan mientras la app está abierta.
+- Las carpetas y los proyectos abiertos y la nota que se lee se recuerdan mientras la app está abierta.
+- `notas_subtareas.rs` arma la lista de abajo de una nota que es tarea. Marcar en ella o en el texto es lo mismo: `escribir_texto`, en `nucleo`, termina también lo que hay debajo de lo que se marcó.
+- Una casilla marcada en el texto refresca al momento, sin la espera de lo que se escribe.
 
 ### Proyectos
 

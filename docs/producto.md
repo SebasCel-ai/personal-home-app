@@ -15,7 +15,7 @@ Home, Tareas, Proyectos, Notas, Rutinas y Ajustes. Todas funcionan también a 64
 - La ficha muestra datos y subtareas. La nota completa se ve en Home y en Notas.
 - Nota y tarea son el mismo elemento. El ícono vuelve tarea una nota, y al revés, sin perder nada.
 - En una tarea, cada `[ ]` del texto es una subtarea y recuerda el subtítulo donde está. Con sangría, es subtarea de la casilla de arriba. La casilla y la subtarea cambian juntas. En una nota son solo casillas.
-- Las carpetas ordenan notas. Los proyectos van aparte, con nombre y descripción. No hay enlaces entre notas.
+- Las carpetas ordenan notas. Los proyectos van aparte, con nombre y descripción. En la lista de Notas, las de un proyecto que no tienen carpeta salen juntas en él. No hay enlaces entre notas.
 - En rojo va solo lo que quedó de ayer o antes.
 
 ## Pomodoro
