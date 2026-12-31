@@ -632,3 +632,26 @@ fn los_dias_que_no_tocan_no_son_fallos() {
 fn a_media_pantalla_tampoco() {
     de_todas(640);
 }
+
+/// A 125 %, en una ventana de 1280 × 844.
+#[test]
+fn con_la_pantalla_ampliada_se_crea_y_se_edita() {
+    let (app, leer, _) = con_rutinas(1280);
+    // Sin dibujar antes de que tenga su tamaño.
+    let escala = WindowEvent::ScaleFactorChanged { scale_factor: 1.25 };
+    app.ventana.window().dispatch_event(escala);
+    (*app).abrir(PhysicalSize::new(1600, 1055));
+    tocar(&app, MAS);
+    escribir(&app, "Correr más");
+    tocar(&app, OTRA);
+    tocar(&app, (1072.0, 306.0));
+    app.guardar("menu-125");
+    app.tecla(Key::Return);
+    let nueva = rutinas(&app).pop().unwrap();
+    assert_eq!(nueva.repite, Repeticion::Mes(hoy().day()));
+    tocar(&app, nombre(0));
+    tocar(&app, (776.0, 229.0));
+    tocar(&app, (736.0, 290.0));
+    app.guardar("editar-125");
+    assert_eq!(suya(&app, leer).repite, cada_dos(hoy()));
+}
