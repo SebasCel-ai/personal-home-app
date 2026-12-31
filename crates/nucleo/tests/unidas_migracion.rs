@@ -63,7 +63,32 @@ fn lo_unido_antes_conserva_su_linea_y_sus_textos() {
     a.renombrar(parches.id, "Parches", &hoy()).unwrap();
     assert_eq!(texto(&a, version.id), version.texto);
 
-    // Si se borra, la nota queda unida con todo lo suyo.
+    // Si se borra la tarea de arriba, la nota queda aparte con todo lo suyo. De
+    // la otra solo se van las casillas.
+    let completa = a.elementos().unwrap();
+    let cambio = a.borrar(version.id, &hoy()).unwrap();
+    let quedan = a.elementos().unwrap();
+    assert!(quedan.iter().all(|e| e.id != version.id));
+    let sola = a.elemento(parches.id).unwrap();
+    assert_eq!((sola.padre, sola.hoja), (None, None));
+    assert_eq!(sola.texto, parches.texto);
+    assert_eq!(sola.texto.chars().count(), 1571);
+    let nueve = |elementos: &[nucleo::Elemento]| -> Vec<nucleo::Elemento> {
+        let suyas = reglas::subtareas(elementos, parches.id);
+        suyas.into_iter().cloned().collect()
+    };
+    assert_eq!(nueve(&quedan).len(), 9);
+    assert_eq!(nueve(&quedan), nueve(&completa));
+    assert!(reglas::notas(&quedan).any(|e| e.id == parches.id));
+    for e in reglas::subtareas(&completa, version.id) {
+        let sigue = quedan.iter().any(|otra| otra.id == e.id);
+        assert_eq!(sigue, e.tiene_nota(), "{}", e.titulo);
+    }
+    cuadra(&a, parches.id);
+    a.deshacer(&cambio, &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap(), completa);
+
+    // Si se borra su línea, la nota queda unida con todo lo suyo.
     let sin_linea = version.texto.replace("- [ ] Parches", "");
     a.escribir_texto(version.id, &sin_linea, &hoy()).unwrap();
     let elementos_sin = a.elementos().unwrap();

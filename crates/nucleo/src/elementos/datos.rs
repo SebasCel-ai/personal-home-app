@@ -162,22 +162,27 @@ fn quedar_aparte(l: &mut Libreta, id: Id) -> Resultado<()> {
     Ok(())
 }
 
-/// Una tarea con las subtareas que nacieron de los textos, a cualquier nivel, y
-/// las que solo están unidas a alguna de ellas.
-fn lo_suyo(conexion: &Connection, id: Id) -> Resultado<(Vec<Elemento>, Vec<Id>)> {
+/// Una tarea con sus subtareas de cualquier nivel, y las que no la siguen porque
+/// `aparte` lo dice. Lo que hay dentro de esas va con ellas.
+fn lo_suyo(
+    conexion: &Connection,
+    id: Id,
+    aparte: impl Fn(&Elemento) -> bool,
+) -> Resultado<(Vec<Elemento>, Vec<Id>)> {
     let mut suyas = vec![uno(conexion, id)?];
-    let mut unidas = Vec::new();
+    let mut otras = Vec::new();
     let mut i = 0;
     while let Some(madre) = suyas.get(i).map(|e| e.id) {
         for hija in hijas(conexion, madre)? {
-            match hija.hoja {
-                Some(_) => suyas.push(hija),
-                None => unidas.push(hija.id),
+            if aparte(&hija) {
+                otras.push(hija.id);
+            } else {
+                suyas.push(hija);
             }
         }
         i += 1;
     }
-    Ok((suyas, unidas))
+    Ok((suyas, otras))
 }
 
 pub(super) fn cambiar(l: &mut Libreta, id: Id, valores: &[(&str, &dyn ToSql)]) -> Resultado<()> {
@@ -634,7 +639,7 @@ impl Almacen {
                     tarea.titulo
                 )));
             }
-            let (suyas, unidas) = lo_suyo(l.conexion, id)?;
+            let (suyas, unidas) = lo_suyo(l.conexion, id, |e| e.hoja.is_none())?;
             for unida in unidas {
                 quedar_aparte(l, unida)?;
             }
@@ -661,17 +666,25 @@ impl Almacen {
         Ok(())
     }
 
-    /// Borra la tarea o la nota, con las subtareas que nacieron de su texto. Las
-    /// unidas no eran suyas, solo parte de ella: quedan aparte, con lo que tienen.
+    /// Borra la tarea o la nota, con las casillas de su texto. Una nota nunca se
+    /// pierde con otra: las subtareas que tienen la suya, y las unidas, quedan
+    /// aparte con lo que cuelga de ellas.
     pub fn borrar(&mut self, id: Id, ahora: &Momento) -> Resultado<Deshacer> {
         self.solo(ahora, |l| {
-            let (suyas, unidas) = lo_suyo(l.conexion, id)?;
+            let aparte = |e: &Elemento| e.hoja.is_none() || e.tiene_nota();
+            let (mut suyas, otras) = lo_suyo(l.conexion, id, aparte)?;
+            for otra in otras {
+                let otra = uno(l.conexion, otra)?;
+                sincronia::arrancar(l, &otra)?;
+                quedar_aparte(l, otra.id)?;
+            }
+            // Al salir aquellas de los textos, las casillas se corrieron.
+            for suya in &mut suyas {
+                *suya = uno(l.conexion, suya.id)?;
+            }
             sincronia::quitar_lineas(l, &suyas)?;
             for suya in &suyas {
                 cambiar(l, suya.id, &[("borrado", &true)])?;
-            }
-            for unida in unidas {
-                quedar_aparte(l, unida)?;
             }
             Ok(())
         })

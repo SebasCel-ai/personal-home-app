@@ -19,7 +19,7 @@ El lateral se abre a lo ancho o se cierra en íconos, con su botón o Ctrl+B, y 
 - Nota y tarea son el mismo elemento. El ícono vuelve tarea una nota, y al revés, sin perder nada. Al quedar solo como nota, las tareas unidas a ella quedan aparte.
 - En una tarea, cada `[ ]` del texto es una subtarea y recuerda el subtítulo donde está. Con sangría, es subtarea de la casilla de arriba. La casilla y la subtarea cambian juntas. En una nota son solo casillas.
 - Las subtareas del texto van primero, en su orden, y después las unidas.
-- Borrar una tarea borra las subtareas que nacieron de su texto. Las unidas quedan aparte, con su nota y sus subtareas. Un solo «Deshacer» devuelve todo, también de quién era parte cada una.
+- Una nota nunca se pierde al borrar otra. Borrar una tarea borra las casillas de su texto; las subtareas con nota propia y las unidas quedan aparte, con su nota y sus subtareas. Un solo «Deshacer» devuelve todo, también de quién era parte cada una.
 - Borrar una línea nunca borra una subtarea con nota propia o con subtareas: queda unida. Las que solo eran casillas se van con su línea, y vuelven si la línea vuelve.
 - Una nota nunca sale de Notas por ser tarea o por estar dentro de otra. Una subtarea que nació de una casilla entra cuando se escribe en ella.
 - En Notas, las subtareas van en un pie que entra plegado y nunca tapa el texto. Una nota se puede ampliar: se va la lista y queda el texto, donde estaba.

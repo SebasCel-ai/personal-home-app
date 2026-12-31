@@ -634,6 +634,47 @@ fn borrar_la_de_arriba_deja_aparte_las_unidas() {
 }
 
 #[test]
+fn borrar_la_de_arriba_no_borra_una_nota_que_nacio_de_su_texto() {
+    let mut a = almacen();
+    let escrito = "- [ ] Fase\n  - [ ] Guion\n    Con calma.\n  - [ ] Suelta\n- [ ] Maleta\n  - [ ] Ropa\n- [ ] Dos";
+    let id = con_texto(&mut a, "Viaje", escrito);
+    let (maleta, guion, ropa) = (
+        buscar(&a, "Maleta"),
+        buscar(&a, "Guion"),
+        buscar(&a, "Ropa"),
+    );
+    a.guardar_texto(maleta, "La azul.", &hoy()).unwrap();
+    a.guardar_texto(guion, "Tres actos.", &hoy()).unwrap();
+    let antes = a.elementos().unwrap();
+    let titulos_de_todas = |a: &Almacen| -> Vec<String> {
+        let todas = a.elementos().unwrap();
+        todas.into_iter().map(|e| e.titulo).collect()
+    };
+
+    // Una de en medio: se van su línea y sus casillas, no la nota de adentro.
+    let cambio = a.borrar(buscar(&a, "Fase"), &hoy()).unwrap();
+    assert_eq!(texto(&a, id), "- [ ] Maleta\n  - [ ] Ropa\n- [ ] Dos");
+    assert_eq!(a.elemento(guion).unwrap().padre, None);
+    assert_eq!(texto(&a, guion), "Tres actos.\n\nCon calma.");
+    assert!(!titulos_de_todas(&a).contains(&"Suelta".into()));
+    cuadra(&a, id);
+    a.deshacer(&cambio, &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap(), antes);
+
+    // La de arriba: quedan las dos notas, y Ropa sigue en su maleta.
+    let cambio = a.borrar(id, &hoy()).unwrap();
+    let mut quedan = titulos_de_todas(&a);
+    quedan.sort();
+    assert_eq!(quedan, ["Guion", "Maleta", "Ropa"]);
+    assert_eq!(texto(&a, maleta), "La azul.\n\n- [ ] Ropa");
+    assert_eq!(a.elemento(ropa).unwrap().padre, Some(maleta));
+    cuadra(&a, maleta);
+    a.deshacer(&cambio, &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap(), antes);
+    cuadra(&a, id);
+}
+
+#[test]
 fn lo_que_se_agrega_no_se_mete_en_lo_que_cuelga_de_la_ultima() {
     let mut a = almacen();
     let id = con_texto(&mut a, "MVP", "- [ ] Uno\n  Un detalle.\n\nFin.");
@@ -674,12 +715,18 @@ fn siempre_cuadra() {
                 (1, Some(una)) => drop(a.cambiar_estado(una, Estado::Pendiente, &hoy()).unwrap()),
                 (2, Some(una)) => drop(a.renombrar(una, &format!("T{paso}"), &hoy()).unwrap()),
                 (3, Some(una)) => {
-                    a.borrar(una, &hoy()).unwrap();
-                    // Las unidas nunca se van con otra.
+                    let cambio = a.borrar(una, &hoy()).unwrap();
+                    // Las unidas y las que tienen nota nunca se van con otra.
                     let quedan = a.elementos().unwrap();
-                    let unidas = elementos.iter().filter(|e| e.padre.is_some());
-                    for e in unidas.filter(|e| e.hoja.is_none() && e.id != una) {
+                    let unida = |e: &nucleo::Elemento| e.padre.is_some() && e.hoja.is_none();
+                    let otras = elementos.iter().filter(|e| e.id != una);
+                    for e in otras.filter(|e| unida(e) || e.tiene_nota()) {
                         assert!(quedan.iter().any(|otra| otra.id == e.id));
+                        cuadra(&a, e.id);
+                    }
+                    if dado(2) == 0 {
+                        a.deshacer(&cambio, &hoy()).unwrap();
+                        assert_eq!(a.elementos().unwrap(), elementos);
                     }
                 }
                 (4, _) => drop(a.crear_subtarea(id, &format!("N{paso}"), &hoy()).unwrap()),
