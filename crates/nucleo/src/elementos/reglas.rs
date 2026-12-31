@@ -1,13 +1,20 @@
 //! Reglas puras sobre un elemento y un día.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use chrono::NaiveDate;
 
-use super::{Elemento, Estado, Fecha};
+use super::{Elemento, Estado, Fecha, NIVELES};
 use crate::Id;
 
 impl Elemento {
+    /// Para poner en orden las subtareas de `madre`: primero las que están en el
+    /// texto de más arriba y luego las del suyo.
+    pub(super) fn lugar_en(&self, madre: Id) -> (bool, usize, i64) {
+        let en_el_suyo = self.hoja == Some(madre);
+        (en_el_suyo, self.casilla.unwrap_or(usize::MAX), self.orden)
+    }
+
     /// Quedó de un día anterior. Es lo único que va en rojo.
     pub fn vencida(&self, hoy: NaiveDate) -> bool {
         self.estado != Estado::Hecha && self.fecha.fin().is_some_and(|fin| fin < hoy)
@@ -35,27 +42,63 @@ impl Elemento {
     }
 }
 
+/// Quién contiene a quién.
+#[derive(Debug, Clone, Default)]
+pub struct Familia<'a> {
+    por_id: HashMap<Id, &'a Elemento>,
+}
+
+impl<'a> Familia<'a> {
+    pub fn de(elementos: &'a [Elemento]) -> Self {
+        Self {
+            por_id: elementos.iter().map(|e| (e.id, e)).collect(),
+        }
+    }
+
+    /// La tarea que la contiene.
+    pub fn madre(&self, de: &Elemento) -> Option<&'a Elemento> {
+        self.por_id.get(&de.padre?).copied()
+    }
+
+    /// Todas las que la contienen, de la más cercana a la de más arriba.
+    pub fn madres(&self, de: &Elemento) -> impl Iterator<Item = &'a Elemento> {
+        std::iter::successors(self.madre(de), |madre| self.madre(madre)).take(NIVELES)
+    }
+
+    /// En qué nivel está, desde 0.
+    pub fn nivel(&self, de: &Elemento) -> usize {
+        self.madres(de).count()
+    }
+}
+
 /// Las que se ven como tareas: ni las notas ni las subtareas de una tarea que
 /// ahora es solo una nota.
 pub fn tareas(elementos: &[Elemento]) -> impl Iterator<Item = &Elemento> {
-    let notas: HashSet<Id> = elementos
-        .iter()
-        .filter(|e| e.es_nota)
-        .map(|e| e.id)
-        .collect();
+    let familia = Familia::de(elementos);
     elementos
         .iter()
-        .filter(move |e| !e.es_nota && e.padre.is_none_or(|padre| !notas.contains(&padre)))
+        .filter(move |e| !e.es_nota && !familia.madres(e).any(|madre| madre.es_nota))
 }
 
-/// Las subtareas de una tarea, en el orden de su texto.
+/// Las subtareas de una tarea, en el orden de su texto. Sin las de ellas.
 pub fn subtareas(elementos: &[Elemento], madre: Id) -> Vec<&Elemento> {
     let mut hijas: Vec<_> = elementos
         .iter()
         .filter(|e| e.padre == Some(madre))
         .collect();
-    hijas.sort_by_key(|e| (e.casilla.unwrap_or(usize::MAX), e.orden));
+    hijas.sort_by_key(|e| e.lugar_en(madre));
     hijas
+}
+
+/// Todas las subtareas de una tarea, cada una seguida de las suyas, y en qué
+/// nivel están por debajo de ella: 0 las suyas y 1 las de estas.
+pub fn arbol(elementos: &[Elemento], madre: Id) -> Vec<(usize, &Elemento)> {
+    let mut todas = Vec::new();
+    for hija in subtareas(elementos, madre) {
+        todas.push((0, hija));
+        todas.extend(subtareas(elementos, hija.id).into_iter().map(|e| (1, e)));
+    }
+    todas
 }
 
 /// Lo que sale en Notas.

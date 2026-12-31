@@ -3,7 +3,7 @@
 mod comun;
 
 use comun::*;
-use nucleo::{Almacen, Detalles, Estado, Fecha, Friccion, Id};
+use nucleo::{Almacen, Detalles, Estado, Fecha, Friccion, Id, elementos::reglas};
 
 const TEXTO: &str = "Que se pueda usar un día.\n\n## Pantallas\n\n- [x] Pantalla Home\n- [ ] Pantalla Tareas\n\n## Para no distraerme\n\n- [ ] Bloqueo";
 
@@ -11,20 +11,17 @@ fn titulos(a: &Almacen, madre: Id) -> Vec<String> {
     hijas(a, madre).into_iter().map(|e| e.titulo).collect()
 }
 
-/// Cada casilla con texto tiene su subtarea, igual y en el mismo orden.
-fn cuadra(a: &Almacen, madre: Id) {
-    let texto = texto(a, madre);
-    let cajas: Vec<_> = nucleo::elementos::casillas::casillas(&texto)
-        .into_iter()
-        .enumerate()
-        .filter(|(_, c)| !c.titulo.is_empty())
-        .map(|(i, c)| (Some(i), c.titulo, c.subtitulo, c.hecha))
-        .collect();
-    let suyas: Vec<_> = hijas(a, madre)
-        .into_iter()
-        .map(|e| (e.casilla, e.titulo, e.subtitulo, e.estado == Estado::Hecha))
-        .collect();
-    assert_eq!(suyas, cajas, "no cuadra:\n{texto}");
+/// Todas las de abajo, con su nivel: 0 las suyas.
+fn arbol(a: &Almacen, madre: Id) -> Vec<(usize, String)> {
+    let elementos = a.elementos().unwrap();
+    let todas = reglas::arbol(&elementos, madre).into_iter();
+    todas.map(|(nivel, e)| (nivel, e.titulo.clone())).collect()
+}
+
+fn buscar(a: &Almacen, titulo: &str) -> Id {
+    let elementos = a.elementos().unwrap();
+    let suyo = elementos.iter().find(|e| e.titulo == titulo);
+    suyo.unwrap_or_else(|| panic!("no está «{titulo}»")).id
 }
 
 #[test]
@@ -179,9 +176,10 @@ fn una_casilla_vacia_en_medio_no_desordena_las_demas() {
 fn renombrar_cambia_su_linea_y_respeta_lo_demas() {
     let mut a = almacen();
     let id = con_texto(&mut a, "MVP", "- [ ] **Uno** ya\n  * [x] Dos\r\nFin");
-    assert_eq!(titulos(&a, id), ["Uno ya", "Dos"]);
+    assert_eq!(arbol(&a, id), [(0, "Uno ya".into()), (1, "Dos".into())]);
     let suyas = hijas(&a, id);
-    a.renombrar(suyas[1].id, "Dos y medio", &hoy()).unwrap();
+    let dos = buscar(&a, "Dos");
+    a.renombrar(dos, "Dos y medio", &hoy()).unwrap();
     assert_eq!(
         texto(&a, id),
         "- [ ] **Uno** ya\n  * [x] Dos y medio\r\nFin"
@@ -206,7 +204,10 @@ fn borrar_y_sacar_quitan_su_linea_y_se_deshacen() {
 
     a.guardar_texto(suyas[1].id, "- [ ] Tablero\n- [x] Mes", &hoy())
         .unwrap();
-    assert!(hijas(&a, suyas[1].id).is_empty(), "dos niveles como mucho");
+    assert_eq!(titulos(&a, suyas[1].id), ["Tablero", "Mes"]);
+    let tablero = buscar(&a, "Tablero");
+    a.guardar_texto(tablero, "- [ ] Arrastrar", &hoy()).unwrap();
+    assert!(hijas(&a, tablero).is_empty(), "tres niveles como mucho");
     a.sacar(suyas[1].id, &hoy()).unwrap();
     assert!(!texto(&a, id).contains("Pantalla Tareas"));
     assert_eq!(titulos(&a, suyas[1].id), ["Tablero", "Mes"]);
@@ -234,12 +235,8 @@ fn meter_escribe_la_linea_y_hereda_el_proyecto() {
         "Ya está dentro de “Parcial”"
     );
     assert_eq!(
-        error(a.meter(otra, suelta, &hoy())),
-        "“Repasar” ya es una subtarea: no lleva otras adentro"
-    );
-    assert_eq!(
-        error(a.meter(madre, otra, &hoy())),
-        "“Parcial” tiene subtareas: no puede ir dentro de otra"
+        error(a.meter(madre, suelta, &hoy())),
+        "“Repasar” ya está dentro de “Parcial”"
     );
     a.cambiar_estado(madre, Estado::Hecha, &hoy()).unwrap();
     assert_eq!(
@@ -291,6 +288,237 @@ fn terminar_la_tarea_termina_sus_subtareas_y_se_deshace() {
 }
 
 #[test]
+fn una_tarea_con_subtareas_va_dentro_de_otra() {
+    let mut a = almacen();
+    let casa = a.crear_proyecto("Moon", &hoy()).unwrap().0;
+    let version = con_texto(&mut a, "Moon v0.1.0", "La primera.");
+    a.poner_proyecto(version, Some(casa), &hoy()).unwrap();
+    let escrito = "Lo que falta.\n\n- [ ] Unir\n- [x] Cursor";
+    let parches = con_texto(&mut a, "Parches", escrito);
+    let antes = a.elementos().unwrap();
+    let cambio = a.meter(parches, version, &hoy()).unwrap();
+    assert_eq!(texto(&a, version), "La primera.\n\n- [ ] Parches");
+    assert_eq!(texto(&a, parches), escrito, "su texto no cambia");
+    let todas = [
+        (0, "Parches".into()),
+        (1, "Unir".into()),
+        (1, "Cursor".into()),
+    ];
+    assert_eq!(arbol(&a, version), todas);
+    let elementos = a.elementos().unwrap();
+    assert!(elementos.iter().all(|e| e.proyecto == Some(casa)));
+    cuadra(&a, version);
+
+    // Marcar una de abajo cambia el texto de Parches y no el de la versión.
+    let unir = buscar(&a, "Unir");
+    a.cambiar_estado(unir, Estado::Hecha, &hoy()).unwrap();
+    assert!(texto(&a, parches).contains("- [x] Unir"));
+    cuadra(&a, version);
+    a.cambiar_estado(unir, Estado::Pendiente, &hoy()).unwrap();
+    // Terminar la de arriba termina todo.
+    let (cuantas, hecho) = a.cambiar_estado(version, Estado::Hecha, &hoy()).unwrap();
+    assert_eq!(cuantas, 2);
+    assert!(!texto(&a, parches).contains("[ ]"));
+    cuadra(&a, version);
+    a.deshacer(&hecho, &hoy()).unwrap();
+    a.deshacer(&cambio, &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap(), antes);
+}
+
+#[test]
+fn nunca_hay_un_ciclo_ni_mas_de_tres_niveles_y_dice_por_que() {
+    let mut a = almacen();
+    let arriba = con_texto(&mut a, "Arriba", "- [ ] Medio\n  - [ ] Abajo");
+    let (medio, abajo) = (buscar(&a, "Medio"), buscar(&a, "Abajo"));
+    let suelta = tarea(&mut a, "Suelta");
+    let con_una = con_texto(&mut a, "Con una", "- [ ] Suya");
+    let antes = a.elementos().unwrap();
+    let mut error = |id, en| a.meter(id, en, &hoy()).unwrap_err().to_string();
+    assert_eq!(error(arriba, arriba), "Eso ya no existe");
+    assert_eq!(error(arriba, medio), "“Medio” ya está dentro de “Arriba”");
+    assert_eq!(error(arriba, abajo), "“Abajo” ya está dentro de “Arriba”");
+    let lleno = "“Abajo” ya está en el tercer nivel: no lleva subtareas";
+    assert_eq!(error(suelta, abajo), lleno);
+    assert_eq!(
+        error(con_una, medio),
+        "“Con una” trae subtareas: dentro de “Medio” serían cuatro niveles, y caben tres"
+    );
+    assert_eq!(
+        error(arriba, buscar_en(&antes, "Suya")),
+        "“Arriba” trae subtareas: dentro de “Suya” serían cinco niveles, y caben tres"
+    );
+    assert_eq!(
+        error(arriba, suelta),
+        "“Arriba” trae subtareas: dentro de “Suelta” serían cuatro niveles, y caben tres"
+    );
+    let nueva = a.crear_subtarea(abajo, "Otra", &hoy()).unwrap_err();
+    assert_eq!(nueva.to_string(), lleno);
+    assert_eq!(a.elementos().unwrap(), antes);
+}
+
+fn buscar_en(elementos: &[nucleo::Elemento], titulo: &str) -> Id {
+    elementos.iter().find(|e| e.titulo == titulo).unwrap().id
+}
+
+#[test]
+fn la_sangria_dice_de_quien_es_cada_casilla() {
+    let mut a = almacen();
+    let escrito = "## Antes\n- [ ] Maleta\n  - [ ] Ropa\n    - [ ] Medias\n\n  Con calma.\n  - [ ] Cables\nOtra cosa.\n  - [ ] Suelta\n- [ ] Tiquetes";
+    let id = con_texto(&mut a, "Viaje", escrito);
+    let esperado = |lista: &[(usize, &str)]| -> Vec<(usize, String)> {
+        lista.iter().map(|(n, t)| (*n, (*t).into())).collect()
+    };
+    // Medias quedaría en un cuarto nivel: es hermana de Ropa.
+    let todas = [
+        (0, "Maleta"),
+        (1, "Ropa"),
+        (1, "Medias"),
+        (1, "Cables"),
+        (0, "Suelta"),
+        (0, "Tiquetes"),
+    ];
+    assert_eq!(arbol(&a, id), esperado(&todas));
+    cuadra(&a, id);
+    let maleta = buscar(&a, "Maleta");
+    assert_eq!(a.elemento(maleta).unwrap().subtitulo, "Antes");
+    assert_eq!(a.elemento(buscar(&a, "Ropa")).unwrap().subtitulo, "");
+
+    // Una nueva de Maleta va con sus hermanas, y una del viaje, al final.
+    a.crear_subtarea(maleta, "Cepillo", &hoy()).unwrap();
+    a.crear_subtarea(id, "Taxi", &hoy()).unwrap();
+    let agregadas = escrito.replace("Cables", "Cables\n  - [ ] Cepillo") + "\n- [ ] Taxi";
+    assert_eq!(texto(&a, id), agregadas);
+    cuadra(&a, id);
+    // La primera de Tiquetes estrena sangría.
+    let tiquetes = buscar(&a, "Tiquetes");
+    a.crear_subtarea(tiquetes, "Pagar", &hoy()).unwrap();
+    assert!(texto(&a, id).ends_with("- [ ] Tiquetes\n  - [ ] Pagar\n- [ ] Taxi"));
+    cuadra(&a, id);
+
+    // Quitar la sangría la sube de nivel; ponerla, la baja. Es la misma tarea.
+    let cables = buscar(&a, "Cables");
+    a.poner_fecha(cables, Fecha::Entrega(dia(2)), &hoy())
+        .unwrap();
+    let con = texto(&a, id);
+    a.guardar_texto(id, &con.replace("  - [ ] Cables", "- [ ] Cables"), &hoy())
+        .unwrap();
+    let suya = a.elemento(cables).unwrap();
+    assert_eq!((suya.padre, suya.fecha), (Some(id), Fecha::Entrega(dia(2))));
+    cuadra(&a, id);
+    a.guardar_texto(id, &con, &hoy()).unwrap();
+    assert_eq!(a.elemento(cables).unwrap().padre, Some(maleta));
+    cuadra(&a, id);
+}
+
+#[test]
+fn sacar_se_lleva_lo_que_cuelga_y_volver_a_meter_lo_conserva() {
+    let mut a = almacen();
+    let escrito =
+        "- [ ] Uno\n- [x] Maleta\n\n  Con calma.\n  - [ ] **Ropa**\n  - [x] Cables\n- [ ] Dos";
+    let id = con_texto(&mut a, "Viaje", escrito);
+    let (maleta, ropa) = (buscar(&a, "Maleta"), buscar(&a, "Ropa"));
+    a.guardar_texto(maleta, "La azul.\n", &hoy()).unwrap();
+    a.poner_friccion(ropa, Some(Friccion::Dificil), &hoy())
+        .unwrap();
+    let antes = a.elementos().unwrap();
+    let cambio = a.sacar(maleta, &hoy()).unwrap();
+    assert_eq!(texto(&a, id), "- [ ] Uno\n- [ ] Dos");
+    assert_eq!(
+        texto(&a, maleta),
+        "La azul.\n\nCon calma.\n- [ ] **Ropa**\n- [x] Cables"
+    );
+    assert_eq!(titulos(&a, maleta), ["Ropa", "Cables"]);
+    let suya = a.elemento(ropa).unwrap();
+    assert_eq!((suya.id, suya.friccion), (ropa, Some(Friccion::Dificil)));
+    assert_eq!(a.elemento(maleta).unwrap().padre, None);
+    cuadra(&a, id);
+    cuadra(&a, maleta);
+
+    // Vuelve a entrar con todo, y las suyas siguen en su propio texto.
+    a.meter(maleta, id, &hoy()).unwrap();
+    assert_eq!(texto(&a, id), "- [ ] Uno\n- [ ] Dos\n- [x] Maleta");
+    assert_eq!(titulos(&a, maleta), ["Ropa", "Cables"]);
+    cuadra(&a, id);
+    a.sacar(maleta, &hoy()).unwrap();
+    a.deshacer(&cambio, &hoy()).unwrap();
+    let vueltas = a.elementos().unwrap();
+    assert_eq!(vueltas, antes);
+
+    // Una del último nivel no se lleva a sus hermanas.
+    let hondo = "- [ ] A\n  - [ ] B\n    - [ ] C\n  - [ ] D";
+    let otra = con_texto(&mut a, "Hondo", hondo);
+    a.sacar(buscar(&a, "B"), &hoy()).unwrap();
+    assert_eq!(titulos(&a, buscar(&a, "A")), ["C", "D"]);
+    cuadra(&a, otra);
+}
+
+#[test]
+fn quitar_y_devolver_la_linea_de_una_con_subtareas_no_pierde_ninguna() {
+    let mut a = almacen();
+    let id = con_texto(&mut a, "Versión", "- [ ] Otra");
+    let parches = con_texto(&mut a, "Parches", "- [ ] Unir\n- [x] Cursor");
+    a.meter(parches, id, &hoy()).unwrap();
+    let unir = buscar(&a, "Unir");
+    a.poner_fecha(unir, Fecha::Entrega(dia(1)), &hoy()).unwrap();
+    let con = texto(&a, id);
+    a.guardar_texto(id, "- [ ] Otra", &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap().len(), 2, "se van con ella");
+    // Vuelve aunque ahora cuelgue de otra: trae las suyas y no cabe más adentro.
+    a.guardar_texto(id, &con.replace("- [ ] P", "  - [ ] P"), &hoy())
+        .unwrap();
+    let suya = a.elemento(parches).unwrap();
+    assert_eq!((suya.id, suya.padre), (parches, Some(id)));
+    assert_eq!(titulos(&a, parches), ["Unir", "Cursor"]);
+    let vuelta = a.elemento(unir).unwrap();
+    assert_eq!(vuelta.fecha, Fecha::Entrega(dia(1)));
+    cuadra(&a, id);
+
+    // Borrar el nombre para escribir otro tampoco.
+    a.guardar_texto(id, "- [ ] Otra\n- [ ] ", &hoy()).unwrap();
+    a.guardar_texto(id, "- [ ] Otra\n- [ ] Arreglos", &hoy())
+        .unwrap();
+    assert_eq!(a.elemento(parches).unwrap().titulo, "Arreglos");
+    assert_eq!(titulos(&a, parches), ["Unir", "Cursor"]);
+    cuadra(&a, id);
+}
+
+#[test]
+fn borrar_una_con_subtareas_y_volver_nota_llegan_hasta_abajo() {
+    let mut a = almacen();
+    let escrito = "- [ ] Maleta\n  - [ ] Ropa\n- [ ] Dos";
+    let id = con_texto(&mut a, "Viaje", escrito);
+    let parches = con_texto(&mut a, "Parches", "- [ ] Unir");
+    a.meter(parches, id, &hoy()).unwrap();
+    let antes = a.elementos().unwrap();
+    let cambio = a.borrar(buscar(&a, "Maleta"), &hoy()).unwrap();
+    assert_eq!(texto(&a, id), "- [ ] Dos\n- [ ] Parches");
+    cuadra(&a, id);
+    a.deshacer(&cambio, &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap(), antes);
+    let cambio = a.borrar(id, &hoy()).unwrap();
+    assert!(a.elementos().unwrap().is_empty());
+    a.deshacer(&cambio, &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap(), antes);
+
+    a.tomar(buscar(&a, "Unir"), &hoy()).unwrap();
+    a.volver_nota(id, &hoy()).unwrap();
+    assert!(a.en_proceso(&hoy()).unwrap().is_empty());
+    let elementos = a.elementos().unwrap();
+    assert_eq!(reglas::tareas(&elementos).count(), 0);
+    a.volver_tarea(id, Detalles::default(), &hoy()).unwrap();
+    assert_eq!(arbol(&a, id).len(), 5);
+    cuadra(&a, id);
+}
+
+#[test]
+fn lo_que_se_agrega_no_se_mete_en_lo_que_cuelga_de_la_ultima() {
+    let mut a = almacen();
+    let id = con_texto(&mut a, "MVP", "- [ ] Uno\n  Un detalle.\n\nFin.");
+    a.crear_subtarea(id, "Dos", &hoy()).unwrap();
+    assert_eq!(texto(&a, id), "- [ ] Uno\n  Un detalle.\n- [ ] Dos\n\nFin.");
+}
+
+#[test]
 fn el_codigo_no_tiene_casillas() {
     let mut a = almacen();
     let id = con_texto(&mut a, "MVP", "```\n- [ ] ejemplo\n```\n- [ ] De verdad");
@@ -311,27 +539,51 @@ fn siempre_cuadra() {
         let mut a = almacen();
         let id = con_texto(&mut a, "MVP", TEXTO);
         for paso in 0..40 {
-            let suyas = hijas(&a, id);
-            let una = (!suyas.is_empty()).then(|| suyas[dado(suyas.len())].id);
-            let mut lineas: Vec<String> = texto(&a, id).split('\n').map(Into::into).collect();
+            let elementos = a.elementos().unwrap();
+            let suyas = reglas::arbol(&elementos, id);
+            let una = (!suyas.is_empty()).then(|| suyas[dado(suyas.len())].1.id);
+            // A veces se escribe en el texto de una subtarea.
+            let hoja = una.filter(|_| dado(4) == 0).unwrap_or(id);
+            let mut lineas: Vec<String> = texto(&a, hoja).split('\n').map(Into::into).collect();
             let i = dado(lineas.len());
-            match (dado(9), una) {
+            match (dado(16), una) {
                 (0, Some(una)) => drop(a.cambiar_estado(una, Estado::Hecha, &hoy()).unwrap()),
                 (1, Some(una)) => drop(a.cambiar_estado(una, Estado::Pendiente, &hoy()).unwrap()),
                 (2, Some(una)) => drop(a.renombrar(una, &format!("T{paso}"), &hoy()).unwrap()),
                 (3, Some(una)) => drop(a.borrar(una, &hoy()).unwrap()),
                 (4, _) => drop(a.crear_subtarea(id, &format!("N{paso}"), &hoy()).unwrap()),
+                // En el último nivel no se puede, y no cambia nada.
+                (9, Some(una)) => drop(a.crear_subtarea(una, &format!("S{paso}"), &hoy())),
+                (10, Some(una)) => drop(a.meter(una, suyas[dado(suyas.len())].1.id, &hoy())),
+                (11, Some(una)) => {
+                    let sacada = a.sacar(una, &hoy()).unwrap();
+                    cuadra(&a, una);
+                    cuadra(&a, id);
+                    if dado(2) == 0 {
+                        a.deshacer(&sacada, &hoy()).unwrap();
+                        assert_eq!(a.elementos().unwrap(), elementos);
+                    } else {
+                        drop(a.meter(una, id, &hoy()));
+                    }
+                }
                 (accion, _) => {
                     match accion {
                         5 => drop(lineas.remove(i)),
                         6 => lineas.insert(i, format!("- [ ] L{paso}")),
                         7 => lineas[i] = "- [ ] ".into(),
+                        12 | 13 => lineas[i].insert_str(0, "  "),
+                        14 => lineas[i] = lineas[i].trim_start().into(),
+                        15 => lineas.insert(i, format!("  - [ ] H{paso}")),
                         _ => lineas[i].push('x'),
                     }
-                    a.guardar_texto(id, &lineas.join("\n"), &hoy()).unwrap();
+                    a.guardar_texto(hoja, &lineas.join("\n"), &hoy()).unwrap();
                 }
             }
             cuadra(&a, id);
+            // Leer otra vez el mismo texto no cambia nada.
+            let quieto = a.elementos().unwrap();
+            a.guardar_texto(id, &texto(&a, id), &hoy()).unwrap();
+            assert_eq!(a.elementos().unwrap(), quieto);
         }
     }
 }

@@ -1,6 +1,5 @@
 //! Proyectos: nombre y descripción. Sus tareas y notas los señalan.
 
-use std::collections::HashSet;
 
 use crate::{
     Almacen, Deshacer, Elemento, Error, Id, Momento, Resultado,
@@ -21,16 +20,13 @@ pub struct Proyecto {
     pub descripcion: String,
 }
 
-/// Las tareas de un proyecto. Una subtarea sale por su cuenta solo si la tarea
-/// que la contiene no es del mismo proyecto.
+/// Las tareas de un proyecto. Una subtarea sale por su cuenta solo si ninguna de
+/// las que la contienen es del mismo proyecto.
 pub fn tareas_de(elementos: &[Elemento], proyecto: Id) -> Vec<&Elemento> {
-    let suyos: HashSet<Id> = elementos
-        .iter()
-        .filter(|e| e.proyecto == Some(proyecto))
-        .map(|e| e.id)
-        .collect();
+    let familia = reglas::Familia::de(elementos);
+    let suyo = |e: &Elemento| e.proyecto == Some(proyecto);
     reglas::tareas(elementos)
-        .filter(|e| suyos.contains(&e.id) && e.padre.is_none_or(|madre| !suyos.contains(&madre)))
+        .filter(|e| suyo(e) && !familia.madres(e).any(suyo))
         .collect()
 }
 

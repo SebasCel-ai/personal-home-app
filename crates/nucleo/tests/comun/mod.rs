@@ -1,7 +1,10 @@
 #![allow(dead_code)]
 
 use chrono::{NaiveDate, NaiveTime, TimeZone, Utc};
-use nucleo::{Almacen, Detalles, Elemento, Id, Momento, elementos::reglas};
+use nucleo::{
+    Almacen, Detalles, Elemento, Estado, Id, Momento,
+    elementos::{casillas::casillas, reglas},
+};
 
 /// Lunes 28 de diciembre de 2026 a las 10:37, más esos días.
 pub fn dia(mas: i64) -> NaiveDate {
@@ -42,6 +45,40 @@ pub fn hijas(a: &Almacen, madre: Id) -> Vec<Elemento> {
         .into_iter()
         .cloned()
         .collect()
+}
+
+/// Cada casilla con texto tiene su subtarea, igual y en el mismo orden, también
+/// en el texto de las subtareas. Ninguna queda suelta ni pasa del tercer nivel.
+pub fn cuadra(a: &Almacen, madre: Id) {
+    let elementos = a.elementos().unwrap();
+    let familia = reglas::Familia::de(&elementos);
+    let mut hojas = vec![madre];
+    hojas.extend(reglas::arbol(&elementos, madre).iter().map(|(_, e)| e.id));
+    for hoja in hojas {
+        let escrito = texto(a, hoja);
+        let mut suyas: Vec<_> = elementos.iter().filter(|e| e.hoja == Some(hoja)).collect();
+        if familia.nivel(&a.elemento(hoja).unwrap()) == 2 {
+            assert!(suyas.is_empty(), "un cuarto nivel:\n{escrito}");
+            continue;
+        }
+        suyas.sort_by_key(|e| e.casilla);
+        let cajas: Vec<_> = casillas(&escrito)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, c)| !c.titulo.is_empty())
+            .map(|(i, c)| (Some(i), c.titulo, c.hecha))
+            .collect();
+        let dichas: Vec<_> = suyas
+            .iter()
+            .map(|e| (e.casilla, e.titulo.clone(), e.estado == Estado::Hecha))
+            .collect();
+        assert_eq!(dichas, cajas, "no cuadra:\n{escrito}");
+        for e in suyas {
+            let madre = familia.madre(e).expect("quedó sin su tarea");
+            assert!(madre.id == hoja || madre.hoja == Some(hoja));
+            assert!(e.subtitulo.is_empty() || madre.id == hoja);
+        }
+    }
 }
 
 pub fn texto(a: &Almacen, id: Id) -> String {

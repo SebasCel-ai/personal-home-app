@@ -22,8 +22,9 @@ fn en_proceso(conexion: &Connection, hoy: NaiveDate) -> Resultado<Vec<EnProceso>
         .prepare_cached(
             "SELECT e.id, 0, coalesce(e.tomada_en, e.actualizado_en) FROM elementos e
              LEFT JOIN elementos madre ON madre.id = e.padre
+             LEFT JOIN elementos abuela ON abuela.id = madre.padre
              WHERE e.borrado = 0 AND e.estado = 'proceso' AND e.es_nota = 0
-                AND coalesce(madre.es_nota, 0) = 0",
+                AND coalesce(madre.es_nota, 0) = 0 AND coalesce(abuela.es_nota, 0) = 0",
         )?
         .query_map([], |fila| {
             Ok(EnProceso {
@@ -66,7 +67,7 @@ pub(super) fn tomar(l: &mut Libreta, tarea: &Elemento) -> Resultado<()> {
             ("tomada_en", &tomada_en),
         ],
     )?;
-    sincronia::reflejar(l, tarea.padre.unwrap_or(tarea.id))
+    sincronia::reflejar(l, tarea.hoja.unwrap_or(tarea.id))
 }
 
 pub(super) fn soltar(l: &mut Libreta, id: Id) -> Resultado<()> {

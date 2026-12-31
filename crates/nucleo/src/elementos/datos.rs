@@ -1,7 +1,7 @@
 use chrono::{NaiveDate, NaiveTime};
 use rusqlite::{Connection, OptionalExtension, Row, ToSql};
 
-use super::{Detalles, Elemento, Estado, Fecha, Friccion, curso, reglas, sincronia};
+use super::{Detalles, Elemento, Estado, Fecha, Friccion, NIVELES, curso, reglas, sincronia};
 use crate::{
     Almacen, Deshacer, Error, Id, Momento, Resultado,
     deshacer::Libreta,
@@ -32,6 +32,7 @@ fn leer(fila: &Row<'_>) -> rusqlite::Result<Elemento> {
         es_nota: fila.get("es_nota")?,
         en_notas: fila.get("en_notas")?,
         padre: fila.get("padre")?,
+        hoja: fila.get("hoja")?,
         proyecto: fila.get("proyecto")?,
         carpeta: fila.get("carpeta")?,
         estado: fila.get("estado")?,
@@ -73,10 +74,54 @@ pub(super) fn uno(conexion: &Connection, id: Id) -> Resultado<Elemento> {
 }
 
 /// Las subtareas de una tarea, en el orden de su texto.
-pub(super) fn hijas(conexion: &Connection, madre: Id) -> Resultado<Vec<Elemento>> {
+fn hijas(conexion: &Connection, madre: Id) -> Resultado<Vec<Elemento>> {
     let mut hijas = varios(conexion, "padre = ?1", [madre])?;
-    hijas.sort_by_key(|e| (e.casilla.unwrap_or(usize::MAX), e.orden));
+    hijas.sort_by_key(|e| e.lugar_en(madre));
     Ok(hijas)
+}
+
+/// Las subtareas que tienen su casilla en ese texto, en su orden.
+pub(super) fn de_la_hoja(conexion: &Connection, hoja: Id) -> Resultado<Vec<Elemento>> {
+    let mut suyas = varios(conexion, "hoja = ?1", [hoja])?;
+    suyas.sort_by_key(|e| e.lugar_en(hoja));
+    Ok(suyas)
+}
+
+/// Las tareas que la contienen, de la más cercana a la de más arriba.
+pub(super) fn madres(conexion: &Connection, tarea: &Elemento) -> Resultado<Vec<Elemento>> {
+    let mut madres: Vec<Elemento> = Vec::new();
+    let mut siguiente = tarea.padre;
+    while let Some(id) = siguiente.filter(|_| madres.len() < NIVELES) {
+        let Some(madre) = varios(conexion, "id = ?1", [id])?.pop() else {
+            break;
+        };
+        siguiente = madre.padre;
+        madres.push(madre);
+    }
+    Ok(madres)
+}
+
+/// Sus subtareas y las de ellas, cada una con cuántos niveles está por debajo.
+fn descendientes(conexion: &Connection, id: Id) -> Resultado<Vec<(usize, Elemento)>> {
+    let mut todas = Vec::new();
+    let mut nivel = vec![id];
+    for abajo in 1..NIVELES {
+        let mut siguientes = Vec::new();
+        for madre in nivel {
+            siguientes.extend(hijas(conexion, madre)?);
+        }
+        nivel = siguientes.iter().map(|e| e.id).collect();
+        todas.extend(siguientes.into_iter().map(|e| (abajo, e)));
+    }
+    Ok(todas)
+}
+
+/// En qué texto se escribe una subtarea nueva: donde están sus hermanas o, si no
+/// hay, donde está su tarea.
+fn hoja_para(conexion: &Connection, madre: &Elemento) -> Resultado<Id> {
+    let ultima = hijas(conexion, madre.id)?.pop();
+    let suya = ultima.and_then(|hija| hija.hoja).or(madre.hoja);
+    Ok(suya.unwrap_or(madre.id))
 }
 
 pub(super) fn cambiar(l: &mut Libreta, id: Id, valores: &[(&str, &dyn ToSql)]) -> Resultado<()> {
@@ -142,13 +187,17 @@ pub(super) fn poner_estado(l: &mut Libreta, id: Id, estado: Estado) -> Resultado
         ("hecha_dia", &hecha_dia),
         ("tomada_en", &sin_tomar),
     ];
-    let mut faltaban = hijas(l.conexion, id)?;
-    faltaban.retain(|hija| estado == Estado::Hecha && hija.estado != Estado::Hecha);
+    let mut faltaban = descendientes(l.conexion, id)?;
+    faltaban.retain(|(_, hija)| estado == Estado::Hecha && hija.estado != Estado::Hecha);
     cambiar(l, id, &valores)?;
-    for hija in &faltaban {
+    let mut hojas = vec![elemento.hoja.unwrap_or(id)];
+    for (_, hija) in &faltaban {
         cambiar(l, hija.id, &valores)?;
+        hojas.extend(hija.hoja.filter(|hoja| !hojas.contains(hoja)));
     }
-    sincronia::reflejar(l, elemento.padre.unwrap_or(id))?;
+    for hoja in hojas {
+        sincronia::reflejar(l, hoja)?;
+    }
     Ok(faltaban.len())
 }
 
@@ -213,13 +262,20 @@ impl Almacen {
         let titulo = nombre_limpio(titulo)?;
         self.anotar(ahora, |l| {
             let madre = uno(l.conexion, madre)?;
-            if madre.padre.is_some() || madre.es_nota {
-                return Err(ya_es_subtarea(&madre));
+            if madre.es_nota {
+                return Err(Error::NoExiste);
             }
-            let valores: [(&str, &dyn ToSql); 2] =
-                [("padre", &madre.id), ("proyecto", &madre.proyecto)];
+            if madres(l.conexion, &madre)?.len() + 1 >= NIVELES {
+                return Err(ultimo_nivel(&madre));
+            }
+            let hoja = hoja_para(l.conexion, &madre)?;
+            let valores: [(&str, &dyn ToSql); 3] = [
+                ("padre", &madre.id),
+                ("hoja", &hoja),
+                ("proyecto", &madre.proyecto),
+            ];
             let id = insertar(l, &titulo, &valores)?;
-            sincronia::reflejar(l, madre.id)?;
+            sincronia::reflejar(l, hoja)?;
             Ok(id)
         })
     }
@@ -252,7 +308,7 @@ impl Almacen {
         let titulo = en_una_linea(titulo);
         self.solo(ahora, |l| {
             let elemento = uno(l.conexion, id)?;
-            let Some(madre) = elemento.padre else {
+            let Some(hoja) = elemento.hoja else {
                 return cambiar(l, id, &[("titulo", &titulo)]);
             };
             if titulo.is_empty() {
@@ -263,7 +319,7 @@ impl Almacen {
                 id,
                 &[("titulo", &super::casillas::titulo_limpio(&titulo))],
             )?;
-            sincronia::reflejar(l, madre)
+            sincronia::reflejar(l, hoja)
         })
     }
 
@@ -393,37 +449,20 @@ impl Almacen {
         })
     }
 
-    /// Mete una tarea dentro de otra, como subtarea.
+    /// Mete una tarea dentro de otra, como subtarea. Lleva las suyas, si caben.
     pub fn meter(&mut self, id: Id, en: Id, ahora: &Momento) -> Resultado<Deshacer> {
         self.solo(ahora, |l| {
             let (tarea, madre) = (uno(l.conexion, id)?, uno(l.conexion, en)?);
-            let error = if id == en || tarea.es_nota || madre.es_nota {
-                return Err(Error::NoExiste);
-            } else if tarea.padre == Some(en) {
-                format!("Ya está dentro de “{}”", madre.titulo)
-            } else if madre.estado == Estado::Hecha {
-                format!("“{}” ya está hecha", madre.titulo)
-            } else if madre.padre.is_some() {
-                return Err(ya_es_subtarea(&madre));
-            } else if !hijas(l.conexion, id)?.is_empty() {
-                format!(
-                    "“{}” tiene subtareas: no puede ir dentro de otra",
-                    tarea.titulo
-                )
-            } else {
-                String::new()
-            };
-            if !error.is_empty() {
-                return Err(Error::Invalido(error));
-            }
+            let arriba = madres(l.conexion, &madre)?;
+            let suyas = descendientes(l.conexion, id)?;
+            cabe_dentro(&tarea, &suyas, &madre, &arriba)?;
             if tarea.estado == Estado::Proceso {
                 poner_estado(l, id, Estado::Pendiente)?;
             }
-            if tarea.padre.is_some() {
-                sincronia::quitar_linea(l, &tarea)?;
-            }
+            sincronia::arrancar(l, &tarea)?;
             // El título de una subtarea es el de su casilla.
             let titulo = super::casillas::titulo_limpio(&tarea.titulo);
+            let hoja = hoja_para(l.conexion, &madre)?;
             let sin_casilla: Option<usize> = None;
             cambiar(
                 l,
@@ -431,33 +470,49 @@ impl Almacen {
                 &[
                     ("titulo", &titulo),
                     ("padre", &en),
+                    ("hoja", &hoja),
                     ("proyecto", &tarea.proyecto.or(madre.proyecto)),
                     ("casilla", &sin_casilla),
+                    ("subtitulo", &""),
                 ],
             )?;
-            sincronia::reflejar(l, en)
+            if tarea.proyecto.is_none() && madre.proyecto.is_some() {
+                for (_, suya) in suyas.iter().filter(|(_, e)| e.proyecto.is_none()) {
+                    cambiar(l, suya.id, &[("proyecto", &madre.proyecto)])?;
+                }
+            }
+            sincronia::reflejar(l, hoja)?;
+            // En otro nivel, sus casillas pueden volverse subtareas.
+            sincronia::leer_casillas(l, id)
         })
     }
 
-    /// Saca una subtarea: queda como una tarea más.
+    /// Saca una subtarea: queda como una tarea más, con sus subtareas y lo que
+    /// tenía escrito debajo.
     pub fn sacar(&mut self, id: Id, ahora: &Momento) -> Resultado<Deshacer> {
         self.solo(ahora, |l| {
             let tarea = uno(l.conexion, id)?;
             if tarea.padre.is_none() {
                 return Ok(());
             }
-            sincronia::quitar_linea(l, &tarea)?;
+            sincronia::arrancar(l, &tarea)?;
             let (nadie, sin_casilla): (Option<Id>, Option<usize>) = (None, None);
             cambiar(
                 l,
                 id,
                 &[
                     ("padre", &nadie),
+                    ("hoja", &nadie),
                     ("casilla", &sin_casilla),
                     ("subtitulo", &""),
                 ],
             )?;
-            sincronia::leer_casillas(l, id)
+            sincronia::leer_casillas(l, id)?;
+            // Las suyas también suben un nivel: ahora pueden llevar otras.
+            for hija in hijas(l.conexion, id)? {
+                sincronia::leer_casillas(l, hija.id)?;
+            }
+            Ok(())
         })
     }
 
@@ -491,9 +546,13 @@ impl Almacen {
         self.solo(ahora, |l| {
             let tarea = uno(l.conexion, id)?;
             if tarea.padre.is_some() {
-                return Err(ya_es_subtarea(&tarea));
+                return Err(Error::Invalido(format!(
+                    "“{}” es una subtarea: sácala antes",
+                    tarea.titulo
+                )));
             }
-            for suya in [vec![tarea], hijas(l.conexion, id)?].concat() {
+            let suyas = descendientes(l.conexion, id)?.into_iter().map(|(_, e)| e);
+            for suya in std::iter::once(tarea).chain(suyas) {
                 if suya.estado == Estado::Proceso {
                     curso::soltar(l, suya.id)?;
                 }
@@ -511,13 +570,13 @@ impl Almacen {
     pub fn borrar(&mut self, id: Id, ahora: &Momento) -> Resultado<Deshacer> {
         self.solo(ahora, |l| {
             let elemento = uno(l.conexion, id)?;
-            if elemento.padre.is_some() {
-                sincronia::quitar_linea(l, &elemento)?;
+            let mut suyas = vec![elemento];
+            suyas.extend(descendientes(l.conexion, id)?.into_iter().map(|(_, e)| e));
+            sincronia::quitar_lineas(l, &suyas)?;
+            for suya in &suyas {
+                cambiar(l, suya.id, &[("borrado", &true)])?;
             }
-            for hija in hijas(l.conexion, id)? {
-                cambiar(l, hija.id, &[("borrado", &true)])?;
-            }
-            cambiar(l, id, &[("borrado", &true)])
+            Ok(())
         })
     }
 
@@ -570,11 +629,49 @@ impl Almacen {
     }
 }
 
-fn ya_es_subtarea(tarea: &Elemento) -> Error {
+fn ultimo_nivel(tarea: &Elemento) -> Error {
     Error::Invalido(format!(
-        "“{}” ya es una subtarea: no lleva otras adentro",
+        "“{}” ya está en el tercer nivel: no lleva subtareas",
         tarea.titulo
     ))
+}
+
+/// Falla, y dice por qué, si una tarea no puede ir dentro de otra. `suyas` son
+/// sus subtareas y `arriba`, las tareas que contienen a la otra.
+fn cabe_dentro(
+    tarea: &Elemento,
+    suyas: &[(usize, Elemento)],
+    madre: &Elemento,
+    arriba: &[Elemento],
+) -> Resultado<()> {
+    if tarea.id == madre.id || tarea.es_nota || madre.es_nota {
+        return Err(Error::NoExiste);
+    }
+    if tarea.titulo.is_empty() {
+        return Err(Error::TextoVacio);
+    }
+    let hecha = std::iter::once(madre)
+        .chain(arriba)
+        .find(|e| e.estado == Estado::Hecha);
+    let niveles = arriba.len() + 2 + suyas.iter().map(|(abajo, _)| *abajo).max().unwrap_or(0);
+    let error = if tarea.padre == Some(madre.id) {
+        format!("Ya está dentro de “{}”", madre.titulo)
+    } else if arriba.iter().any(|e| e.id == tarea.id) {
+        format!("“{}” ya está dentro de “{}”", madre.titulo, tarea.titulo)
+    } else if let Some(hecha) = hecha {
+        format!("“{}” ya está hecha", hecha.titulo)
+    } else if arriba.len() + 2 > NIVELES {
+        return Err(ultimo_nivel(madre));
+    } else if niveles > NIVELES {
+        let cuantos = if niveles == 4 { "cuatro" } else { "cinco" };
+        format!(
+            "“{}” trae subtareas: dentro de “{}” serían {cuantos} niveles, y caben tres",
+            tarea.titulo, madre.titulo
+        )
+    } else {
+        return Ok(());
+    };
+    Err(Error::Invalido(error))
 }
 
 /// Si la fila existe y no está borrada.

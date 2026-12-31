@@ -1,21 +1,26 @@
 //! En una tarea, cada casilla del texto es una subtarea.
 //!
+//! La *hoja* de una subtarea es la tarea en cuyo texto está su casilla. Una
+//! casilla con sangría debajo de otra es subtarea de esa otra, y las dos tienen
+//! la misma hoja. En el último nivel ya no caben subtareas: ahí las casillas son
+//! solo casillas, y las que cuelgan demasiado adentro quedan como hermanas.
+//!
 //! Hay dos caminos y ninguno llama al otro:
 //!
 //! - [`leer_casillas`]: cambió el texto, y las subtareas lo siguen.
 //! - [`reflejar`]: cambió una subtarea, y el texto la sigue.
 //!
-//! El texto nunca pierde una línea por su cuenta: solo [`quitar_linea`], cuando
-//! alguien borra o saca esa subtarea. Y una línea que se borra escribiendo no
-//! borra su subtarea del todo: queda *suelta*, y vuelve con su fecha y su texto
-//! si la línea vuelve.
+//! El texto nunca pierde una línea por su cuenta: solo [`quitar_lineas`], cuando
+//! alguien borra esa subtarea, y [`arrancar`], cuando se la llevan a otra parte.
+//! Una línea que se borra escribiendo no borra su subtarea del todo: queda
+//! *suelta*, y vuelve con su fecha y su texto si la línea vuelve.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, ToSql};
 
 use super::{
-    Elemento, Estado,
-    casillas::{Casilla, casillas, emparejar},
-    datos::{cambiar, hijas, insertar, uno, varios},
+    Elemento, Estado, NIVELES,
+    casillas::{Casilla, casillas, emparejar, fin_de_lo_que_cuelga},
+    datos::{cambiar, de_la_hoja, insertar, madres, uno, varios},
 };
 use crate::{Id, Momento, Resultado, deshacer::Libreta};
 
@@ -23,21 +28,23 @@ use crate::{Id, Momento, Resultado, deshacer::Libreta};
 struct Suelta {
     id: Id,
     titulo: String,
+    texto: String,
     /// La casilla sigue ahí, sin texto.
     casilla: Option<usize>,
 }
 
-fn sueltas(conexion: &Connection, madre: Id) -> Resultado<Vec<Suelta>> {
+fn sueltas(conexion: &Connection, hoja: Id) -> Resultado<Vec<Suelta>> {
     let sueltas = conexion
         .prepare_cached(
-            "SELECT id, titulo, casilla FROM elementos
-             WHERE padre = ?1 AND borrado = 1 AND soltada = 1 ORDER BY actualizado_en DESC, id",
+            "SELECT id, titulo, texto, casilla FROM elementos
+             WHERE hoja = ?1 AND borrado = 1 AND soltada = 1 ORDER BY actualizado_en DESC, id",
         )?
-        .query_map([madre], |fila| {
+        .query_map([hoja], |fila| {
             Ok(Suelta {
                 id: fila.get(0)?,
                 titulo: fila.get(1)?,
-                casilla: fila.get(2)?,
+                texto: fila.get(2)?,
+                casilla: fila.get(3)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -47,15 +54,14 @@ fn sueltas(conexion: &Connection, madre: Id) -> Resultado<Vec<Suelta>> {
 /// Una subtarea tal como estaba en el texto.
 fn como_casilla(titulo: &str, subtitulo: &str, hecha: bool) -> Casilla {
     Casilla {
-        linea: 0,
-        marca: 0,
-        inicio: 0,
         hecha,
         titulo: titulo.into(),
         subtitulo: subtitulo.into(),
+        ..Casilla::default()
     }
 }
 
+/// Las subtareas que tiene en su propio texto se sueltan con ella.
 fn soltar(
     l: &mut Libreta,
     id: Id,
@@ -76,18 +82,43 @@ fn soltar(
             ("estado", &estado),
             ("casilla", &casilla),
         ],
-    )
+    )?;
+    for suya in de_la_hoja(l.conexion, id)? {
+        soltar(l, suya.id, Some(suya.estado), None)?;
+    }
+    Ok(())
 }
 
-/// Pone las subtareas de una tarea como dice su texto. En una nota o una
-/// subtarea las casillas son solo casillas.
+/// La casilla de la que cuelga, sin contar las que no tienen texto.
+fn cuelga_de(cajas: &[Casilla], sitio: usize) -> Option<usize> {
+    let mut arriba = cajas[sitio].dentro_de;
+    while let Some(cual) = arriba.filter(|cual| cajas[*cual].titulo.is_empty()) {
+        arriba = cajas[cual].dentro_de;
+    }
+    arriba
+}
+
+/// La subtarea que es una casilla del texto.
+#[derive(Clone, Copy)]
+struct Puesta {
+    id: Id,
+    /// Cuántos niveles está por debajo de la hoja.
+    nivel: usize,
+    /// La casilla de la tarea que la contiene, si no es la hoja.
+    de: Option<usize>,
+}
+
+/// Pone las subtareas de una tarea como dice su texto. En una nota, o en el
+/// último nivel, las casillas son solo casillas.
 pub(super) fn leer_casillas(l: &mut Libreta, id: Id) -> Resultado<()> {
-    let madre = uno(l.conexion, id)?;
-    if madre.es_nota || madre.padre.is_some() {
+    let hoja = uno(l.conexion, id)?;
+    // Cuántos niveles caben debajo de ella.
+    let caben = (NIVELES - 1).saturating_sub(madres(l.conexion, &hoja)?.len());
+    if hoja.es_nota || caben == 0 {
         return Ok(());
     }
-    let ahora = casillas(&madre.texto);
-    let vivas = hijas(l.conexion, id)?;
+    let ahora = casillas(&hoja.texto);
+    let vivas = de_la_hoja(l.conexion, id)?;
     if ahora.is_empty() && vivas.is_empty() {
         return Ok(());
     }
@@ -111,9 +142,21 @@ pub(super) fn leer_casillas(l: &mut Libreta, id: Id) -> Resultado<()> {
         .iter()
         .map(|(_, casilla, ..)| casilla.clone())
         .collect();
+    let mut de_ahora = ahora.clone();
+    for (sitio, casilla) in de_ahora.iter_mut().enumerate() {
+        if caben > 1 && cuelga_de(&ahora, sitio).is_some() {
+            casilla.subtitulo.clear();
+        }
+    }
 
     let mut quedan = vec![false; antes.len()];
-    for (sitio, (casilla, pareja)) in ahora.iter().zip(emparejar(&de_antes, &ahora)).enumerate() {
+    let mut puestas: Vec<Option<Puesta>> = Vec::with_capacity(ahora.len());
+    let mut por_leer = Vec::new();
+    for (sitio, (casilla, pareja)) in ahora
+        .iter()
+        .zip(emparejar(&de_antes, &de_ahora))
+        .enumerate()
+    {
         if let Some(i) = pareja {
             quedan[i] = true;
         }
@@ -122,15 +165,42 @@ pub(super) fn leer_casillas(l: &mut Libreta, id: Id) -> Resultado<()> {
             if let Some((id, viva)) = vieja {
                 soltar(l, id, viva.map(|e| e.estado), Some(sitio))?;
             }
+            puestas.push(None);
             continue;
         }
         let vieja = vieja.or_else(|| {
             let i = sueltas
                 .iter()
                 .position(|s| s.casilla.is_none() && s.titulo == casilla.titulo)?;
-            Some((sueltas.remove(i).id, None))
+            Some((sueltas[i].id, None))
         });
-        poner(l, &madre, sitio, casilla, vieja)?;
+        let trae = match vieja {
+            Some((id, Some(_))) => !de_la_hoja(l.conexion, id)?.is_empty(),
+            Some((id, None)) => {
+                let i = sueltas.iter().position(|s| s.id == id);
+                i.is_some_and(|i| tiene_casillas(&sueltas.remove(i).texto))
+                    && !self::sueltas(l.conexion, id)?.is_empty()
+            }
+            None => false,
+        };
+        // Con subtareas en su propio texto no cabe más adentro.
+        let arriba = cuelga_de(&ahora, sitio).filter(|_| !trae);
+        let (nivel, de) = match arriba.and_then(|cual| Some((cual, puestas[cual]?))) {
+            Some((cual, puesta)) if puesta.nivel < caben => (puesta.nivel + 1, Some(cual)),
+            Some((_, puesta)) => (puesta.nivel, puesta.de),
+            None => (1, None),
+        };
+        let madre = de.and_then(|cual| puestas[cual]).map_or(id, |p| p.id);
+        let suya = poner(l, &hoja, madre, sitio, casilla, vieja)?;
+        let igual = matches!(vieja, Some((_, Some(viva))) if viva.padre == Some(madre));
+        if vieja.is_some() && !igual {
+            por_leer.push(suya);
+        }
+        puestas.push(Some(Puesta {
+            id: suya,
+            nivel,
+            de,
+        }));
     }
     for (_, _, id, viva) in antes
         .iter()
@@ -139,17 +209,27 @@ pub(super) fn leer_casillas(l: &mut Libreta, id: Id) -> Resultado<()> {
     {
         soltar(l, *id, viva.map(|e| e.estado), None)?;
     }
+    // Las que volvieron o cambiaron de nivel: las casillas de su propio texto
+    // pueden ser subtareas otra vez.
+    for suya in por_leer {
+        leer_casillas(l, suya)?;
+    }
     Ok(())
+}
+
+fn tiene_casillas(texto: &str) -> bool {
+    casillas(texto).iter().any(|c| !c.titulo.is_empty())
 }
 
 /// Deja una subtarea como su casilla. La crea si no había.
 fn poner(
     l: &mut Libreta,
-    madre: &Elemento,
+    hoja: &Elemento,
+    madre: Id,
     sitio: usize,
     casilla: &Casilla,
     vieja: Option<(Id, Option<&Elemento>)>,
-) -> Resultado<()> {
+) -> Resultado<Id> {
     let viva = vieja.and_then(|(_, viva)| viva);
     let estado = match (casilla.hecha, viva.map(|e| e.estado)) {
         (true, _) => Estado::Hecha,
@@ -162,54 +242,59 @@ fn poner(
     let tomada_en = viva
         .filter(|_| estado == Estado::Proceso)
         .and_then(|e| e.tomada_en);
-    if viva.is_some_and(|e| {
-        e.titulo == casilla.titulo
-            && e.subtitulo == casilla.subtitulo
-            && e.casilla == Some(sitio)
-            && e.estado == estado
-    }) {
-        return Ok(());
+    // El subtítulo ya se ve en la tarea que la contiene.
+    let subtitulo = if madre == hoja.id {
+        casilla.subtitulo.as_str()
+    } else {
+        ""
+    };
+    if let Some(e) = viva
+        && e.titulo == casilla.titulo
+        && e.subtitulo == subtitulo
+        && e.casilla == Some(sitio)
+        && e.estado == estado
+        && e.padre == Some(madre)
+    {
+        return Ok(e.id);
     }
-    let valores: [(&str, &dyn rusqlite::ToSql); 6] = [
+    let valores: [(&str, &dyn ToSql); 8] = [
         ("titulo", &casilla.titulo),
-        ("subtitulo", &casilla.subtitulo),
+        ("subtitulo", &subtitulo),
         ("casilla", &sitio),
         ("estado", &estado),
         ("hecha_dia", &hecha_dia),
         ("tomada_en", &tomada_en),
+        ("padre", &madre),
+        ("hoja", &hoja.id),
     ];
-    let Some((id, _)) = vieja else {
-        let mut todos = valores.to_vec();
-        todos.extend([
-            ("padre", &madre.id as &dyn rusqlite::ToSql),
-            ("proyecto", &madre.proyecto),
-        ]);
-        insertar(l, &casilla.titulo, &todos[1..])?;
-        return Ok(());
-    };
     let mut todos = valores.to_vec();
-    todos.extend([
-        ("borrado", &false as &dyn rusqlite::ToSql),
-        ("soltada", &false),
-    ]);
-    l.escribir("elementos", id, &todos)
+    let Some((id, _)) = vieja else {
+        let proyecto = if madre == hoja.id {
+            hoja.proyecto
+        } else {
+            uno(l.conexion, madre)?.proyecto
+        };
+        todos.push(("proyecto", &proyecto));
+        return insertar(l, &casilla.titulo, &todos[1..]);
+    };
+    todos.extend([("borrado", &false as &dyn ToSql), ("soltada", &false)]);
+    l.escribir("elementos", id, &todos)?;
+    Ok(id)
 }
 
-/// Escribe en el texto de la tarea lo que cambió en sus subtareas: marcas,
-/// títulos y las que aún no tienen línea.
+/// Escribe en el texto de una tarea lo que cambió en las subtareas que están en
+/// él: marcas, títulos y las que aún no tienen línea.
 pub(super) fn reflejar(l: &mut Libreta, id: Id) -> Resultado<()> {
-    let madre = uno(l.conexion, id)?;
-    let suyas = hijas(l.conexion, id)?;
-    if madre.es_nota || suyas.is_empty() {
+    let hoja = uno(l.conexion, id)?;
+    let mut suyas = de_la_hoja(l.conexion, id)?;
+    if hoja.es_nota || suyas.is_empty() {
         return Ok(());
     }
-    let cajas = casillas(&madre.texto);
-    let mut lineas: Vec<String> = madre.texto.split('\n').map(str::to_owned).collect();
-    let mut ultima = None;
-    let mut nuevas = Vec::new();
-    for hija in &suyas {
+    let mut cajas = casillas(&hoja.texto);
+    let mut lineas: Vec<String> = hoja.texto.split('\n').map(str::to_owned).collect();
+    for hija in &mut suyas {
         let Some(caja) = hija.casilla.and_then(|sitio| cajas.get(sitio)) else {
-            nuevas.push(linea(hija));
+            hija.casilla = None;
             continue;
         };
         let linea = &mut lineas[caja.linea];
@@ -222,107 +307,215 @@ pub(super) fn reflejar(l: &mut Libreta, id: Id) -> Resultado<()> {
         if caja.hecha != hecha {
             linea.replace_range(caja.marca..caja.marca + 1, if hecha { "x" } else { " " });
         }
-        ultima = ultima.max(Some(caja.linea));
     }
-    if !nuevas.is_empty() {
-        let sitio = match ultima {
-            Some(linea) => linea + 1,
-            None => {
-                while lineas.last().is_some_and(|linea| linea.trim().is_empty()) {
-                    lineas.pop();
-                }
-                if !lineas.is_empty() {
-                    lineas.push(String::new());
-                }
-                lineas.len()
-            }
+    for i in 0..suyas.len() {
+        if suyas[i].casilla.is_some() {
+            continue;
+        }
+        let puesta = agregar_linea(&mut lineas, &cajas, &suyas, &suyas[i], id);
+        cajas = casillas(&lineas.join("\n"));
+        let Some(sitio) = cajas.iter().position(|caja| caja.linea == puesta) else {
+            continue;
         };
-        lineas.splice(sitio..sitio, nuevas);
+        // Las de más abajo se corren una casilla.
+        for otra in &mut suyas {
+            if let Some(suyo) = otra.casilla.as_mut().filter(|suyo| **suyo >= sitio) {
+                *suyo += 1;
+                cambiar(l, otra.id, &[("casilla", suyo)])?;
+            }
+        }
+        for suelta in sueltas(l.conexion, id)? {
+            if let Some(suyo) = suelta.casilla.filter(|suyo| *suyo >= sitio) {
+                l.escribir("elementos", suelta.id, &[("casilla", &(suyo + 1))])?;
+            }
+        }
+        suyas[i].casilla = Some(sitio);
+        let subtitulo = if suyas[i].padre == Some(id) {
+            cajas[sitio].subtitulo.as_str()
+        } else {
+            ""
+        };
+        cambiar(
+            l,
+            suyas[i].id,
+            &[("casilla", &sitio), ("subtitulo", &subtitulo)],
+        )?;
     }
     let texto = lineas.join("\n");
-    if texto != madre.texto {
+    if texto != hoja.texto {
         cambiar(l, id, &[("texto", &texto)])?;
-        numerar(l, &cajas, &casillas(&texto), &suyas)?;
     }
     Ok(())
 }
 
-fn linea(hija: &Elemento) -> String {
-    let marca = if hija.estado == Estado::Hecha {
+/// Agrega la línea de una subtarea después de la última de sus hermanas y de lo
+/// que cuelga de ella. Devuelve en qué línea quedó.
+fn agregar_linea(
+    lineas: &mut Vec<String>,
+    cajas: &[Casilla],
+    suyas: &[Elemento],
+    nueva: &Elemento,
+    hoja: Id,
+) -> usize {
+    let de = suyas
+        .iter()
+        .find(|e| Some(e.id) == nueva.padre && e.id != hoja)
+        .and_then(|madre| madre.casilla);
+    let hermana = suyas
+        .iter()
+        .filter_map(|e| e.casilla)
+        .filter(|sitio| cuelga_de(cajas, *sitio) == de)
+        .max();
+    let blancos = |linea: &str| linea[..linea.len() - linea.trim_start().len()].to_owned();
+    let (sitio, sangria) = match (hermana, de) {
+        (Some(hermana), _) => {
+            let linea = cajas[hermana].linea;
+            (fin_de_lo_que_cuelga(lineas, linea), blancos(&lineas[linea]))
+        }
+        (None, Some(madre)) => {
+            let linea = cajas[madre].linea;
+            (
+                fin_de_lo_que_cuelga(lineas, linea),
+                blancos(&lineas[linea]) + "  ",
+            )
+        }
+        (None, None) => {
+            while lineas.last().is_some_and(|linea| linea.trim().is_empty()) {
+                lineas.pop();
+            }
+            if !lineas.is_empty() {
+                lineas.push(String::new());
+            }
+            (lineas.len(), String::new())
+        }
+    };
+    let marca = if nueva.estado == Estado::Hecha {
         'x'
     } else {
         ' '
     };
-    format!("- [{marca}] {}", hija.titulo)
+    lineas.insert(sitio, format!("{sangria}- [{marca}] {}", nueva.titulo));
+    sitio
 }
 
-/// Dice a cada subtarea qué casilla es ahora. Las que no tenían se agregaron
-/// juntas, después de la última con subtarea.
-fn numerar(
-    l: &mut Libreta,
-    antes: &[Casilla],
-    ahora: &[Casilla],
-    suyas: &[Elemento],
-) -> Resultado<()> {
-    let tenia = |e: &&Elemento| e.casilla.is_some_and(|sitio| sitio < antes.len());
-    let ultima = suyas.iter().filter(tenia).filter_map(|e| e.casilla).max();
-    let primera_nueva = ultima.map_or(antes.len(), |sitio| sitio + 1);
-    let corridas = ahora.len() - antes.len();
-    let mut siguiente = primera_nueva;
-    for hija in suyas {
-        let sitio = if tenia(&hija) {
-            hija.casilla.unwrap_or_default()
-        } else {
-            siguiente += 1;
-            siguiente - 1
-        };
-        ubicar(l, hija, sitio, &ahora[sitio].subtitulo)?;
+/// Quita de cada texto las líneas de unas subtareas que se borran.
+pub(super) fn quitar_lineas(l: &mut Libreta, borradas: &[Elemento]) -> Resultado<()> {
+    let mut hojas: Vec<Id> = Vec::new();
+    // Si la hoja también se borra, su texto se queda como está.
+    let sigue = |hoja: &Id| borradas.iter().all(|e| e.id != *hoja);
+    for hoja in borradas.iter().filter_map(|e| e.hoja).filter(sigue) {
+        if !hojas.contains(&hoja) {
+            hojas.push(hoja);
+        }
     }
-    if corridas > 0 {
-        for suelta in sueltas(l.conexion, suyas[0].padre.unwrap_or(suyas[0].id))? {
-            if let Some(sitio) = suelta.casilla.filter(|sitio| *sitio >= primera_nueva) {
-                l.escribir("elementos", suelta.id, &[("casilla", &(sitio + corridas))])?;
-            }
+    for hoja in hojas {
+        let suyas = borradas.iter().filter(|e| e.hoja == Some(hoja));
+        let sitios: Vec<usize> = suyas.filter_map(|e| e.casilla).collect();
+        let texto = uno(l.conexion, hoja)?.texto;
+        let cajas = casillas(&texto);
+        let fuera = |numero| {
+            let mut suyas = sitios.iter().filter_map(|sitio| cajas.get(*sitio));
+            suyas.any(|caja| caja.linea == numero)
+        };
+        let quedan: Vec<&str> = texto
+            .split('\n')
+            .enumerate()
+            .filter_map(|(numero, linea)| (!fuera(numero)).then_some(linea))
+            .collect();
+        cambiar(l, hoja, &[("texto", &quedan.join("\n"))])?;
+        correr(l, hoja, &sitios)?;
+    }
+    Ok(())
+}
+
+/// Vuelve a contar las casillas de un texto donde ya no están esas.
+fn correr(l: &mut Libreta, hoja: Id, quitadas: &[usize]) -> Resultado<()> {
+    let nuevo = |sitio: Option<usize>| {
+        let sitio = sitio.filter(|sitio| !quitadas.contains(sitio))?;
+        let antes = quitadas.iter().filter(|quitada| **quitada < sitio).count();
+        (antes > 0).then_some(sitio - antes)
+    };
+    for suya in de_la_hoja(l.conexion, hoja)? {
+        if let Some(sitio) = nuevo(suya.casilla) {
+            cambiar(l, suya.id, &[("casilla", &sitio)])?;
+        }
+    }
+    for suelta in sueltas(l.conexion, hoja)? {
+        if let Some(sitio) = nuevo(suelta.casilla) {
+            l.escribir("elementos", suelta.id, &[("casilla", &sitio)])?;
         }
     }
     Ok(())
 }
 
-fn ubicar(l: &mut Libreta, hija: &Elemento, sitio: usize, subtitulo: &str) -> Resultado<()> {
-    if hija.casilla == Some(sitio) && hija.subtitulo == subtitulo {
-        return Ok(());
-    }
-    cambiar(
-        l,
-        hija.id,
-        &[("casilla", &sitio), ("subtitulo", &subtitulo)],
-    )
-}
-
-/// Quita del texto la línea de una subtarea que se borra o se saca.
-pub(super) fn quitar_linea(l: &mut Libreta, hija: &Elemento) -> Resultado<()> {
-    let (Some(id), Some(sitio)) = (hija.padre, hija.casilla) else {
+/// Quita la línea de una subtarea que se va a otra parte. Lo que colgaba de ella
+/// pasa a su propio texto, con sus subtareas.
+pub(super) fn arrancar(l: &mut Libreta, hija: &Elemento) -> Resultado<()> {
+    let (Some(hoja), Some(sitio)) = (hija.hoja, hija.casilla) else {
         return Ok(());
     };
-    let madre = uno(l.conexion, id)?;
-    let cajas = casillas(&madre.texto);
+    let texto = uno(l.conexion, hoja)?.texto;
+    let cajas = casillas(&texto);
     let Some(caja) = cajas.get(sitio) else {
         return Ok(());
     };
-    let mut lineas: Vec<&str> = madre.texto.split('\n').collect();
-    lineas.remove(caja.linea);
-    cambiar(l, id, &[("texto", &lineas.join("\n"))])?;
-    for otra in hijas(l.conexion, id)? {
-        if let Some(suyo) = otra.casilla.filter(|suyo| *suyo > sitio) {
-            cambiar(l, otra.id, &[("casilla", &(suyo - 1))])?;
+    let mut lineas: Vec<&str> = texto.split('\n').collect();
+    let mut fin = fin_de_lo_que_cuelga(&lineas, caja.linea);
+    let adentro = |fin: usize| {
+        let dentro = |c: &&Casilla| caja.linea < c.linea && c.linea < fin;
+        cajas.iter().filter(dentro).count()
+    };
+    // Las que cuelgan de una del último nivel no son suyas, sino hermanas.
+    let ajenas = de_la_hoja(l.conexion, hoja)?.into_iter().any(|e| {
+        let suya = e
+            .casilla
+            .is_some_and(|c| sitio < c && c <= sitio + adentro(fin));
+        suya && e.padre != Some(hija.id)
+    });
+    if ajenas {
+        fin = caja.linea + 1;
+    }
+    let cuantas = adentro(fin);
+    let bloque: Vec<&str> = lineas.drain(caja.linea..fin).skip(1).collect();
+    cambiar(l, hoja, &[("texto", &lineas.join("\n"))])?;
+
+    let mut propio = uno(l.conexion, hija.id)?.texto;
+    let ya = casillas(&propio).len();
+    if bloque.iter().any(|linea| !linea.trim().is_empty()) {
+        propio.truncate(propio.trim_end().len());
+        if !propio.is_empty() {
+            propio.push_str("\n\n");
+        }
+        propio.push_str(&sin_sangria(&bloque));
+        cambiar(l, hija.id, &[("texto", &propio)])?;
+    }
+    let pasa = |suyo: &Option<usize>| suyo.filter(|s| sitio < *s && *s <= sitio + cuantas);
+    let vivas = de_la_hoja(l.conexion, hoja)?;
+    let vivas = vivas.iter().map(|e| (e.id, e.casilla));
+    let sin_texto = sueltas(l.conexion, hoja)?;
+    let sin_texto = sin_texto.iter().map(|s| (s.id, s.casilla));
+    for (id, suyo) in vivas.chain(sin_texto).collect::<Vec<_>>() {
+        if let Some(suyo) = pasa(&suyo) {
+            let nuevo = ya + suyo - sitio - 1;
+            l.escribir("elementos", id, &[("hoja", &hija.id), ("casilla", &nuevo)])?;
         }
     }
-    for suelta in sueltas(l.conexion, id)? {
-        if let Some(suyo) = suelta.casilla.filter(|suyo| *suyo > sitio) {
-            l.escribir("elementos", suelta.id, &[("casilla", &(suyo - 1))])?;
-        }
-    }
-    Ok(())
+    let quitadas: Vec<usize> = (sitio..=sitio + cuantas).collect();
+    correr(l, hoja, &quitadas)
+}
+
+/// Unas líneas sin la sangría que tienen todas ni los blancos del comienzo.
+fn sin_sangria(lineas: &[&str]) -> String {
+    let con_algo = |linea: &&&str| !linea.trim().is_empty();
+    let blancos = |linea: &str| linea.chars().take_while(|c| c.is_whitespace()).count();
+    let sobra = lineas.iter().filter(con_algo).map(|l| blancos(l)).min();
+    let sobra = sobra.unwrap_or(0);
+    let limpias: Vec<String> = lineas
+        .iter()
+        .skip_while(|linea| linea.trim().is_empty())
+        .map(|linea| linea.chars().skip(sobra).collect())
+        .collect();
+    limpias.join("\n")
 }
 
 /// Al deshacer un cambio se conserva lo que se escribió después: las subtareas
@@ -334,13 +527,18 @@ pub(crate) fn releer(conexion: &Connection, id: Id, ahora: &Momento) -> Resultad
     Ok(())
 }
 
-/// Crea las subtareas que falten en las tareas que llegan de una migración.
+/// Pone las subtareas como dice el texto en las tareas que llegan de una
+/// migración: primero en las de arriba, que deciden el nivel de las demás.
 pub(crate) fn reparar(conexion: &Connection) -> Resultado<()> {
     let ahora = Momento::ahora();
     let mut l = Libreta::nueva(conexion, &ahora);
-    let con_casillas = "es_nota = 0 AND padre IS NULL AND instr(texto, '] ') > 0";
-    for tarea in varios(conexion, con_casillas, [])? {
-        leer_casillas(&mut l, tarea.id)?;
+    for nivel in ["padre IS NULL", "padre IS NOT NULL"] {
+        let con_casillas = format!("es_nota = 0 AND {nivel} AND instr(texto, '] ') > 0");
+        for tarea in varios(conexion, &con_casillas, [])? {
+            if super::datos::existe(conexion, tarea.id)? {
+                leer_casillas(&mut l, tarea.id)?;
+            }
+        }
     }
     Ok(())
 }

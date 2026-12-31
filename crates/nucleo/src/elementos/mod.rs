@@ -23,11 +23,20 @@ pub use datos::Hallazgo;
 pub(crate) use datos::cambiar_de_grupo;
 pub(crate) use sincronia::{releer, reparar};
 
-pub(crate) const MIGRACIONES: &[Migracion] = &[Migracion {
-    nombre: "elementos/0001_inicial",
-    sql: include_str!("0001_inicial.sql"),
-    paso: Some(migrar::desde_tareas_y_notas),
-}];
+pub(crate) const MIGRACIONES: &[Migracion] = &[
+    Migracion {
+        nombre: "elementos/0001_inicial",
+        sql: include_str!("0001_inicial.sql"),
+        paso: Some(migrar::desde_tareas_y_notas),
+    },
+    Migracion::sql(
+        "elementos/0002_tres_niveles",
+        include_str!("0002_tres_niveles.sql"),
+    ),
+];
+
+/// Tarea, subtarea y subtarea de esta.
+pub const NIVELES: usize = 3;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Estado {
@@ -176,6 +185,9 @@ pub struct Elemento {
     pub en_notas: bool,
     /// La tarea que la contiene, si es una subtarea.
     pub padre: Option<Id>,
+    /// En una subtarea, la tarea en cuyo texto está su casilla: la que la
+    /// contiene o una de más arriba.
+    pub hoja: Option<Id>,
     pub proyecto: Option<Id>,
     pub carpeta: Option<Id>,
     pub estado: Estado,
@@ -189,9 +201,9 @@ pub struct Elemento {
     pub tomada_en: Option<DateTime<Utc>>,
     /// Su lugar en «Mi orden».
     pub orden: i64,
-    /// En una subtarea, qué casilla del texto de su tarea es, desde 0.
+    /// En una subtarea, qué casilla del texto de su `hoja` es, desde 0.
     pub casilla: Option<usize>,
-    /// En una subtarea, el subtítulo donde está su casilla.
+    /// El subtítulo donde está su casilla. Vacío si va debajo de otra casilla.
     pub subtitulo: String,
     pub creada_en: DateTime<Utc>,
 }

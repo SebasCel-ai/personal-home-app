@@ -24,7 +24,7 @@ use std::{
 
 use crate::texto::{plegar, plegar_letra};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Casilla {
     /// Número de línea, desde 0.
     pub linea: usize,
@@ -37,6 +37,11 @@ pub struct Casilla {
     pub titulo: String,
     /// El último subtítulo que hay encima, sin signos.
     pub subtitulo: String,
+    /// Dos espacios o una tabulación por nivel, como en el editor.
+    pub nivel: usize,
+    /// La casilla de la que cuelga: la más cercana de arriba con menos sangría.
+    /// Ya no cuelga de ella si en medio hay algo escrito sin esa sangría.
+    pub dentro_de: Option<usize>,
 }
 
 /// Todas las casillas del texto, en orden. Las de un bloque de código son
@@ -45,11 +50,15 @@ pub fn casillas(texto: &str) -> Vec<Casilla> {
     let lineas: Vec<&str> = texto.split('\n').collect();
     let codigo = lineas_de_codigo(&lineas);
     let mut subtitulo = String::new();
-    let mut encontradas = Vec::new();
+    let mut encontradas: Vec<Casilla> = Vec::new();
+    // Las casillas de las que puede colgar la línea siguiente, con su nivel.
+    let mut abiertas: Vec<(usize, usize)> = Vec::new();
     for (numero, linea) in lineas.iter().enumerate() {
-        if codigo[numero] {
+        if codigo[numero] || linea.trim().is_empty() {
             continue;
         }
+        let suyo = nivel(linea);
+        abiertas.retain(|(_, nivel)| *nivel < suyo);
         if es_titulo(linea) {
             subtitulo = pelar(linea);
         } else if let Some((marca, hecha)) = leer_linea(linea) {
@@ -60,10 +69,39 @@ pub fn casillas(texto: &str) -> Vec<Casilla> {
                 hecha,
                 titulo: titulo_limpio(&linea[marca + 3..]),
                 subtitulo: subtitulo.clone(),
+                nivel: suyo,
+                dentro_de: abiertas.last().map(|(cual, _)| *cual),
             });
+            abiertas.push((encontradas.len() - 1, suyo));
         }
     }
     encontradas
+}
+
+/// La sangría de una línea, en niveles.
+pub(crate) fn nivel(linea: &str) -> usize {
+    let blancos = linea.chars().take_while(|c| c.is_whitespace());
+    blancos
+        .map(|c| if c == '\t' { 2 } else { 1 })
+        .sum::<usize>()
+        / 2
+}
+
+/// La línea que sigue a todo lo que cuelga de `linea`, con más sangría que ella.
+pub(crate) fn fin_de_lo_que_cuelga<T: AsRef<str>>(lineas: &[T], linea: usize) -> usize {
+    let suyo = nivel(lineas[linea].as_ref());
+    let mut fin = linea + 1;
+    for (numero, otra) in lineas.iter().enumerate().skip(linea + 1) {
+        let otra = otra.as_ref();
+        if otra.trim().is_empty() {
+            continue;
+        }
+        if nivel(otra) <= suyo {
+            break;
+        }
+        fin = numero + 1;
+    }
+    fin
 }
 
 /// `- [ ] texto`, con `-`, `*` o `+` y sangría. Devuelve el byte de la marca y si
