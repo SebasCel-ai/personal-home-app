@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::{DiasSemana, Rutina};
+use super::{DiasSemana, Repeticion, Rutina, repeticion::Columnas};
 use crate::{
     Almacen, Deshacer, Error, Id, Momento, Resultado,
     deshacer::Libreta,
@@ -19,15 +19,24 @@ fn leer(conexion: &Connection) -> Resultado<Vec<Rutina>> {
         let (rutina, dia) = fila?;
         hechas.entry(rutina).or_default().insert(dia);
     }
-    let mut historial: HashMap<Id, BTreeMap<NaiveDate, DiasSemana>> = HashMap::new();
+    let mut historial: HashMap<Id, BTreeMap<NaiveDate, Repeticion>> = HashMap::new();
     let mut consulta = conexion.prepare_cached(
-        "SELECT habito_id, desde, dias_semana FROM habitos_dias WHERE borrado = 0",
+        "SELECT habito_id, desde, dias_semana, tipo, cada, inicio, del_mes
+         FROM habitos_dias WHERE borrado = 0",
     )?;
     for fila in consulta.query_map([], |fila| {
-        Ok((fila.get(0)?, fila.get(1)?, DiasSemana(fila.get(2)?)))
+        let desde = fila.get(1)?;
+        let columnas = Columnas {
+            dias: fila.get(2)?,
+            tipo: fila.get(3)?,
+            cada: fila.get(4)?,
+            inicio: fila.get(5)?,
+            del_mes: fila.get(6)?,
+        };
+        Ok((fila.get(0)?, desde, columnas.leer(desde)))
     })? {
-        let (rutina, desde, dias) = fila?;
-        historial.entry(rutina).or_default().insert(desde, dias);
+        let (rutina, desde, regla) = fila?;
+        historial.entry(rutina).or_default().insert(desde, regla);
     }
     let rutinas = conexion
         .prepare_cached(
@@ -36,14 +45,20 @@ fn leer(conexion: &Connection) -> Resultado<Vec<Rutina>> {
         )?
         .query_map([], |fila| {
             let id = fila.get(0)?;
+            let historial: BTreeMap<_, _> = historial.remove(&id).unwrap_or_default();
+            let dias = DiasSemana(fila.get(2)?);
             Ok(Rutina {
                 id,
                 nombre: fila.get(1)?,
-                dias: DiasSemana(fila.get(2)?),
+                repite: historial
+                    .values()
+                    .next_back()
+                    .copied()
+                    .unwrap_or(dias.into()),
                 hora: fila.get(3)?,
                 texto: fila.get(4)?,
                 proceso_dia: fila.get(5)?,
-                historial: historial.remove(&id).unwrap_or_default(),
+                historial,
                 hechas: hechas.remove(&id).unwrap_or_default(),
             })
         })?
@@ -112,30 +127,33 @@ fn marcar(l: &mut Libreta, id: Id, dia: NaiveDate, hecha: bool) -> Resultado<()>
     Ok(())
 }
 
-/// Los días que valen desde hoy.
-fn anotar_dias(l: &mut Libreta, rutina: Id, dias: DiasSemana) -> Resultado<()> {
+/// Cómo se repite desde hoy.
+fn anotar_repeticion(l: &mut Libreta, rutina: Id, regla: Repeticion) -> Resultado<()> {
     // La primera fila de las rutinas más viejas lleva el id de la rutina.
     let guardada: Option<Id> = l
         .conexion
         .prepare_cached("SELECT id FROM habitos_dias WHERE habito_id = ?1 AND desde = ?2")?
         .query_row(params![rutina, l.ahora.dia], |fila| fila.get(0))
         .optional()?;
-    let valores: [(&str, &dyn rusqlite::ToSql); 2] =
-        [("dias_semana", &dias.0), ("borrado", &false)];
+    let columnas = Columnas::from(regla);
+    let mut valores: Vec<(&str, &dyn rusqlite::ToSql)> = vec![
+        ("dias_semana", &columnas.dias),
+        ("tipo", &columnas.tipo),
+        ("cada", &columnas.cada),
+        ("inicio", &columnas.inicio),
+        ("del_mes", &columnas.del_mes),
+        ("borrado", &false),
+    ];
     if let Some(id) = guardada {
         return l.escribir("habitos_dias", id, &valores);
     }
     let id = Id::de_clave(&format!("habito_dias:{rutina}:{}", l.ahora.dia));
     let desde = l.ahora.dia;
-    l.insertar(
-        "habitos_dias",
-        id,
-        &[
-            ("habito_id", &rutina),
-            ("desde", &desde),
-            ("dias_semana", &dias.0),
-        ],
-    )
+    valores.extend([
+        ("habito_id", &rutina as &dyn rusqlite::ToSql),
+        ("desde", &desde),
+    ]);
+    l.insertar("habitos_dias", id, &valores)
 }
 
 impl Almacen {
@@ -148,14 +166,13 @@ impl Almacen {
     pub fn crear_rutina(
         &mut self,
         nombre: &str,
-        dias: DiasSemana,
+        repite: impl Into<Repeticion>,
         hora: Option<NaiveTime>,
         ahora: &Momento,
     ) -> Resultado<(Id, Deshacer)> {
         let nombre = nombre_limpio(nombre)?;
-        if dias.vacio() {
-            return Err(Error::invalido("Elige al menos un día."));
-        }
+        let regla = repite.into();
+        regla.revisar()?;
         let repetida = plegar(&nombre);
         if self
             .rutinas()?
@@ -176,13 +193,13 @@ impl Almacen {
                 id,
                 &[
                     ("nombre", &nombre),
-                    ("dias_semana", &dias.0),
+                    ("dias_semana", &Columnas::from(regla).dias),
                     ("hora", &hora),
                     ("orden", &orden),
                     ("creado_en", &ahora.utc),
                 ],
             )?;
-            anotar_dias(l, id, dias)?;
+            anotar_repeticion(l, id, regla)?;
             Ok(id)
         })
     }
@@ -197,19 +214,21 @@ impl Almacen {
         self.solo(ahora, |l| l.cambiar("habitos", id, &[("nombre", &nombre)]))
     }
 
-    /// Los días nuevos cuentan desde hoy; el pasado queda como estaba.
-    pub fn poner_dias_rutina(
+    /// Vale desde hoy; el pasado queda como estaba.
+    pub fn repetir_rutina(
         &mut self,
         id: Id,
-        dias: DiasSemana,
+        repite: impl Into<Repeticion>,
         ahora: &Momento,
     ) -> Resultado<Deshacer> {
-        if dias.vacio() {
-            return Err(Error::invalido("Deja al menos un día"));
-        }
+        let regla = repite.into();
+        regla
+            .revisar()
+            .map_err(|_| Error::invalido("Deja al menos un día"))?;
         self.solo(ahora, |l| {
-            l.cambiar("habitos", id, &[("dias_semana", &dias.0)])?;
-            anotar_dias(l, id, dias)?;
+            let dias = Columnas::from(regla).dias;
+            l.cambiar("habitos", id, &[("dias_semana", &dias)])?;
+            anotar_repeticion(l, id, regla)?;
             if una(l.conexion, id)?.toca(ahora.dia) {
                 Ok(())
             } else {
@@ -248,7 +267,13 @@ impl Almacen {
             if hecha && dia == ahora.dia {
                 soltar(l, id)?;
             }
-            marcar(l, id, dia, hecha)
+            marcar(l, id, dia, hecha)?;
+            // Con un día pasado se pueden cumplir las de esta semana.
+            let rutina = una(l.conexion, id)?;
+            if rutina.en_proceso(ahora.dia) && !rutina.toca(ahora.dia) {
+                soltar(l, id)?;
+            }
+            Ok(())
         })
     }
 

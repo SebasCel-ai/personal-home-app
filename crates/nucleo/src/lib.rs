@@ -35,5 +35,5 @@ pub use id::Id;
 pub use momento::Momento;
 pub use pomodoro::Pomodoro;
 pub use proyectos::Proyecto;
-pub use rutinas::{DiasSemana, Rutina};
+pub use rutinas::{DiasSemana, Repeticion, Rutina};
 pub use texto::plegar;

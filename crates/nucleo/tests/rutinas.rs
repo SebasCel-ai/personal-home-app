@@ -35,7 +35,7 @@ fn cambiar_los_dias_no_toca_el_pasado() {
     let mut a = almacen();
     let id = crear(&mut a, "Inglés", DiasSemana::LUNES_A_VIERNES, -7);
     a.marcar_rutina(id, dia(-7), true, &hoy()).unwrap();
-    a.poner_dias_rutina(id, DiasSemana::de(&[Weekday::Sat]), &hoy())
+    a.repetir_rutina(id, DiasSemana::de(&[Weekday::Sat]), &hoy())
         .unwrap();
     let r = leer(&a);
     assert_eq!(r.estado(dia(-8), dia(0)), EstadoDia::NoToca);
@@ -44,10 +44,7 @@ fn cambiar_los_dias_no_toca_el_pasado() {
     assert_eq!(r.estado(dia(0), dia(0)), EstadoDia::NoToca);
     assert!(r.toca(dia(5)));
     assert_eq!(r.del_mes(dia(0)), (1, 5));
-    assert!(
-        a.poner_dias_rutina(id, DiasSemana::de(&[]), &hoy())
-            .is_err()
-    );
+    assert!(a.repetir_rutina(id, DiasSemana::de(&[]), &hoy()).is_err());
 }
 
 #[test]
@@ -72,7 +69,7 @@ fn terminarla_la_saca_de_en_proceso_y_tomarla_la_desmarca() {
     assert!(a.en_proceso(&hoy()).unwrap().is_empty());
     a.tomar(id, &hoy()).unwrap();
     assert!(!leer(&a).hecha(dia(0)));
-    a.poner_dias_rutina(id, DiasSemana::FIN_DE_SEMANA, &hoy())
+    a.repetir_rutina(id, DiasSemana::FIN_DE_SEMANA, &hoy())
         .unwrap();
     assert!(a.en_proceso(&hoy()).unwrap().is_empty());
 }
