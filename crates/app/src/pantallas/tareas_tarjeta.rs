@@ -2,7 +2,7 @@
 //! marcarla como hecha.
 
 use chrono::NaiveDate;
-use nucleo::{Elemento, Estado, Fecha, Id};
+use nucleo::{Elemento, Estado, Fecha, Id, elementos::reglas};
 
 use crate::{contexto::Contexto, formato};
 
@@ -27,16 +27,73 @@ pub fn titulo(tarea: &Elemento) -> &str {
     }
 }
 
-/// "1/4", o nada si no tiene subtareas.
-pub fn cuenta(subtareas: &[&Elemento]) -> String {
-    if subtareas.is_empty() {
+/// Mete una tarea dentro de otra y lo dice.
+pub fn meter(ctx: &Contexto, id: Id, en: Id) {
+    let hecho = ctx.cambiar(|almacen, ahora| {
+        let nombres = (almacen.elemento(id)?.titulo, almacen.elemento(en)?.titulo);
+        Ok((nombres, almacen.meter(id, en, ahora)?))
+    });
+    if let Some(((suyo, otro), cambio)) = hecho {
+        ctx.avisar_deshacer(format!("“{suyo}” quedó dentro de “{otro}”"), cambio);
+    }
+}
+
+/// Saca una subtarea y lo dice.
+pub fn sacar(ctx: &Contexto, id: Id) {
+    let hecho = ctx.cambiar(|almacen, ahora| {
+        let nombre = almacen.elemento(id)?.titulo;
+        Ok((nombre, almacen.sacar(id, ahora)?))
+    });
+    if let Some((nombre, cambio)) = hecho {
+        ctx.avisar_deshacer(format!("“{nombre}” ya no hace parte de otra"), cambio);
+    }
+}
+
+/// "1/4", o nada si no hay ninguna.
+pub fn cuenta(tareas: &[&Elemento]) -> String {
+    if tareas.is_empty() {
         return String::new();
     }
-    let hechas = subtareas
-        .iter()
-        .filter(|e| e.estado == Estado::Hecha)
-        .count();
-    format!("{hechas}/{}", subtareas.len())
+    let hechas = tareas.iter().filter(|e| e.estado == Estado::Hecha).count();
+    format!("{hechas}/{}", tareas.len())
+}
+
+/// Las subtareas de una tarea y las de ellas, como se ven en una lista.
+pub struct Rama<'a> {
+    /// 0 o, si está dentro de otra subtarea, 1.
+    pub nivel: usize,
+    pub tarea: &'a Elemento,
+    /// El subtítulo que empieza en ella, o nada.
+    pub empieza: &'a str,
+}
+
+pub fn ramas(elementos: &[Elemento], de: Id) -> Vec<Rama<'_>> {
+    let mut anterior = "";
+    reglas::arbol(elementos, de)
+        .into_iter()
+        .map(|(nivel, tarea)| {
+            let empieza = if nivel == 0 && tarea.subtitulo != anterior {
+                anterior = &tarea.subtitulo;
+                anterior
+            } else {
+                ""
+            };
+            Rama {
+                nivel,
+                tarea,
+                empieza,
+            }
+        })
+        .collect()
+}
+
+/// Las hechas y el total, con las subtareas de sus subtareas.
+pub fn cuenta_de(elementos: &[Elemento], de: Id) -> String {
+    let todas: Vec<_> = reglas::arbol(elementos, de)
+        .into_iter()
+        .map(|(_, tarea)| tarea)
+        .collect();
+    cuenta(&todas)
 }
 
 /// Con su aviso, si con ella se terminaron sus subtareas.

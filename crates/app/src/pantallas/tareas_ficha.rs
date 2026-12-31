@@ -5,20 +5,20 @@ use std::{
     rc::Rc,
 };
 
-use nucleo::{Almacen, Elemento, Estado, Fecha, Id, Momento, Resultado, elementos::reglas};
+use nucleo::{
+    Almacen, Elemento, Estado, Fecha, Id, Momento, Resultado,
+    elementos::{NIVELES, reglas},
+};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
 
 use super::{
-    tareas_selector::{Cambio, Campo, Selectores, nombre_proyecto, piezas},
-    tareas_tarjeta::{alternar, cambiar_estado, cuando, cuenta, titulo},
+    tareas_selector::{Cambio, Campo, Selectores, nombre_proyecto, pieza_madre, piezas},
+    tareas_tarjeta::{alternar, cambiar_estado, cuando, cuenta_de, meter, ramas, sacar, titulo},
     texto,
 };
 use crate::{
     DatosFicha, DatosTareas, OpcionMenu, PiezaSelector, Seccion, SubtareaFicha, VentanaPrincipal,
-    contexto::Contexto,
-    formato,
-    modelos::igualar,
-    papeles::{self, Papel, Papeles},
+    contexto::Contexto, formato, modelos::igualar,
 };
 
 const CAMPOS: [Campo; 4] = [
@@ -35,7 +35,6 @@ struct Interior {
     ctx: Contexto,
     ventana: Weak<VentanaPrincipal>,
     selectores: Selectores,
-    papeles: Papeles,
     abierta: Cell<Option<Id>>,
     /// El título que se mostró, para no pisar lo que se está escribiendo.
     titulo: RefCell<Option<(Id, String)>>,
@@ -111,53 +110,39 @@ impl Ficha {
         );
         datos.set_hecha(tarea.estado == Estado::Hecha);
         datos.set_en_proceso(tarea.estado == Estado::Proceso);
-        igualar(
-            &i.piezas,
-            piezas(&CAMPOS, &detalles(tarea), &proyectos, hoy),
-        );
+        let suyas = piezas(&CAMPOS, &detalles(tarea), &proyectos, hoy);
+        igualar(&i.piezas, suyas.into_iter().chain([pieza_madre(madre)]));
         let choque = choque(tarea, madre, &subtareas);
         let (arreglo, choca) = choque.map(|c| (c.arreglo(), c.dice)).unwrap_or_default();
         datos.set_choca(choca.into());
         datos.set_arreglo(arreglo.into());
-        datos.set_cuenta(cuenta(&subtareas).into());
-        let mut anterior = "";
-        let filas: Vec<_> = subtareas
-            .iter()
-            .map(|sub| {
-                let empieza = !sub.subtitulo.is_empty() && sub.subtitulo != anterior;
-                anterior = &sub.subtitulo;
+        datos.set_cuenta(cuenta_de(&elementos, tarea.id).into());
+        let familia = reglas::Familia::de(&elementos);
+        datos.set_lleva_subtareas(familia.nivel(tarea) + 1 < NIVELES);
+        let filas: Vec<_> = ramas(&elementos, tarea.id)
+            .into_iter()
+            .map(|rama| {
+                let sub = rama.tarea;
                 let otro = proyectos
                     .iter()
                     .find(|p| Some(p.id) == sub.proyecto && sub.proyecto != tarea.proyecto);
                 SubtareaFicha {
                     id: texto(Some(sub.id)),
                     titulo: titulo(sub).into(),
-                    subtitulo: if empieza {
-                        sub.subtitulo.as_str().into()
-                    } else {
-                        SharedString::default()
-                    },
+                    subtitulo: rama.empieza.into(),
+                    nivel: rama.nivel as i32,
                     hecha: sub.estado == Estado::Hecha,
                     proyecto: otro.map(nombre_proyecto).unwrap_or_default().into(),
                     puntos: sub.friccion.map_or(0, |f| f.nivel().into()),
                     fecha: cuando(sub, hoy).into(),
                     vencida: sub.vencida(hoy),
-                    pasada: sub.se_pasa_de(tarea),
+                    pasada: familia.madre(sub).is_some_and(|m| sub.se_pasa_de(m)),
                 }
             })
             .collect();
         igualar(&i.subtareas, filas);
         igualar(&i.opciones, opciones(madre));
-        i.papeles.poner(
-            papeles::FICHA,
-            Papel {
-                id: tarea.id,
-                es_rutina: false,
-                texto: &tarea.texto,
-                sin_casillas: madre.is_none(),
-                tamano: 15.0,
-            },
-        );
+
         ventana
             .global::<DatosTareas>()
             .set_abierta(texto(Some(tarea.id)));
@@ -182,13 +167,18 @@ impl Ficha {
     fn cambiar(&self, cambio: Cambio) {
         self.con(|ctx, id| match cambio {
             Cambio::Estado(estado) => cambiar_estado(ctx, id, estado),
+            Cambio::Madre(Some(madre)) => meter(ctx, id, madre),
+            Cambio::Madre(None) => sacar(ctx, id),
+            Cambio::Hija(hija) => meter(ctx, hija, id),
             otro => {
                 ctx.cambiar(|almacen, ahora| match otro {
                     Cambio::Proyecto(proyecto) => almacen.poner_proyecto(id, proyecto, ahora),
                     Cambio::Friccion(friccion) => almacen.poner_friccion(id, friccion, ahora),
                     Cambio::Fecha(fecha) => almacen.poner_fecha(id, fecha, ahora),
                     Cambio::Hora(hora) => almacen.poner_hora(id, hora, ahora),
-                    Cambio::Estado(_) => Ok(Default::default()),
+                    Cambio::Estado(_) | Cambio::Madre(_) | Cambio::Hija(_) => {
+                        Ok(Default::default())
+                    }
                 });
             }
         });
@@ -222,15 +212,7 @@ impl Ficha {
 
     fn elegir_opcion(&self, opcion: &str) {
         self.con(|ctx, id| match opcion {
-            "sacar" => {
-                ctx.cambiar(|almacen, ahora| almacen.sacar(id, ahora));
-            }
-            "notas" => {
-                let listo = ctx.cambiar(|almacen, ahora| almacen.mostrar_en_notas(id, ahora));
-                if listo.is_some() {
-                    ctx.ir(Seccion::Notas, Some(id));
-                }
-            }
+            "sacar" => sacar(ctx, id),
             "nota" => {
                 let cambio = ctx.cambiar(|almacen, ahora| almacen.volver_nota(id, ahora));
                 if let Some(cambio) = cambio {
@@ -269,6 +251,21 @@ impl Ficha {
         });
     }
 
+    /// El texto de una subtarea se abre igual, aunque no salga en la lista.
+    fn abrir_nota(&self) {
+        self.con(|ctx, id| {
+            let listo = ctx.cambiar(|almacen, ahora| {
+                if almacen.elemento(id)?.padre.is_none() {
+                    almacen.mostrar_en_notas(id, ahora)?;
+                }
+                Ok(())
+            });
+            if listo.is_some() {
+                ctx.ir(Seccion::Notas, Some(id));
+            }
+        });
+    }
+
     fn empezar(&self) {
         self.con(|ctx, id| {
             if ctx.tomar(id) {
@@ -278,17 +275,11 @@ impl Ficha {
     }
 }
 
-pub fn conectar(
-    ctx: &Contexto,
-    ventana: &VentanaPrincipal,
-    selectores: &Selectores,
-    papeles: &Papeles,
-) -> Ficha {
+pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal, selectores: &Selectores) -> Ficha {
     let ficha = Ficha(Rc::new(Interior {
         ctx: ctx.clone(),
         ventana: ventana.as_weak(),
         selectores: selectores.clone(),
-        papeles: papeles.clone(),
         abierta: Cell::default(),
         titulo: RefCell::default(),
         escribiendo: Cell::default(),
@@ -301,13 +292,18 @@ pub fn conectar(
     datos.set_subtareas(ModelRc::from(ficha.0.subtareas.clone()));
     datos.set_opciones(ModelRc::from(ficha.0.opciones.clone()));
 
+    // Los de las propiedades y el de unir, que sale de otro sitio.
+    for de in ["ficha", "union"] {
+        let f = ficha.clone();
+        let leer = move |almacen: &Almacen| {
+            let tarea = f.abierta().map(|id| almacen.elemento(id)).transpose()?;
+            Ok(tarea.as_ref().map(detalles))
+        };
+        let f = ficha.clone();
+        selectores.registrar(de, leer, move |cambio| f.cambiar(cambio));
+    }
     let f = ficha.clone();
-    let leer = move |almacen: &Almacen| {
-        let tarea = f.abierta().map(|id| almacen.elemento(id)).transpose()?;
-        Ok(tarea.as_ref().map(detalles))
-    };
-    let f = ficha.clone();
-    selectores.registrar("ficha", leer, move |cambio| f.cambiar(cambio));
+    selectores.con_tarea(move || f.abierta());
 
     // Solo se llega con una tarea abierta a Tareas; las demás la cierran.
     for seccion in [
@@ -358,6 +354,8 @@ pub fn conectar(
     datos.on_agregar_subtarea(move |titulo| f.agregar_subtarea(&titulo));
     let f = ficha.clone();
     datos.on_empezar(move || f.empezar());
+    let f = ficha.clone();
+    datos.on_abrir_nota(move || f.abrir_nota());
     ficha
 }
 
@@ -388,10 +386,7 @@ fn opciones(madre: Option<&Elemento>) -> Vec<OpcionMenu> {
     };
     let mut lista = match madre {
         Some(madre) => vec![opcion("sacar", format!("Sacar de “{}”", madre.titulo))],
-        None => vec![
-            opcion("notas", "Abrir en Notas".into()),
-            opcion("nota", "Dejar solo como nota".into()),
-        ],
+        None => vec![opcion("nota", "Dejar solo como nota".into())],
     };
     lista.push(opcion("borrar", "Borrar".into()));
     lista

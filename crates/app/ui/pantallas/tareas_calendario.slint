@@ -204,6 +204,17 @@ component FilaAgenda inherits Rectangle {
             alignment: stretch;
             cross-axis-line-alignment: start;
             for tarea in root.dia.tareas: BarraTarea {
+                // Dentro de la fila, con el borde del panel.
+                property <length> en-x: 89px + self.x;
+                property <length> en-y: 11px + self.y;
+                function medir() {
+                    DatosTablero.medida-barra(tarea.clave, self.en-x, self.en-y, self.width, self.height);
+                }
+                init => { self.medir(); }
+                changed en-x => { self.medir(); }
+                changed en-y => { self.medir(); }
+                changed width => { self.medir(); }
+                changed barra => { self.medir(); }
                 height: 26px;
                 horizontal-stretch: 0;
                 max-width: min(caja.width, self.preferred-width);

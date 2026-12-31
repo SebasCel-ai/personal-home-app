@@ -2,8 +2,8 @@ import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
 import { Campo, Chico, Etiqueta, Marca, Menu, Mono, Primario, Pulsable, Texto } from "../componentes.slint";
-import { Editor, Editores } from "../papeles.slint";
-import { DatosFicha, DatosTareas, SubtareaFicha } from "tareas_datos.slint";
+
+import { DatosFicha, DatosSelector, DatosTareas, SubtareaFicha } from "tareas_datos.slint";
 import { Escribe, Flecha, Fuera, GloboSelector, PuntosFriccion, Selectores } from "tareas_selector.slint";
 
 // Un botón de texto sin borde. Lo que lleve al lado va como hijo.
@@ -79,7 +79,7 @@ component FilaSubtarea inherits VerticalLayout {
         background: abrir.encima || marca.encima || zona.has-hover ? #141414 : transparent;
         zona := TouchArea { }
         HorizontalLayout {
-            padding-left: 8px;
+            padding-left: 8px + root.subtarea.nivel * 26px;
             padding-right: 8px;
             spacing: 10px;
             VerticalLayout {
@@ -179,7 +179,7 @@ component Choque inherits Rectangle {
 // derecha. Se abre con `DatosTareas.abrir`.
 export component FichaTarea inherits Rectangle {
     property <bool> abierta: DatosFicha.abierta;
-    property <bool> con-menu: menu.abierto;
+    property <bool> con-menu: menu.abierto || union.abierto;
     property <float> entra: 0;
 
     init => {
@@ -330,7 +330,7 @@ export component FichaTarea inherits Rectangle {
                         padding-bottom: 14px;
                         Choque { }
                     }
-                    if DatosFicha.madre == "": VerticalLayout {
+                    if DatosFicha.lleva-subtareas: VerticalLayout {
                         HorizontalLayout {
                             height: 18px;
                             spacing: 10px;
@@ -348,48 +348,64 @@ export component FichaTarea inherits Rectangle {
                                 x: -8px;
                                 width: parent.width + 16px;
                                 for subtarea in DatosFicha.subtareas: FilaSubtarea { subtarea: subtarea; }
-                                Escribe {
-                                    pista: "+ Subtarea";
-                                    nombre: "Agregar subtarea";
-                                    letra: 14px;
-                                    aire-izquierda: 36px;
-                                    texto <=> DatosFicha.nueva-subtarea;
-                                    aceptado(texto) => { DatosFicha.agregar-subtarea(texto); }
+                                HorizontalLayout {
+                                    Escribe {
+                                        horizontal-stretch: 1;
+                                        pista: "+ Subtarea";
+                                        nombre: "Agregar subtarea";
+                                        letra: 14px;
+                                        aire-izquierda: 36px;
+                                        texto <=> DatosFicha.nueva-subtarea;
+                                        aceptado(texto) => { DatosFicha.agregar-subtarea(texto); }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Orden {
+                                            texto: "Unir tarea";
+                                            nombre: "Unir una tarea que ya existe";
+                                            accessible-expandable: true;
+                                            accessible-expanded: union.abierto;
+                                            pulsado => {
+                                                union.desde = self.absolute-position.y + self.height + 6px
+                                                    - foco.absolute-position.y;
+                                                DatosSelector.abrir("union", "hija");
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
-                    HorizontalLayout {
-                        height: 46px;
-                        padding-top: 20px;
-                        padding-bottom: 8px;
-                        Rotulo { text: "Nota"; }
-                    }
-                    hoja := Editor {
-                        cual: 1;
-                        visible-desde: -zona.content-y - self.y;
-                        visible-alto: zona.visible-height;
-                        mostrar(y, alto) => {
-                            zona.content-y = Editores.desplazar(
-                                zona.content-y, zona.visible-height, zona.content-height, self.y, y, alto);
                         }
                     }
                 }
             }
             HorizontalLayout {
                 padding-top: 14px;
-                alignment: end;
+                VerticalLayout {
+                    alignment: center;
+                    Orden {
+                        texto: "Abrir nota";
+                        pulsado => { DatosFicha.abrir-nota(); }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
                 Primario {
                     texto: DatosFicha.en-proceso ? "Ver en Home" : "Empezar";
                     pulsado => { DatosFicha.empezar(); }
                 }
             }
         }
-        if menu.abierto: Fuera { }
+        if root.con-menu: Fuera { }
         menu := GloboSelector {
             x: 25px;
             y: botones.y + botones.height + 6px;
             de: "ficha";
+        }
+        // Sale de su botón, o más arriba si no cabe.
+        union := GloboSelector {
+            in-out property <length> desde;
+            x: parent.width - 25px - self.width;
+            y: max(10px, min(self.desde, parent.height - 10px - self.height));
+            de: "union";
         }
         // Mientras sale no estorba: el toque llega a lo de abajo.
         if !root.abierta: TouchArea {

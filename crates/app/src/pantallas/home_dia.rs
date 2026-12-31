@@ -1,9 +1,7 @@
 //! Qué tareas salen en cada día de la tira de Home. Funciones puras.
 
-use std::collections::HashMap;
-
 use chrono::NaiveDate;
-use nucleo::{Elemento, Estado, Fecha, Id};
+use nucleo::{Elemento, Estado, Fecha, elementos::reglas::Familia};
 
 /// En la tira, hoy es 0, los seis días que siguen son 1 a 6 y al final van las
 /// que no tienen fecha.
@@ -20,20 +18,20 @@ pub struct Dias<'a> {
 
 impl<'a> Dias<'a> {
     pub fn de(elementos: &'a [Elemento], hoy: NaiveDate) -> Self {
-        let todos: HashMap<Id, &Elemento> = elementos.iter().map(|e| (e.id, e)).collect();
+        let familia = Familia::de(elementos);
         let mut dias = Self::default();
         for tarea in elementos {
-            let madre = tarea.padre.and_then(|id| todos.get(&id).copied());
-            if tarea.es_nota || madre.is_some_and(|m| m.es_nota) {
+            let madres: Vec<&Elemento> = familia.madres(tarea).collect();
+            if tarea.es_nota || madres.iter().any(|m| m.es_nota) {
                 continue;
             }
             if tarea.estado == Estado::Hecha {
-                if madre.is_none() && tarea.hecha_dia == Some(hoy) {
+                if madres.is_empty() && tarea.hecha_dia == Some(hoy) {
                     dias.hechas.push(tarea);
                 }
                 continue;
             }
-            for lugar in lugares(tarea, madre, hoy) {
+            for lugar in lugares(tarea, &madres, hoy) {
                 dias.por_dia[lugar].push(tarea);
             }
         }
@@ -61,10 +59,10 @@ impl<'a> Dias<'a> {
 }
 
 /// Dónde sale una tarea sin terminar. La de varios días sale en todos.
-fn lugares(tarea: &Elemento, madre: Option<&Elemento>, hoy: NaiveDate) -> Vec<usize> {
+fn lugares(tarea: &Elemento, madres: &[&Elemento], hoy: NaiveDate) -> Vec<usize> {
     let en_curso = tarea.estado == Estado::Proceso;
     // Una subtarea sin fecha va con su tarea.
-    if madre.is_some() && tarea.fecha == Fecha::Sin && !en_curso {
+    if !madres.is_empty() && tarea.fecha == Fecha::Sin && !en_curso {
         return Vec::new();
     }
     let faltan = |dia: NaiveDate| (dia - hoy).num_days();
@@ -73,15 +71,18 @@ fn lugares(tarea: &Elemento, madre: Option<&Elemento>, hoy: NaiveDate) -> Vec<us
         None => Some(SIN_FECHA),
         Some(dia) => usize::try_from(faltan(dia)).ok().filter(|d| *d < SIN_FECHA),
     };
-    // Tampoco se repite el mismo día en que ya se ve su tarea.
-    if let (Some(madre), Some(lugar), false) = (madre, primero, en_curso) {
+    // Tampoco se repite el mismo día en que ya se ve una que la contiene.
+    if let (Some(lugar), false) = (primero, en_curso) {
         let dia = hoy + chrono::Days::new(lugar as u64);
-        let se_ve = if lugar == 0 {
-            madre.para_hoy(hoy)
-        } else {
-            madre.toca(dia, dia)
+        let se_ve = |madre: &&Elemento| {
+            let toca = if lugar == 0 {
+                madre.para_hoy(hoy)
+            } else {
+                madre.toca(dia, dia)
+            };
+            madre.estado != Estado::Hecha && toca
         };
-        if madre.estado != Estado::Hecha && se_ve {
+        if madres.iter().any(se_ve) {
             return Vec::new();
         }
     }
@@ -97,7 +98,7 @@ fn lugares(tarea: &Elemento, madre: Option<&Elemento>, hoy: NaiveDate) -> Vec<us
 #[cfg(test)]
 mod pruebas {
     use chrono::{Days, Local, TimeZone};
-    use nucleo::{Almacen, Detalles, Friccion, Momento};
+    use nucleo::{Almacen, Detalles, Friccion, Id, Momento};
 
     use super::*;
 

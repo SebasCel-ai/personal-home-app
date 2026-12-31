@@ -21,11 +21,14 @@ use std::{
 use chrono::{Days, NaiveDate};
 use nucleo::{
     Almacen, Elemento, EnProceso, Estado, Friccion, Id, Momento, Proyecto, Resultado, Rutina,
-    elementos::{casillas::casillas, reglas},
+    elementos::{NIVELES, casillas::casillas, reglas},
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::rutinas_frase::al_lado;
+use super::{
+    rutinas_frase::al_lado,
+    tareas_tarjeta::{cuenta_de, ramas},
+};
 use crate::{
     DatosHome, DiaHome, FilaHome, NombreDia, RutinaHome, SubtareaHome, SugerenciaHome,
     VentanaPrincipal,
@@ -329,8 +332,9 @@ impl Home {
                 (None, Some(_)) => String::new(),
                 (None, None) => "Nota".into(),
             };
-            let hijas = reglas::subtareas(&datos.elementos, id);
-            (de_tarea(tarea), de_donde, proyecto, hijas)
+            let familia = reglas::Familia::de(&datos.elementos);
+            let papel = de_tarea(tarea, familia.nivel(tarea));
+            (papel, de_donde, proyecto, ramas(&datos.elementos, id))
         } else if let Some(rutina) = datos.rutina(id) {
             (de_rutina(rutina), "Nota".into(), None, Vec::new())
         } else {
@@ -349,22 +353,18 @@ impl Home {
         let con_texto = sueltas.iter().filter(|c| !c.titulo.is_empty());
         let (total, hechas) = con_texto
             .map(|c| c.hecha)
-            .chain(hijas.iter().map(|t| t.estado == Estado::Hecha))
+            .chain(hijas.iter().map(|r| r.tarea.estado == Estado::Hecha))
             .fold((0, 0), |(n, si), hecha| (n + 1, si + i32::from(hecha)));
         ui.set_pasos(total);
         ui.set_pasos_hechos(hechas);
-        let mut anterior = "";
         igualar(
             &self.0.subtareas,
-            hijas.iter().map(|t| {
-                let nuevo = t.subtitulo != anterior;
-                anterior = &t.subtitulo;
-                SubtareaHome {
-                    id: t.id.to_string().into(),
-                    nombre: nombre(&t.titulo),
-                    subtitulo: if nuevo { &t.subtitulo } else { "" }.into(),
-                    hecha: t.estado == Estado::Hecha,
-                }
+            hijas.iter().map(|rama| SubtareaHome {
+                id: rama.tarea.id.to_string().into(),
+                nombre: nombre(&rama.tarea.titulo),
+                subtitulo: rama.empieza.into(),
+                hecha: rama.tarea.estado == Estado::Hecha,
+                nivel: rama.nivel as i32,
             }),
         );
     }
@@ -482,13 +482,11 @@ fn en_proceso(id: Id, datos: &Datos) -> Option<FilaHome> {
     }
     let tarea = datos.tarea(id)?;
     let ayer = tarea.vencida(datos.hoy);
-    let hijas = reglas::subtareas(&datos.elementos, id);
-    let hechas = hijas.iter().filter(|t| t.estado == Estado::Hecha).count();
     let lado = match tarea.hora {
         _ if ayer => "ayer".into(),
         Some(hora) => formato::hora(hora),
-        None if elegida || hijas.is_empty() => String::new(),
-        None => format!("{hechas}/{}", hijas.len()),
+        None if elegida => String::new(),
+        None => cuenta_de(&datos.elementos, id),
     };
     Some(FilaHome {
         elegida,
@@ -498,12 +496,13 @@ fn en_proceso(id: Id, datos: &Datos) -> Option<FilaHome> {
     })
 }
 
-fn de_tarea(tarea: &Elemento) -> Papel<'_> {
+/// En el último nivel las casillas no son subtareas, así que se ven en la nota.
+fn de_tarea(tarea: &Elemento, nivel: usize) -> Papel<'_> {
     Papel {
         id: tarea.id,
         es_rutina: false,
         texto: &tarea.texto,
-        sin_casillas: tarea.padre.is_none(),
+        sin_casillas: nivel + 1 < NIVELES,
         tamano: 14.0,
     }
 }

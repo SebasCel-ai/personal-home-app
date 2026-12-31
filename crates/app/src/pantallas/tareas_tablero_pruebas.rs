@@ -9,7 +9,9 @@ use slint::{
     platform::{Key, PointerEventButton, WindowEvent},
 };
 
-use super::tareas_pruebas::{con_ejemplo, crear, dia, elementos, escribir, leer, por_titulo};
+use super::tareas_pruebas::{
+    con_ejemplo, con_parches, crear, dia, elementos, escribir, leer, por_titulo,
+};
 use crate::{
     Arrastre, BarraTareas, DatosTablero, DatosTareas, Seccion, TarjetaTareas, pruebas::App,
 };
@@ -343,6 +345,121 @@ fn en_el_mes_se_mueve_y_el_dia_lleva_a_su_semana() {
     app.tocar(numero.0, numero.1);
     assert_eq!(datos.get_vista(), "semana");
     assert!(datos.get_movido() && se_ve(&app, "Una"));
+}
+
+/// El medio de una barra, en la ventana.
+fn medio(barra: &BarraTareas) -> (f32, f32) {
+    let (x, y) = (barra.x + barra.ancho / 2.0, barra.y + barra.alto / 2.0);
+    (ZONA.0 + x, ZONA.1 + y)
+}
+
+#[test]
+fn una_sin_fecha_con_subtareas_se_une_desde_el_tablero() {
+    let app = con_parches(1280);
+    app.ctx.ir(Seccion::Tareas, None);
+    app.pasar(Duration::from_millis(400));
+    assert!(!se_ve(&app, "Moon v0.1.0"));
+    let datos = app.ventana.global::<DatosTareas>();
+    app.guardar("sin-fecha-apagada");
+    // La llave «Sin fecha», después de los dos menús.
+    app.tocar(710.0, 39.0);
+    assert!(datos.get_sin_fecha());
+    app.pasar(Duration::from_millis(400));
+    app.guardar("sin-fecha");
+    let version = tarjeta(&app, "Moon v0.1.0");
+    let en_medio = (
+        ZONA.0 + version.x + 60.0,
+        ZONA.1 + version.y + version_alto(&app) / 2.0,
+    );
+    tomar(&app, asa(&tarjeta(&app, "Parches")), en_medio);
+    assert!(tarjeta(&app, "Moon v0.1.0").recibe);
+    app.guardar("sin-fecha-mete");
+    soltar(&app, en_medio);
+    let parches = por_titulo(&app, "Parches");
+    assert_eq!(parches.padre, Some(por_titulo(&app, "Moon v0.1.0").id));
+    assert_eq!(tarjeta(&app, "Moon v0.1.0").cuenta, "1/3");
+
+    // Al pasarla a otra columna toma la fecha de los días que se miran.
+    let pendientes = columna(&app, Estado::Pendiente.clave(), 400.0);
+    arrastrar(&app, asa(&tarjeta(&app, "Moon v0.1.0")), pendientes);
+    let version = || por_titulo(&app, "Moon v0.1.0").fecha;
+    assert_eq!(version(), Fecha::Entrega(dia(0)));
+    assert_eq!(app.aviso().unwrap().0, "Queda para hoy");
+    let libres = columna(&app, "sin-fecha", 400.0);
+    arrastrar(&app, asa(&tarjeta(&app, "Moon v0.1.0")), libres);
+    assert_eq!(version(), Fecha::Sin);
+    // Con «Todas» ya se ven: la llave sobra.
+    datos.invoke_elegir_rango("todas".into());
+    assert!(!datos.get_puede_sin_fecha());
+    let columnas = app.ventana.global::<DatosTablero>().get_columnas();
+    assert_eq!(columnas.row_count(), 3);
+}
+
+/// Lo que mide una tarjeta con un solo dato debajo del nombre.
+fn version_alto(app: &App) -> f32 {
+    let datos = app.ventana.global::<DatosTablero>();
+    let agregar = datos.get_columnas().row_data(0).unwrap().agregar_y;
+    agregar - 4.0 - 1.0 - tarjeta(app, "Moon v0.1.0").y
+}
+
+#[test]
+fn soltar_en_una_barra_de_la_semana_la_mete_dentro() {
+    se_mete_en_la_barra("semana");
+}
+
+#[test]
+fn soltar_en_una_barra_del_mes_la_mete_dentro() {
+    se_mete_en_la_barra("mes");
+}
+
+fn se_mete_en_la_barra(vista: &str) {
+    let app = con_tablero(1280, |almacen| {
+        let lunes = super::tareas_selector::lunes(dia(0));
+        let fecha = Fecha::rango(lunes, lunes + chrono::Days::new(4));
+        crear(almacen, "Viaje", fecha);
+        crear(almacen, "Una", Fecha::Entrega(dia(0)));
+    });
+    app.ventana.global::<DatosTareas>().invoke_ver(vista.into());
+    app.pasar(Duration::from_millis(400));
+    let desde = if vista == "semana" {
+        asa(&tarjeta(&app, "Una"))
+    } else {
+        medio(&barra(&app, "Una"))
+    };
+    let viaje = medio(&barra(&app, "Viaje"));
+    tomar(&app, desde, viaje);
+    assert!(barra(&app, "Viaje").recibe);
+    app.guardar(&format!("mete-barra-{vista}"));
+    soltar(&app, viaje);
+    assert!(!barra(&app, "Viaje").recibe);
+    let suya = por_titulo(&app, "Una").padre;
+    assert_eq!(suya, Some(por_titulo(&app, "Viaje").id));
+}
+
+#[test]
+fn soltar_en_una_tarea_de_la_agenda_la_mete_dentro() {
+    let (app, una, otra) = con_dos(640);
+    let lunes = semana(&app);
+    let hoy = (dia(0) - lunes).num_days() as usize;
+    let datos = app.ventana.global::<DatosTablero>();
+    let clave = |id: Id| format!("{id}@{}", dia(0));
+    datos.invoke_tomar(clave(una).into(), 200.0, 200.0, 60.0, 26.0, 210.0, 210.0);
+    // La segunda de la fila de hoy: después de los 89 de su nombre.
+    let fila = 112.0 + 1.0 + hoy as f32 * 49.0;
+    let recibe = || {
+        let dias = datos.get_dias().row_data(hoy).unwrap();
+        let suya = dias.tareas.iter().find(|b| b.id == otra.to_string());
+        suya.unwrap().recibe
+    };
+    let puesta = (0..500).step_by(4).find(|x| {
+        datos.invoke_mover(84.0 + 89.0 + *x as f32, fila + 24.0);
+        recibe()
+    });
+    assert!(puesta.is_some(), "ninguna respondió");
+    app.guardar("mete-barra-agenda");
+    datos.invoke_soltar();
+    app.pasar(Duration::from_millis(400));
+    assert_eq!(leer(&app, una).padre, Some(otra));
 }
 
 #[test]

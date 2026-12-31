@@ -34,7 +34,7 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
     home::conectar(ctx, ventana, &papeles);
     pomodoro::conectar(ctx, ventana);
     let selectores = tareas_selector::conectar(ctx, ventana);
-    tareas::conectar(ctx, ventana, &papeles, &selectores);
+    tareas::conectar(ctx, ventana, &selectores);
     notas::conectar(ctx, ventana, &papeles, &selectores);
     proyectos::conectar(ctx, ventana);
     rutinas::conectar(ctx, ventana);

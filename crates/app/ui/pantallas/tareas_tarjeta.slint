@@ -271,9 +271,10 @@ export component CuerpoBarra inherits Rectangle {
 
     border-width: 1px;
     border-radius: 6px;
-    border-color: root.encima ? Tema.borde-luz
+    border-color: root.encima || root.barra.recibe ? Tema.borde-luz
         : root.barra.hecha ? #2A2A2A : root.barra.vencida ? Tema.borde-ayer : rgba(108, 140, 255, 0.42);
-    background: root.barra.hecha ? #121212 : root.barra.vencida ? #2A1210 : Tema.fondo-acento;
+    background: root.barra.recibe ? Tema.borde-luz
+        : root.barra.hecha ? #121212 : root.barra.vencida ? #2A1210 : Tema.fondo-acento;
     preferred-width: letras.preferred-width + 2 * (root.aire + 1px);
 
     letras := Texto {
@@ -282,7 +283,8 @@ export component CuerpoBarra inherits Rectangle {
         width: parent.width - 2 * self.x;
         height: 100%;
         text: root.barra.texto;
-        color: root.barra.hecha ? Tema.texto-suave : root.barra.vencida ? Tema.ayer : #EEF1FF;
+        color: root.barra.recibe ? #0A0F24
+            : root.barra.hecha ? Tema.texto-suave : root.barra.vencida ? Tema.ayer : #EEF1FF;
         font-size: 12px;
         accessible-role: none;
     }
@@ -295,6 +297,15 @@ export component BarraTarea inherits CuerpoBarra {
     accessible-label: root.barra.texto;
     accessible-action-default => { DatosTareas.abrir(root.barra.id); }
 
+    if root.barra.recibe: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-width: 3px;
+        border-color: rgba(108, 140, 255, 0.22);
+        border-radius: 9px;
+    }
     if teclas.has-focus: Rectangle {
         x: -4px;
         y: -4px;

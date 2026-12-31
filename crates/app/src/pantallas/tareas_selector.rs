@@ -2,6 +2,9 @@
 //! ficha, y sirven a cualquier pantalla: `registrar` dice de dónde se leen los
 //! valores y a dónde van los cambios.
 
+#[path = "tareas_unir.rs"]
+mod unir;
+
 use std::{cell::RefCell, rc::Rc};
 
 use chrono::{Datelike, Days, NaiveDate, NaiveTime, Timelike};
@@ -13,6 +16,8 @@ use slint::{
     ComponentHandle, LogicalPosition, ModelRc, SharedString, Timer, VecModel,
     platform::{Key, PointerEventButton, WindowEvent},
 };
+
+use unir::{Como, candidatas};
 
 use super::texto;
 use crate::{
@@ -29,10 +34,21 @@ pub enum Campo {
     Proyecto,
     Friccion,
     Fecha,
+    /// De qué tarea hace parte.
+    Madre,
+    /// Una que ya existe, para meterla dentro.
+    Hija,
 }
 
 impl Campo {
-    const TODOS: [Self; 4] = [Self::Estado, Self::Proyecto, Self::Friccion, Self::Fecha];
+    const TODOS: [Self; 6] = [
+        Self::Estado,
+        Self::Proyecto,
+        Self::Friccion,
+        Self::Fecha,
+        Self::Madre,
+        Self::Hija,
+    ];
 
     fn clave(self) -> &'static str {
         match self {
@@ -40,6 +56,8 @@ impl Campo {
             Self::Proyecto => "proyecto",
             Self::Friccion => "friccion",
             Self::Fecha => "fecha",
+            Self::Madre => "madre",
+            Self::Hija => "hija",
         }
     }
 
@@ -49,6 +67,8 @@ impl Campo {
             Self::Proyecto => "Proyecto",
             Self::Friccion => "Fricción",
             Self::Fecha => "Fecha",
+            Self::Madre => "Parte de",
+            Self::Hija => "Unir tarea",
         }
     }
 }
@@ -63,6 +83,10 @@ pub enum Cambio {
     Fecha(Fecha),
     /// Sin fecha, la hora es de hoy.
     Hora(Option<NaiveTime>),
+    /// Hace parte de esa tarea, o de ninguna.
+    Madre(Option<Id>),
+    /// Esa pasa a ser subtarea suya.
+    Hija(Id),
 }
 
 impl Cambio {
@@ -84,6 +108,8 @@ impl Cambio {
                     detalles.fecha = Fecha::Entrega(hoy);
                 }
             }
+            // Solo las ofrece la ficha, que ya tiene su tarea.
+            Self::Madre(_) | Self::Hija(_) => {}
         }
     }
 }
@@ -115,6 +141,10 @@ struct Abierto {
 struct Interior {
     duenios: RefCell<Vec<Duenio>>,
     abierto: RefCell<Option<Abierto>>,
+    /// La tarea que se une con otra.
+    tarea: RefCell<Option<Box<dyn Fn() -> Option<Id>>>>,
+    /// Lo que se escribe para encontrar la otra.
+    busca: RefCell<String>,
 }
 
 /// Se puede clonar: todas las copias son los mismos menús.
@@ -137,6 +167,11 @@ impl Selectores {
             leer: Box::new(leer),
             poner: Rc::new(poner),
         });
+    }
+
+    /// Cuál es la tarea de `Campo::Madre` y `Campo::Hija`.
+    pub fn con_tarea(&self, tarea: impl Fn() -> Option<Id> + 'static) {
+        self.interior.tarea.replace(Some(Box::new(tarea)));
     }
 
     pub fn esta_abierto(&self) -> bool {
@@ -165,6 +200,7 @@ impl Selectores {
                 .leer(|almacen, _| (duenios[de].leer)(almacen))
                 .flatten();
             let Some(detalles) = leido else { return };
+            self.interior.busca.take();
             self.interior.abierto.replace(Some(Abierto {
                 de,
                 campo,
@@ -213,6 +249,11 @@ impl Selectores {
             },
             Campo::Proyecto => Cambio::Proyecto(id.parse().ok()),
             Campo::Friccion => Cambio::Friccion(id.parse().ok().and_then(Friccion::de_nivel)),
+            Campo::Madre => Cambio::Madre(id.parse().ok()),
+            Campo::Hija => match id.parse() {
+                Ok(id) => Cambio::Hija(id),
+                Err(_) => return,
+            },
             Campo::Fecha => return,
         });
     }
@@ -300,10 +341,20 @@ impl Selectores {
             igualar(&modelos.dias, dias(&abierto, &detalles, &elementos, hoy));
         } else {
             let proyectos = almacen.proyectos()?;
-            igualar(
-                &modelos.opciones,
-                opciones(abierto.campo, &detalles, &proyectos),
-            );
+            let como = match abierto.campo {
+                Campo::Madre => Some(Como::Madre),
+                Campo::Hija => Some(Como::Hija),
+                _ => None,
+            };
+            let tarea = self.interior.tarea.borrow();
+            let tarea = tarea.as_ref().and_then(|tarea| tarea());
+            let opciones = if let Some((como, tarea)) = como.zip(tarea) {
+                let busca = self.interior.busca.borrow();
+                candidatas(&almacen.elementos()?, &proyectos, tarea, como, &busca)
+            } else {
+                opciones(abierto.campo, &detalles, &proyectos)
+            };
+            igualar(&modelos.opciones, opciones);
         }
         datos.set_de(duenios[abierto.de].de.into());
         datos.set_campo(abierto.campo.clave().into());
@@ -340,6 +391,11 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) -> Selectores {
     });
     let s = selectores.clone();
     datos.on_elegir(move |id| s.elegir(&id));
+    let s = selectores.clone();
+    datos.on_buscar(move |busca| {
+        s.interior.busca.replace(busca.into());
+        s.ctx.refrescar();
+    });
     let s = selectores.clone();
     datos.on_crear_proyecto(move |nombre| s.crear_proyecto(&nombre));
     let s = selectores.clone();
@@ -428,6 +484,7 @@ pub fn piezas(
                     .unwrap_or_default()
                     .into(),
                 Campo::Fecha => fecha_dicha(detalles, hoy),
+                Campo::Madre | Campo::Hija => String::new(),
             };
             let (nombre, vacia) = (campo.nombre(), valor.is_empty());
             PiezaSelector {
@@ -450,6 +507,32 @@ pub fn piezas(
             }
         })
         .collect()
+}
+
+/// El botón que dice de qué tarea hace parte.
+pub fn pieza_madre(madre: Option<&Elemento>) -> PiezaSelector {
+    let nombre = Campo::Madre.nombre();
+    let Some(madre) = madre else {
+        return PiezaSelector {
+            campo: Campo::Madre.clave().into(),
+            nombre: nombre.into(),
+            texto: format!("+ {nombre}").into(),
+            vacia: true,
+            puntos: 0,
+        };
+    };
+    // El botón no se encoge: un nombre largo se corta.
+    let mut corto: String = madre.titulo.chars().take(24).collect();
+    if corto.len() < madre.titulo.len() {
+        corto = format!("{}…", corto.trim_end());
+    }
+    PiezaSelector {
+        campo: Campo::Madre.clave().into(),
+        nombre: format!("{nombre}: {}", madre.titulo).into(),
+        texto: format!("De {corto}").into(),
+        vacia: false,
+        puntos: 0,
+    }
 }
 
 pub fn nombre_estado(estado: Estado) -> &'static str {
@@ -495,6 +578,7 @@ fn opciones(campo: Campo, detalles: &Detalles, proyectos: &[Proyecto]) -> Vec<Op
         nombre: nombre.into(),
         elegida,
         puntos,
+        ..OpcionSelector::default()
     };
     match campo {
         Campo::Estado => Estado::TODOS
@@ -531,7 +615,7 @@ fn opciones(campo: Campo, detalles: &Detalles, proyectos: &[Proyecto]) -> Vec<Op
                 0,
             )])
             .collect(),
-        Campo::Fecha => Vec::new(),
+        Campo::Fecha | Campo::Madre | Campo::Hija => Vec::new(),
     }
 }
 
@@ -598,7 +682,7 @@ fn rapidas(abierto: &Abierto, detalles: &Detalles, hoy: NaiveDate) -> Vec<Opcion
             id: rapida.clave().into(),
             nombre: rapida.nombre().into(),
             elegida: rapida != Rapida::Quitar && detalles.fecha == rapida.fecha(hoy),
-            puntos: 0,
+            ..OpcionSelector::default()
         })
         .collect()
 }

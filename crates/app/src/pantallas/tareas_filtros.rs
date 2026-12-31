@@ -1,10 +1,11 @@
 //! Qué tareas van en el tablero, en qué columna y en qué orden, y cuáles en
 //! cada día del calendario.
 
-use std::collections::HashMap;
-
 use chrono::{Days, NaiveDate};
-use nucleo::{Detalles, Elemento, Estado, Fecha, Friccion, Id, Proyecto, elementos::reglas};
+use nucleo::{
+    Detalles, Elemento, Estado, Fecha, Friccion, Id, Proyecto,
+    elementos::reglas::{self, Familia},
+};
 
 use super::tareas_selector::{
     esta_semana, lunes, nombre_estado, nombre_friccion, nombre_proyecto, proxima_semana,
@@ -95,6 +96,8 @@ pub enum Destino {
     Estado(Estado),
     Friccion(Option<Friccion>),
     Proyecto(Option<Id>),
+    /// La columna de las que no tienen fecha, al lado de las demás.
+    SinFecha,
 }
 
 impl Destino {
@@ -106,6 +109,7 @@ impl Destino {
             }
             Self::Proyecto(Some(id)) => format!("proyecto-{id}"),
             Self::Proyecto(None) => "sin-proyecto".into(),
+            Self::SinFecha => "sin-fecha".into(),
         }
     }
 
@@ -114,6 +118,7 @@ impl Destino {
             Self::Estado(estado) => tarea.estado == estado,
             Self::Friccion(friccion) => tarea.friccion == friccion,
             Self::Proyecto(proyecto) => tarea.proyecto == proyecto,
+            Self::SinFecha => tarea.fecha == Fecha::Sin,
         }
     }
 
@@ -133,6 +138,7 @@ impl Destino {
             }
             Self::Friccion(friccion) => detalles.friccion = friccion,
             Self::Proyecto(proyecto) => detalles.proyecto = proyecto,
+            Self::SinFecha => detalles.fecha = Fecha::Sin,
         }
         detalles
     }
@@ -144,6 +150,31 @@ pub struct Filtros {
     pub grupo: Grupo,
     /// Solo las de ese proyecto.
     pub proyecto: Option<Id>,
+    /// Que también se vean, aparte, las que no tienen fecha.
+    pub sin_fecha: bool,
+}
+
+impl Filtros {
+    /// En esos días no se ven ya las que no tienen fecha.
+    pub fn puede_sin_fecha(&self) -> bool {
+        !matches!(self.rango, Rango::Todas | Rango::Sin)
+    }
+
+    pub fn con_sin_fecha(&self) -> bool {
+        self.sin_fecha && self.puede_sin_fecha()
+    }
+
+    /// La fecha que toma una tarea al pasar de la columna sin fecha a esa. En
+    /// proceso y hecha se ven sin ella.
+    pub fn fecha_al_pasar(&self, tarea: &Elemento, a: Destino, hoy: NaiveDate) -> Option<Fecha> {
+        let sale =
+            self.con_sin_fecha() && tarea.fecha == Fecha::Sin && tarea.estado == Estado::Pendiente;
+        let sin_ella = matches!(
+            a,
+            Destino::SinFecha | Destino::Estado(Estado::Proceso | Estado::Hecha)
+        );
+        (sale && !sin_ella).then(|| self.rango.fecha(hoy))
+    }
 }
 
 pub struct Columna<'a> {
@@ -155,23 +186,21 @@ pub struct Columna<'a> {
 /// Las tareas, con lo que hace falta para decidir dónde va cada una.
 pub struct Lista<'a> {
     tareas: Vec<&'a Elemento>,
-    por_id: HashMap<Id, &'a Elemento>,
+    familia: Familia<'a>,
     hoy: NaiveDate,
 }
 
 impl<'a> Lista<'a> {
     pub fn de(elementos: &'a [Elemento], hoy: NaiveDate) -> Self {
-        let tareas: Vec<_> = reglas::tareas(elementos).collect();
-        let por_id = tareas.iter().map(|t| (t.id, *t)).collect();
         Self {
-            tareas,
-            por_id,
+            tareas: reglas::tareas(elementos).collect(),
+            familia: Familia::de(elementos),
             hoy,
         }
     }
 
     pub fn madre(&self, tarea: &Elemento) -> Option<&'a Elemento> {
-        self.por_id.get(&tarea.padre?).copied()
+        self.familia.madre(tarea)
     }
 
     /// Le toca a esos días.
@@ -205,26 +234,27 @@ impl<'a> Lista<'a> {
     }
 
     /// Una subtarea solo sale por su cuenta si está en proceso, si es de otro
-    /// proyecto o si tiene fecha y su tarea no se ve.
+    /// proyecto o si tiene fecha y no se ve ninguna de las que la contienen.
     fn en_tablero(&self, tarea: &Elemento, filtros: &Filtros) -> bool {
         let del_proyecto = filtros.proyecto.is_none() || tarea.proyecto == filtros.proyecto;
         if !del_proyecto || !self.se_ve(tarea, filtros.rango) {
             return false;
         }
-        let Some(madre) = self.madre(tarea) else {
-            return true;
-        };
-        if tarea.estado == Estado::Proceso {
+        if tarea.padre.is_none() || tarea.estado == Estado::Proceso {
             return true;
         }
         if tarea.estado == Estado::Hecha {
             return false;
         }
         let por_proyecto = filtros.grupo == Grupo::Proyecto || filtros.proyecto.is_some();
-        por_proyecto && tarea.proyecto != madre.proyecto
-            || tarea.fecha != Fecha::Sin
-                && madre.estado != Estado::Hecha
-                && !self.se_ve(madre, filtros.rango)
+        let mut madres = self.familia.madres(tarea);
+        let de_otro = |madre: &Elemento| tarea.proyecto != madre.proyecto;
+        if por_proyecto && madres.all(de_otro) {
+            return true;
+        }
+        let escondida =
+            |madre: &Elemento| madre.estado != Estado::Hecha && !self.se_ve(madre, filtros.rango);
+        tarea.fecha != Fecha::Sin && self.familia.madres(tarea).all(escondida)
     }
 
     /// Primero lo que quedó de antes; luego, por fecha.
@@ -262,24 +292,31 @@ impl<'a> Lista<'a> {
             .copied()
             .filter(|t| self.en_tablero(t, filtros))
             .collect();
-        destinos
-            .into_iter()
-            .map(|(destino, nombre)| {
-                let suyas = vistas.iter().copied().filter(|t| match destino {
-                    Destino::Estado(_) => destino.ya_es_de(t),
-                    Destino::Proyecto(None) => {
-                        t.estado != Estado::Hecha
-                            && !proyectos.iter().any(|p| Some(p.id) == t.proyecto)
-                    }
-                    _ => t.estado != Estado::Hecha && destino.ya_es_de(t),
-                });
-                Columna {
-                    destino,
-                    nombre,
-                    tareas: self.ordenar(suyas.collect()),
+        let sueltas = filtros.con_sin_fecha().then(|| {
+            let mut tareas = self.sin_fecha(filtros.proyecto);
+            // Las que están en proceso ya se ven en las demás columnas.
+            tareas.retain(|t| t.estado == Estado::Pendiente);
+            Columna {
+                destino: Destino::SinFecha,
+                nombre: Rango::Sin.nombre().into(),
+                tareas,
+            }
+        });
+        let demas = destinos.into_iter().map(|(destino, nombre)| {
+            let suyas = vistas.iter().copied().filter(|t| match destino {
+                Destino::Estado(_) => destino.ya_es_de(t),
+                Destino::Proyecto(None) => {
+                    t.estado != Estado::Hecha && !proyectos.iter().any(|p| Some(p.id) == t.proyecto)
                 }
-            })
-            .collect()
+                _ => t.estado != Estado::Hecha && destino.ya_es_de(t),
+            });
+            Columna {
+                destino,
+                nombre,
+                tareas: self.ordenar(suyas.collect()),
+            }
+        });
+        sueltas.into_iter().chain(demas).collect()
     }
 
     /// Cuántas pendientes hay en esos días, para el menú.
@@ -480,6 +517,47 @@ mod pruebas {
         assert_eq!(m.tablero(Filtros::default(), hoy)[0], ["Hija"]);
         m.almacen.poner_fecha(madre, entrega, &ahora).unwrap();
         assert_eq!(m.tablero(Filtros::default(), hoy)[0], ["Madre"]);
+
+        // Y lo mismo la que está dentro de una subtarea.
+        let (nieta, _) = m.almacen.crear_subtarea(hija, "Nieta", &ahora).unwrap();
+        m.almacen.poner_fecha(nieta, entrega, &ahora).unwrap();
+        m.almacen.poner_fecha(hija, Fecha::Sin, &ahora).unwrap();
+        assert_eq!(m.tablero(Filtros::default(), hoy)[0], ["Madre"]);
+        m.almacen.poner_fecha(madre, Fecha::Sin, &ahora).unwrap();
+        assert_eq!(m.tablero(Filtros::default(), hoy)[0], ["Nieta"]);
+    }
+
+    #[test]
+    fn las_que_no_tienen_fecha_van_aparte_y_al_salir_toman_la_que_se_mira() {
+        let mut m = Mundo::nuevo();
+        let hoy = m.dia(0);
+        m.con_fecha("Hoy", Fecha::Entrega(hoy));
+        let suelta = m.con_fecha("Suelta", Fecha::Sin);
+        let proceso = Detalles {
+            estado: Estado::Proceso,
+            ..Detalles::default()
+        };
+        m.crear("En curso", proceso);
+        let mut filtros = Filtros {
+            sin_fecha: true,
+            ..Filtros::default()
+        };
+        let columnas = m.tablero(filtros, hoy);
+        assert_eq!(columnas.len(), 4);
+        assert_eq!(columnas[..2], [["Suelta"], ["Hoy"]]);
+        assert_eq!(columnas[2], ["En curso"]);
+        let suelta = m.almacen.elemento(suelta).unwrap();
+        let al_pasar = |a| filtros.fecha_al_pasar(&suelta, a, hoy);
+        let pendiente = Destino::Estado(Estado::Pendiente);
+        assert_eq!(al_pasar(pendiente), Some(Fecha::Entrega(hoy)));
+        assert_eq!(al_pasar(Destino::Estado(Estado::Proceso)), None);
+        assert_eq!(al_pasar(Destino::SinFecha), None);
+        // Si ya se ven con las demás, no hacen falta aparte.
+        for rango in [Rango::Todas, Rango::Sin] {
+            filtros.rango = rango;
+            assert_eq!(m.tablero(filtros, hoy).len(), 3);
+            assert_eq!(filtros.fecha_al_pasar(&suelta, pendiente, hoy), None);
+        }
     }
 
     #[test]

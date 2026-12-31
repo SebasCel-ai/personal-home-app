@@ -129,7 +129,7 @@ component Subtarea inherits VerticalLayout {
         background: zona.has-hover ? #141414 : transparent;
         zona := TouchArea { }
         HorizontalLayout {
-            padding-left: 8px;
+            padding-left: 8px + root.dato.nivel * 26px;
             padding-right: 8px;
             spacing: 10px;
             VerticalLayout {

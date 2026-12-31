@@ -110,11 +110,22 @@ impl Tablero {
                     }
                 }
             }
+            for barras in std::iter::once(&i.barras).chain(&i.tareas) {
+                for fila in 0..barras.row_count() {
+                    if let Some(mut barra) = barras.row_data(fila) {
+                        let suya = recibe.is_some_and(|id| barra.id == id.to_string());
+                        if barra.recibe != suya {
+                            barra.recibe = suya;
+                            barras.set_row_data(fila, barra);
+                        }
+                    }
+                }
+            }
         }
     }
 
-    /// Qué hay debajo, en la zona. La mitad del medio de una tarjeta es para
-    /// dejarla dentro; sus bordes, para la columna.
+    /// Qué hay debajo, en la zona. El medio de una tarjeta o de una barra es para
+    /// dejarla dentro; sus bordes, para la columna o el día.
     fn sitio_en(&self, lleva: Option<Id>, x: f32, y: f32) -> Option<Sitio> {
         let i = &*self.0;
         let zona = i.zona.get();
@@ -126,11 +137,17 @@ impl Tablero {
             let tramo = &plano.tramos[*tramo];
             Some(*id) != lleva && caja.tiene(x, y) && tramo.tope <= y && y < tramo.fondo
         });
-        if let Some((id, _, caja)) = encima {
-            let parte = (y - caja.y) / caja.alto;
-            if (0.25..=0.75).contains(&parte) {
-                return Some(Sitio::Dentro(*id));
-            }
+        if let Some((id, _, caja)) = encima
+            && caja.tiene_en_medio(x, y, 0.25)
+        {
+            return Some(Sitio::Dentro(*id));
+        }
+        let barra = plano
+            .cajas_barras
+            .iter()
+            .find(|(id, caja)| Some(*id) != lleva && caja.tiene_en_medio(x, y, 0.2));
+        if let Some((id, _)) = barra {
+            return Some(Sitio::Dentro(*id));
         }
         if i.mirada.get().vista == Vista::Mes {
             let mes = Mes {
@@ -183,32 +200,42 @@ impl Tablero {
     fn dejar(&self, id: Id, desde: NaiveDate, sitio: Sitio) {
         let ctx = &self.0.ctx;
         match sitio {
-            Sitio::Dentro(en) => {
-                let hecho = ctx.cambiar(|almacen, ahora| {
-                    let nombres = (almacen.elemento(id)?.titulo, almacen.elemento(en)?.titulo);
-                    Ok((nombres, almacen.meter(id, en, ahora)?))
-                });
-                if let Some(((suyo, otro), cambio)) = hecho {
-                    ctx.avisar_deshacer(format!("“{suyo}” quedó dentro de “{otro}”"), cambio);
-                }
-            }
-            Sitio::Columna(destino) => {
-                let tarea = ctx.leer(|almacen, _| almacen.elemento(id));
-                if tarea.is_none_or(|tarea| destino.ya_es_de(&tarea)) {
-                    return;
-                }
-                if let Destino::Estado(estado) = destino {
-                    cambiar_estado(ctx, id, estado);
-                    return;
-                }
-                ctx.cambiar(|almacen, ahora| match destino {
-                    Destino::Friccion(friccion) => almacen.poner_friccion(id, friccion, ahora),
-                    Destino::Proyecto(proyecto) => almacen.poner_proyecto(id, proyecto, ahora),
-                    Destino::Estado(_) => Ok(Deshacer::default()),
-                });
-            }
+            Sitio::Dentro(en) => meter(ctx, id, en),
+            Sitio::Columna(destino) => self.dejar_en_columna(id, desde, destino),
             Sitio::Dia(dia) => self.mover_a_dia(id, Some(dia), desde),
             Sitio::SinFecha => self.mover_a_dia(id, None, desde),
+        }
+    }
+
+    fn dejar_en_columna(&self, id: Id, desde: NaiveDate, destino: Destino) {
+        let ctx = &self.0.ctx;
+        let filtros = self.0.mirada.get().filtros;
+        let Some((tarea, hoy)) = ctx.leer(|almacen, ahora| Ok((almacen.elemento(id)?, ahora.dia)))
+        else {
+            return;
+        };
+        // Desde la columna sin fecha toma además la de los días que se miran.
+        let fecha = filtros.fecha_al_pasar(&tarea, destino, hoy);
+        match (destino, fecha) {
+            (_, None) if destino.ya_es_de(&tarea) => return,
+            (Destino::SinFecha, _) => return self.mover_a_dia(id, None, desde),
+            (Destino::Estado(estado), None) => return cambiar_estado(ctx, id, estado),
+            _ => {}
+        }
+        let hecho = ctx.cambiar(|almacen, ahora| {
+            let cambio = match destino {
+                Destino::Friccion(friccion) => almacen.poner_friccion(id, friccion, ahora)?,
+                Destino::Proyecto(proyecto) => almacen.poner_proyecto(id, proyecto, ahora)?,
+                Destino::Estado(_) | Destino::SinFecha => Deshacer::default(),
+            };
+            match fecha {
+                Some(fecha) => Ok(cambio.y(almacen.poner_fecha(id, fecha, ahora)?)),
+                None => Ok(cambio),
+            }
+        });
+        if let (Some(cambio), Some(fecha)) = (hecho, fecha) {
+            let dicho = formato::dicho(fecha, hoy);
+            ctx.avisar_deshacer(format!("Queda {dicho}"), cambio);
         }
     }
 

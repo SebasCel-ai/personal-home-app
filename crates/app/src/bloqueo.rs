@@ -368,8 +368,12 @@ fn que_sigue(ctx: &Contexto, almacen: &Almacen, ahora: &Momento) -> nucleo::Resu
             (rutina.map(|r| r.nombre).unwrap_or_default(), None)
         } else {
             let suya = elementos.iter().find(|e| e.id == una.id);
-            let pasos = reglas::subtareas(&elementos, una.id);
-            let paso = pasos.into_iter().find(|p| p.estado != Estado::Hecha);
+            // De una con subtareas, el paso que sigue es la primera de ellas.
+            let pasos = reglas::arbol(&elementos, una.id);
+            let paso = pasos.into_iter().map(|(_, paso)| paso).find(|p| {
+                let faltan = |e: &&Elemento| e.estado != Estado::Hecha;
+                faltan(p) && !reglas::subtareas(&elementos, p.id).iter().any(faltan)
+            });
             (suya.map(titulo).unwrap_or_default(), paso)
         };
         return Ok(Sigue {
@@ -381,12 +385,13 @@ fn que_sigue(ctx: &Contexto, almacen: &Almacen, ahora: &Momento) -> nucleo::Resu
             opciones: Vec::new(),
         });
     }
+    let familia = reglas::Familia::de(&elementos);
     let opciones: Vec<_> = reglas::tareas(&elementos)
         .filter(|e| e.estado != Estado::Hecha && e.para_hoy(ahora.dia))
         // Una subtarea sobra si su tarea ya sale por su cuenta, como en Home.
         .filter(|e| {
-            let madre = elementos.iter().find(|m| Some(m.id) == e.padre);
-            !madre.is_some_and(|m| m.estado != Estado::Hecha && m.para_hoy(ahora.dia))
+            let mut madres = familia.madres(e);
+            !madres.any(|m| m.estado != Estado::Hecha && m.para_hoy(ahora.dia))
         })
         .take(3)
         .map(|e| OpcionBloqueo {

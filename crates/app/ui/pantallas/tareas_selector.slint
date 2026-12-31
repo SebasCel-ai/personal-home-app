@@ -43,6 +43,8 @@ export component Escribe inherits Rectangle {
     in-out property <string> texto <=> campo.texto;
     callback cambiado(texto: string);
     callback aceptado(texto: string);
+    // Las demás teclas, antes que el campo. Devuelve si ya la atendió.
+    callback tecla(evento: KeyEvent) -> bool;
     forward-focus: campo;
 
     height: 36px;
@@ -60,6 +62,7 @@ export component Escribe inherits Rectangle {
         letra: root.letra;
         cambiado(texto) => { root.cambiado(texto); }
         aceptado(texto) => { root.aceptado(texto); }
+        tecla(evento) => { root.tecla(evento) }
         cancelado => { DatosTareas.escapar(); }
     }
 }
@@ -102,7 +105,7 @@ component FilaOpcion inherits Pulsable {
     in property <bool> senalada;
     property <bool> clara: root.opcion.elegida || root.encima || root.senalada;
 
-    nombre: root.opcion.nombre;
+    nombre: root.opcion.nombre + (root.opcion.detalle != "" ? ", " + root.opcion.detalle : "");
     height: 34px;
     radio: 9px;
     border-radius: 9px;
@@ -129,11 +132,21 @@ component FilaOpcion inherits Pulsable {
         }
         Texto {
             horizontal-stretch: 1;
+            min-width: 0px;
             text: root.opcion.nombre;
             color: root.clara ? Tema.texto-fuerte : #B8B8B8;
+            overflow: elide;
             accessible-role: none;
         }
-        VerticalLayout {
+        if root.opcion.detalle != "": Texto {
+            width: min(self.preferred-width, 110px);
+            text: root.opcion.detalle;
+            color: Tema.texto-suave;
+            font-size: 12px;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if !DatosSelector.con-busca: VerticalLayout {
             alignment: center;
             PuntosFriccion { width: 20px; nivel: root.opcion.puntos; tinta: Tema.luz; }
         }
@@ -144,18 +157,25 @@ component ListaSelector inherits Globo {
     teclas := FocusScope {
         property <int> senalada: -1;
 
+        function pasar(evento: KeyEvent) -> bool {
+            if (evento.text == Key.DownArrow) {
+                self.senalada = min(self.senalada + 1, DatosSelector.opciones.length - 1);
+                return true;
+            }
+            if (evento.text == Key.UpArrow) {
+                self.senalada = max(self.senalada - 1, 0);
+                return true;
+            }
+            false
+        }
+
         init => { self.focus(); }
         key-pressed(evento) => {
             if (evento.text == Key.Escape) {
                 DatosTareas.escapar();
                 return accept;
             }
-            if (evento.text == Key.DownArrow) {
-                self.senalada = min(self.senalada + 1, DatosSelector.opciones.length - 1);
-                return accept;
-            }
-            if (evento.text == Key.UpArrow) {
-                self.senalada = max(self.senalada - 1, 0);
+            if (self.pasar(evento)) {
                 return accept;
             }
             if ((evento.text == Key.Return || evento.text == " ") && self.senalada >= 0) {
@@ -167,6 +187,34 @@ component ListaSelector inherits Globo {
 
         VerticalLayout {
             alignment: start;
+            if DatosSelector.con-busca: Escribe {
+                height: 34px;
+                aire: 10px;
+                pista: DatosSelector.campo == "madre" ? "Parte de qué tarea" : "Qué tarea unir";
+                nombre: "Buscar una tarea";
+                init => { self.focus(); }
+                cambiado(texto) => {
+                    teclas.senalada = texto == "" ? -1 : 0;
+                    DatosSelector.buscar(texto);
+                }
+                tecla(evento) => { teclas.pasar(evento) }
+                aceptado => {
+                    if (teclas.senalada >= 0 && teclas.senalada < DatosSelector.opciones.length) {
+                        DatosSelector.elegir(DatosSelector.opciones[teclas.senalada].id);
+                    }
+                }
+            }
+            if DatosSelector.con-busca && DatosSelector.opciones.length == 0: Rectangle {
+                height: 34px;
+                Texto {
+                    x: 10px;
+                    y: -Tema.sube;
+                    height: 100%;
+                    text: "No hay ninguna";
+                    color: Tema.texto-suave;
+                    accessible-role: text;
+                }
+            }
             for opcion[i] in DatosSelector.opciones: FilaOpcion {
                 opcion: opcion;
                 con-proyecto: DatosSelector.campo == "proyecto";
@@ -421,9 +469,10 @@ export component GloboSelector inherits Rectangle {
     in property <string> de;
     out property <bool> abierto: DatosSelector.de == root.de && DatosSelector.campo != "";
     property <bool> es-fecha: DatosSelector.campo == "fecha";
-    property <int> filas: DatosSelector.opciones.length + (DatosSelector.campo == "proyecto" ? 1 : 0);
+    property <int> filas: DatosSelector.con-busca ? max(DatosSelector.opciones.length, 1) + 1
+        : DatosSelector.opciones.length + (DatosSelector.campo == "proyecto" ? 1 : 0);
 
-    width: root.es-fecha ? 296px : 210px;
+    width: root.es-fecha ? 296px : DatosSelector.con-busca ? 320px : 210px;
     height: root.es-fecha ? 380px : 14px + root.filas * 34px;
 
     // Para que un toque en los bordes no llegue a lo de abajo.

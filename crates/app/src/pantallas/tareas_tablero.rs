@@ -15,7 +15,6 @@ use std::{
 use chrono::{Datelike, Days, NaiveDate};
 use nucleo::{
     Almacen, Deshacer, Elemento, Estado, Fecha, Id, Momento, Proyecto, Resultado, Rutina,
-    elementos::reglas,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, VecModel, Weak};
 
@@ -24,7 +23,7 @@ use super::{
     tareas_filtros::{Destino, Filtros, Grupo, Lista, Rango, filas},
     tareas_plano::{self as plano, Caja, Mes, Sitio, Tramo},
     tareas_selector::{lunes, nombre_proyecto},
-    tareas_tarjeta::{alternar, cambiar_estado, cuando, cuenta, titulo},
+    tareas_tarjeta::{alternar, cambiar_estado, cuando, cuenta_de, meter, titulo},
     texto,
 };
 use crate::{
@@ -93,6 +92,7 @@ struct Llevada {
 struct Plano {
     tramos: Vec<Tramo>,
     tarjetas: Vec<(Id, usize, Caja)>,
+    cajas_barras: Vec<(Id, Caja)>,
     /// Los días de cada barra.
     barras: HashMap<String, (NaiveDate, NaiveDate)>,
     primer_dia: Option<NaiveDate>,
@@ -110,6 +110,8 @@ struct Interior {
     zona: Cell<Caja>,
     altos: RefCell<HashMap<String, f32>>,
     filas_agenda: RefCell<Vec<f32>>,
+    /// Dónde está cada barra de la agenda, en su fila.
+    barras_agenda: RefCell<HashMap<String, Caja>>,
     desplazos: RefCell<HashMap<String, f32>>,
     corrido: Cell<f32>,
     escritos: RefCell<HashMap<String, String>>,
@@ -249,7 +251,10 @@ impl Tablero {
             rango,
             grupo,
             proyecto,
+            sin_fecha,
         } = mirada.filtros;
+        global.set_sin_fecha(sin_fecha);
+        global.set_puede_sin_fecha(mirada.filtros.puede_sin_fecha());
         global.set_vista(mirada.vista.clave().into());
         global.set_rango(rango.nombre().into());
         global.set_grupo(grupo.nombre().into());
@@ -406,6 +411,7 @@ impl Tablero {
         i.plano.replace(Plano {
             tramos,
             tarjetas: cajas,
+            cajas_barras: self.cajas_barras(),
             barras,
             primer_dia,
         });
@@ -455,6 +461,20 @@ impl Tablero {
         }
     }
 
+    /// Dónde están las barras de la semana o del mes.
+    fn cajas_barras(&self) -> Vec<(Id, Caja)> {
+        let caja = |barra: BarraTareas| {
+            let caja = Caja {
+                x: barra.x,
+                y: barra.y,
+                ancho: barra.ancho,
+                alto: barra.alto,
+            };
+            Some((barra.id.parse().ok()?, caja))
+        };
+        self.0.barras.iter().filter_map(caja).collect()
+    }
+
     /// `dia` es el de su columna: ahí la fecha sobra, salvo si quedó de antes.
     fn tarjeta(
         &self,
@@ -483,7 +503,7 @@ impl Tablero {
                 tarea.hora.map(formato::hora).unwrap_or_default().into()
             },
             puntos: tarea.friccion.map_or(0, |f| f.nivel().into()),
-            cuenta: cuenta(&reglas::subtareas(&datos.elementos, tarea.id)).into(),
+            cuenta: cuenta_de(&datos.elementos, tarea.id).into(),
             hecha: tarea.estado == Estado::Hecha,
             vencida,
             pasada: madre.is_some_and(|madre| tarea.se_pasa_de(madre)),
@@ -580,6 +600,7 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) -> Tablero {
         zona: Cell::default(),
         altos: RefCell::default(),
         filas_agenda: RefCell::default(),
+        barras_agenda: RefCell::default(),
         desplazos: RefCell::default(),
         corrido: Cell::default(),
         escritos: RefCell::default(),
@@ -650,6 +671,9 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) -> Tablero {
     });
 
     let t = tablero.clone();
+    menus.on_alternar_sin_fecha(move || t.mirar(|m| m.filtros.sin_fecha = !m.filtros.sin_fecha));
+
+    let t = tablero.clone();
     datos.on_medir(move |x, y, ancho, alto| {
         let zona = Caja { x, y, ancho, alto };
         let antes = t.0.zona.replace(zona);
@@ -675,6 +699,14 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) -> Tablero {
         altos[fila] = alto;
         drop(altos);
         t.colocar_pronto();
+    });
+    let t = tablero.clone();
+    datos.on_medida_barra(move |clave, x, y, ancho, alto| {
+        let caja = Caja { x, y, ancho, alto };
+        let antes = t.0.barras_agenda.borrow_mut().insert(clave.into(), caja);
+        if antes != Some(caja) {
+            t.colocar_pronto();
+        }
     });
     let t = tablero.clone();
     datos.on_rueda(move |x, y, dx, dy| t.rueda(x, y, dx, dy));

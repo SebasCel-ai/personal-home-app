@@ -184,8 +184,23 @@ impl Tablero {
                 }
             })
             .collect();
+        let medidas = i.barras_agenda.borrow();
+        let filas: &Vec<Tramo> = &tramos;
+        let cajas = i.tareas.iter().zip(filas).flat_map(|(tareas, fila)| {
+            tareas.iter().filter_map(|barra| {
+                let suya = medidas.get(barra.clave.as_str())?;
+                let caja = Caja {
+                    x: fila.caja.x + suya.x,
+                    y: fila.caja.y + suya.y,
+                    ..*suya
+                };
+                Some((barra.id.parse().ok()?, caja))
+            })
+        });
+        let cajas_barras = cajas.collect();
         i.plano.replace(Plano {
             tramos,
+            cajas_barras,
             ..Plano::default()
         });
     }
@@ -258,6 +273,7 @@ impl Tablero {
         igualar(&i.dias, dias);
         por_clave(&i.barras, colocadas, |b| b.clave.clone());
         i.plano.replace(Plano {
+            cajas_barras: self.cajas_barras(),
             barras: dias_de,
             primer_dia: Some(base),
             ..Plano::default()
@@ -272,7 +288,7 @@ impl Tablero {
         con_cuenta: bool,
         caja: Caja,
     ) -> BarraTareas {
-        let hijas = cuenta(&reglas::subtareas(&datos.elementos, tarea.id));
+        let hijas = cuenta_de(&datos.elementos, tarea.id);
         let dice = if con_cuenta && !hijas.is_empty() {
             format!("{} {hijas}", titulo(tarea))
         } else {
@@ -284,6 +300,7 @@ impl Tablero {
             texto: dice.into(),
             hecha: tarea.estado == Estado::Hecha,
             vencida: tarea.vencida(datos.hoy),
+            recibe: self.0.recibe.get() == Some(tarea.id),
             x: caja.x,
             y: caja.y,
             ancho: caja.ancho,

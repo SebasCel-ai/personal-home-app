@@ -21,6 +21,12 @@ impl Caja {
     pub fn tiene(&self, x: f32, y: f32) -> bool {
         self.x <= x && x < self.x + self.ancho && self.y <= y && y < self.y + self.alto
     }
+
+    /// Está en el medio, sin contar esa parte de arriba ni esa de abajo.
+    pub fn tiene_en_medio(&self, x: f32, y: f32, borde: f32) -> bool {
+        let borde = self.alto * borde;
+        self.tiene(x, y) && self.y + borde <= y && y <= self.y + self.alto - borde
+    }
 }
 
 /// Dónde se puede soltar una tarea.

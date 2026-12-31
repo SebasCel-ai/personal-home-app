@@ -1,7 +1,10 @@
 //! Tareas con ratón y teclado, en la ventana completa.
 
 use nucleo::{Almacen, Detalles, Elemento, Estado, Fecha, Friccion, Id};
-use slint::{ComponentHandle, Model, platform::Key};
+use slint::{
+    ComponentHandle, Model, PhysicalSize,
+    platform::{Key, WindowEvent},
+};
 
 use crate::{
     DatosFicha, DatosNueva, DatosSelector, DatosTareas, PropuestaTarea, Seccion, VentanaPrincipal,
@@ -244,7 +247,7 @@ fn alargar_la_tarea_quita_el_choque_y_se_deshace() {
     let datos = app.ventana.global::<DatosFicha>();
     let dice = "“Camión” queda después de esta tarea.";
     assert_eq!(datos.get_choca(), dice);
-    app.tocar(1170.0, 187.0);
+    app.tocar(1170.0, 221.0);
     assert_eq!(datos.get_choca(), "");
     assert_eq!(leer(&app, id).fecha, Fecha::rango(dia(0), dia(3)));
     assert_eq!(app.aviso().unwrap().1, "Deshacer");
@@ -279,6 +282,143 @@ fn las_subtareas_se_marcan_se_abren_y_se_agregan() {
     datos.invoke_elegir_opcion("sacar".into());
     assert_eq!(leer(&app, cajas).padre, None);
     assert_eq!(datos.get_madre(), "");
+}
+
+/// Las tareas del parche: Parches tiene las suyas y la versión no tiene fecha.
+pub fn con_parches(ancho: u32) -> App {
+    App::abrir(ancho, |almacen| {
+        let ahora = reloj::ahora();
+        crear(almacen, "Moon v0.1.0", Fecha::Sin);
+        let parches = crear(almacen, "Parches", Fecha::Entrega(dia(0)));
+        let texto = "Lo que falta.\n\n- [ ] Unir\n- [x] Cursor";
+        almacen.guardar_texto(parches, texto, &ahora).unwrap();
+        crear(almacen, "Barrer", Fecha::Entrega(dia(0)));
+        let borrador = crear(almacen, "Borrador v0", Fecha::Sin);
+        let cambio = almacen.cambiar_estado(borrador, Estado::Hecha, &ahora);
+        cambio.unwrap();
+    })
+}
+
+fn opciones(app: &App) -> Vec<String> {
+    let datos = app.ventana.global::<DatosSelector>();
+    let opciones = datos.get_opciones();
+    opciones.iter().map(|o| o.nombre.into()).collect()
+}
+
+#[test]
+fn desde_la_ficha_se_une_con_una_que_no_se_ve_y_se_separa() {
+    let app = con_parches(1280);
+    let (parches, version) = (
+        por_titulo(&app, "Parches").id,
+        por_titulo(&app, "Moon v0.1.0").id,
+    );
+    abrir(&app, parches);
+    let datos = app.ventana.global::<DatosFicha>();
+    let selector = app.ventana.global::<DatosSelector>();
+    let pieza = || datos.get_piezas().iter().last().unwrap();
+    assert_eq!(pieza().texto, "+ Parte de");
+    selector.invoke_abrir("ficha".into(), "madre".into());
+    app.pasar(std::time::Duration::from_millis(400));
+    // Ni ella, ni las suyas, ni las hechas.
+    assert_eq!(opciones(&app), ["Barrer", "Moon v0.1.0"]);
+    app.guardar("une-parte-de");
+    // El cursor ya está en la búsqueda.
+    escribir(&app, "V0.1");
+    assert_eq!(opciones(&app), ["Moon v0.1.0"]);
+    app.guardar("une-parte-de-busca");
+    app.tecla(Key::Return);
+    assert_eq!(campo(&app.ventana), "");
+    assert_eq!(leer(&app, parches).padre, Some(version));
+    assert_eq!(pieza().texto, "De Moon v0.1.0");
+    assert_eq!(datos.get_cuenta(), "1/2");
+    let dice = "“Parches” quedó dentro de “Moon v0.1.0”".to_owned();
+    assert_eq!(app.aviso(), Some((dice, "Deshacer".into())));
+    app.guardar("une-subtarea");
+
+    // La versión muestra los tres niveles.
+    abrir(&app, version);
+    let filas: Vec<_> = datos.get_subtareas().iter().collect();
+    let filas: Vec<_> = filas.iter().map(|f| (f.nivel, f.titulo.as_str())).collect();
+    assert_eq!(filas, [(0, "Parches"), (1, "Unir"), (1, "Cursor")]);
+    assert_eq!(datos.get_cuenta(), "1/3");
+    app.guardar("une-tres-niveles");
+    // La del último nivel ya no lleva otras.
+    abrir(&app, por_titulo(&app, "Unir").id);
+    assert!(!datos.get_lleva_subtareas());
+
+    abrir(&app, parches);
+    selector.invoke_abrir("ficha".into(), "madre".into());
+    assert_eq!(opciones(&app), ["Barrer", "Ninguna"]);
+    selector.invoke_elegir("".into());
+    assert_eq!(leer(&app, parches).padre, None);
+    assert_eq!(app.aviso().unwrap().1, "Deshacer");
+    let aviso = app.ventana.global::<crate::DatosAviso>();
+    aviso.invoke_tocar_accion();
+    assert_eq!(leer(&app, parches).padre, Some(version));
+}
+
+#[test]
+fn desde_la_ficha_se_mete_una_que_ya_existe_o_se_dice_por_que_no() {
+    se_mete(1280, 802.0);
+}
+
+#[test]
+fn tambien_a_media_pantalla() {
+    se_mete(640, 162.0);
+}
+
+fn se_mete(ancho: u32, izquierda: f32) {
+    let app = con_parches(ancho);
+    let parches = por_titulo(&app, "Parches").id;
+    let version = por_titulo(&app, "Moon v0.1.0").id;
+    abrir(&app, version);
+    // «Unir tarea», a la derecha de «+ Subtarea».
+    let datos = app.ventana.global::<DatosSelector>();
+    app.guardar(&format!("une-ficha-{ancho}"));
+    app.tocar(izquierda + 410.0, 205.0);
+    assert_eq!(campo(&app.ventana), "hija");
+    app.pasar(std::time::Duration::from_millis(400));
+    app.guardar(&format!("une-hija-{ancho}"));
+    escribir(&app, "parch");
+    app.tecla(Key::DownArrow);
+    app.tecla(Key::Return);
+    assert_eq!(leer(&app, parches).padre, Some(version));
+
+    // Con la versión dentro de otra serían cuatro.
+    abrir(&app, por_titulo(&app, "Barrer").id);
+    datos.invoke_abrir("union".into(), "hija".into());
+    datos.invoke_elegir(version.to_string().into());
+    assert_eq!(leer(&app, version).padre, None);
+    let dice = app.aviso().unwrap().0;
+    assert!(dice.contains("serían cuatro niveles"), "{dice}");
+    datos.invoke_abrir("union".into(), "hija".into());
+    datos.invoke_buscar("no existe".into());
+    assert!(opciones(&app).is_empty());
+    // Escape cierra el menú y la ficha sigue.
+    app.tecla(Key::Escape);
+    assert_eq!(campo(&app.ventana), "");
+    assert!(app.ventana.global::<DatosFicha>().get_abierta());
+}
+
+#[test]
+fn la_nota_se_abre_en_notas_y_la_ficha_no_la_cambia() {
+    let (app, id) = con_ficha(1280);
+    let antes = leer(&app, id).texto;
+    let datos = app.ventana.global::<DatosFicha>();
+    datos.invoke_agregar_subtarea("Llaves".into());
+    let ahora = antes.replace("- [ ] Camión", "- [ ] Camión\n- [ ] Llaves");
+    assert_eq!(leer(&app, id).texto, ahora);
+    // «Abrir nota», abajo a la izquierda.
+    app.tocar(850.0, 795.0);
+    assert_eq!(app.seccion(), Seccion::Notas);
+    assert!(!datos.get_abierta());
+    assert_eq!(leer(&app, id).texto, ahora);
+    assert_eq!(leer(&app, id).padre, None);
+    // La de una subtarea también.
+    let cajas = por_titulo(&app, "Cajas").id;
+    abrir(&app, cajas);
+    datos.invoke_abrir_nota();
+    assert_eq!(app.seccion(), Seccion::Notas);
 }
 
 #[test]
@@ -342,4 +482,48 @@ fn capturas_de_la_ficha() {
         });
         captura.join().unwrap();
     }
+}
+
+/// `MOON_CAPTURAS=… cargo test -p moon ver_unir -- --ignored`
+#[test]
+#[ignore = "guarda capturas, no comprueba"]
+fn ver_unir() {
+    for ancho in [1280, 640] {
+        let captura = std::thread::spawn(move || ver_unir_a(ancho));
+        captura.join().unwrap();
+    }
+}
+
+fn ver_unir_a(ancho: u32) {
+    let app = con_parches(ancho);
+    // Sin dibujar antes de que tenga su tamaño.
+    let escala = WindowEvent::ScaleFactorChanged { scale_factor: 1.25 };
+    app.ventana.window().dispatch_event(escala);
+    (*app).abrir(PhysicalSize::new(ancho * 5 / 4, 1055));
+    let foto = |nombre: &str| {
+        app.pasar(std::time::Duration::from_secs(5));
+        app.guardar(&format!("unir-{nombre}-{ancho}"));
+    };
+    let tareas = app.ventana.global::<DatosTareas>();
+    let selector = app.ventana.global::<DatosSelector>();
+    app.ctx.ir(Seccion::Tareas, None);
+    foto("tablero");
+    tareas.invoke_alternar_sin_fecha();
+    foto("tablero-sin-fecha");
+
+    let parches = por_titulo(&app, "Parches").id;
+    let version = por_titulo(&app, "Moon v0.1.0").id;
+    abrir(&app, parches);
+    foto("ficha");
+    selector.invoke_abrir("ficha".into(), "madre".into());
+    foto("parte-de");
+    selector.invoke_elegir(version.to_string().into());
+    abrir(&app, version);
+    foto("tres-niveles");
+    // El menú sale de su botón: hay que tocarlo.
+    app.tocar(ancho as f32 - 64.0, 313.0);
+    foto("unir-tarea");
+    app.tecla(Key::Escape);
+    app.ctx.ir(Seccion::Home, Some(version));
+    foto("home");
 }

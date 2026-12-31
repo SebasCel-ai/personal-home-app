@@ -75,8 +75,8 @@ component Paso inherits VerticalLayout {
         pulsado => { DatosPomodoro.marcar-paso(root.dato.id, root.dato.casilla, !root.dato.hecho); }
 
         // El toque es de toda la fila: el círculo solo se dibuja.
-        Rectangle {
-            x: 0px;
+        circulo := Rectangle {
+            x: root.dato.nivel * 26px;
             width: 16px;
             height: 16px;
             // Las subtareas son redondas y las casillas de una nota, cuadradas.
@@ -94,8 +94,8 @@ component Paso inherits VerticalLayout {
             }
         }
         Texto {
-            x: 28px;
-            width: parent.width - 28px;
+            x: circulo.x + 28px;
+            width: parent.width - self.x;
             text: root.dato.nombre;
             color: root.dato.hecho ? Tema.texto-suave : Tema.texto-claro;
             font-size: 14px;

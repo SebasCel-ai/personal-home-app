@@ -22,6 +22,9 @@ export global DatosTareas {
     // No es el de hoy.
     in property <bool> movido;
     in property <bool> con-rutinas: true;
+    // En el tablero, además de esos días, las que no tienen fecha.
+    in property <bool> sin-fecha;
+    in property <bool> puede-sin-fecha;
     callback ver(vista: string);
     callback elegir-rango(id: string);
     callback elegir-grupo(id: string);
@@ -29,6 +32,7 @@ export global DatosTareas {
     callback pasar(adelante: bool);
     callback volver-a-hoy();
     callback alternar-rutinas();
+    callback alternar-sin-fecha();
 
     // Abre o cierra la ventanita de tarea nueva.
     callback nueva();
@@ -43,7 +47,7 @@ export global DatosTareas {
 
 // Un botón con una propiedad: su valor o, si está vacía, lo que falta poner.
 export struct PiezaSelector {
-    // "estado", "proyecto", "friccion" o "fecha".
+    // "estado", "proyecto", "friccion", "fecha" o "madre".
     campo: string,
     texto: string,
     // Lo que dice un lector de pantalla.
@@ -55,6 +59,8 @@ export struct PiezaSelector {
 export struct OpcionSelector {
     id: string,
     nombre: string,
+    // Lo que distingue una tarea de otra con el mismo nombre.
+    detalle: string,
     elegida: bool,
     puntos: int,
 }
@@ -79,6 +85,8 @@ export global DatosSelector {
     // Qué propiedad se está cambiando, o nada si está cerrado.
     in property <string> campo;
     in property <[OpcionSelector]> opciones;
+    // Se busca una tarea por su nombre.
+    out property <bool> con-busca: self.campo == "madre" || self.campo == "hija";
 
     in property <bool> varios-dias;
     in property <[OpcionSelector]> rapidas;
@@ -94,6 +102,7 @@ export global DatosSelector {
     callback abrir(de: string, campo: string);
     callback cerrar();
     callback elegir(id: string);
+    callback buscar(texto: string);
     callback crear-proyecto(nombre: string);
     callback poner-varios(varios: bool);
     callback pasar-mes(adelante: bool);
@@ -130,6 +139,8 @@ export struct SubtareaFicha {
     titulo: string,
     // Va encima, si empieza un grupo.
     subtitulo: string,
+    // 1 si está dentro de otra subtarea.
+    nivel: int,
     hecha: bool,
     // Solo si no es el de su tarea.
     proyecto: string,
@@ -154,6 +165,8 @@ export global DatosFicha {
     in property <string> choca;
     in property <string> arreglo;
     in property <string> cuenta;
+    // No está en el último nivel.
+    in property <bool> lleva-subtareas;
     in property <[SubtareaFicha]> subtareas;
     in-out property <string> nueva-subtarea;
     in property <[OpcionMenu]> opciones;
@@ -167,6 +180,8 @@ export global DatosFicha {
     callback marcar-subtarea(id: string);
     callback agregar-subtarea(titulo: string);
     callback empezar();
+    // La abre en Notas, con su texto completo.
+    callback abrir-nota();
 }
 
 // El tablero, la semana y el mes
@@ -236,6 +251,8 @@ export struct BarraTareas {
     texto: string,
     hecha: bool,
     vencida: bool,
+    // Lo que se arrastra quedaría dentro de esta.
+    recibe: bool,
     x: length,
     y: length,
     ancho: length,
@@ -284,6 +301,8 @@ export global DatosTablero {
     callback medir(x: length, y: length, ancho: length, alto: length);
     callback medida(id: string, alto: length);
     callback medida-fila(fila: int, alto: length);
+    // En la agenda, dónde quedó una tarea en su fila.
+    callback medida-barra(clave: string, x: length, y: length, ancho: length, alto: length);
     callback rueda(x: length, y: length, dx: length, dy: length);
     callback marcar(id: string);
     callback abrir-proyecto(columna: string);

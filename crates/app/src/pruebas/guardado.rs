@@ -7,11 +7,11 @@ use slint::ComponentHandle;
 
 use super::App;
 use crate::{
-    DatosFicha, DatosNotas, DatosProyectos, DatosRutinas, DatosTareas, Editores, Seccion,
-    contexto::Escrito, papeles::FICHA, reloj,
+    DatosFicha, DatosNotas, DatosProyectos, DatosRutinas, Editores, Seccion, contexto::Escrito,
+    papeles::FICHA, reloj,
 };
 
-/// Con una tarea abierta en la ficha.
+/// Con el texto de una tarea abierto en Notas.
 fn con_ficha(texto: &str) -> (App, Id) {
     let mut id = None;
     let app = App::abrir(1280, |almacen| {
@@ -23,9 +23,7 @@ fn con_ficha(texto: &str) -> (App, Id) {
         id = Some(nueva);
     });
     let id = id.unwrap();
-    app.ventana
-        .global::<DatosTareas>()
-        .invoke_abrir(id.to_string().into());
+    app.ctx.ir(Seccion::Notas, Some(id));
     app.pasar(Duration::from_millis(400));
     (app, id)
 }

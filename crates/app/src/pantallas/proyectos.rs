@@ -4,14 +4,13 @@ use std::{cell::Cell, cmp::Reverse, rc::Rc, time::Duration};
 
 use chrono::NaiveDate;
 use nucleo::{
-    Almacen, Detalles, Elemento, Estado, Id, Momento, Proyecto, Resultado, elementos::reglas,
-    proyectos::tareas_de,
+    Almacen, Detalles, Elemento, Estado, Id, Momento, Proyecto, Resultado, proyectos::tareas_de,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 
 use super::{
     tareas_selector::nombre_proyecto,
-    tareas_tarjeta::{alternar, cuando, cuenta, titulo},
+    tareas_tarjeta::{alternar, cuando, cuenta, cuenta_de, titulo},
     texto,
 };
 use crate::{
@@ -380,7 +379,7 @@ fn fila(tarea: &Elemento, lugar: i32, elementos: &[Elemento], hoy: NaiveDate) ->
         id: texto(Some(tarea.id)),
         titulo: titulo(tarea).into(),
         hecha: tarea.estado == Estado::Hecha,
-        cuenta: cuenta(&reglas::subtareas(elementos, tarea.id)).into(),
+        cuenta: cuenta_de(elementos, tarea.id).into(),
         fecha: cuando(tarea, hoy).into(),
         vencida: tarea.vencida(hoy),
         pasada: madre.is_some_and(|madre| tarea.se_pasa_de(madre)),

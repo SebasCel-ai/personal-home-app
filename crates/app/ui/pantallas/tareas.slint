@@ -43,6 +43,45 @@ component MenuOrden inherits Orden {
     }
 }
 
+// Muestra o quita algo de la vista.
+component Llave inherits Pulsable {
+    in property <string> texto;
+    in property <bool> puesta;
+
+    nombre: root.texto;
+    height: 18px;
+    width: 37px + rotulo.preferred-width;
+    radio: 8px;
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked: root.puesta;
+    Rectangle {
+        x: 0px;
+        width: 28px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.puesta ? Tema.texto-claro : #2E2E2E;
+        animate background { duration: Movimiento.rapido; }
+        Rectangle {
+            x: root.puesta ? 14px : 2px;
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            background: root.puesta ? black : #8D8D8D;
+            animate x, background { duration: Movimiento.rapido; }
+        }
+    }
+    rotulo := Texto {
+        x: 37px;
+        y: -Tema.sube;
+        height: 100%;
+        text: root.texto;
+        color: Tema.texto-medio;
+        font-size: 12px;
+        accessible-role: none;
+    }
+}
+
 // Lo que cambia con la vista: los menús del tablero o el periodo del calendario.
 component AjustesVista inherits HorizontalLayout {
     in property <length> separa;
@@ -122,40 +161,18 @@ component AjustesVista inherits HorizontalLayout {
     }
     if DatosTareas.vista != "tablero": VerticalLayout {
         alignment: center;
-        llave := Pulsable {
-            nombre: "Rutinas";
-            height: 18px;
-            width: 37px + rotulo.preferred-width;
-            radio: 8px;
-            accessible-role: switch;
-            accessible-checkable: true;
-            accessible-checked: DatosTareas.con-rutinas;
+        Llave {
+            texto: "Rutinas";
+            puesta: DatosTareas.con-rutinas;
             pulsado => { DatosTareas.alternar-rutinas(); }
-            Rectangle {
-                x: 0px;
-                width: 28px;
-                height: 16px;
-                border-radius: 8px;
-                background: DatosTareas.con-rutinas ? Tema.texto-claro : #2E2E2E;
-                animate background { duration: Movimiento.rapido; }
-                Rectangle {
-                    x: DatosTareas.con-rutinas ? 14px : 2px;
-                    width: 12px;
-                    height: 12px;
-                    border-radius: 6px;
-                    background: DatosTareas.con-rutinas ? black : #8D8D8D;
-                    animate x, background { duration: Movimiento.rapido; }
-                }
-            }
-            rotulo := Texto {
-                x: 37px;
-                y: -Tema.sube;
-                height: 100%;
-                text: "Rutinas";
-                color: Tema.texto-medio;
-                font-size: 12px;
-                accessible-role: none;
-            }
+        }
+    }
+    if DatosTareas.vista == "tablero" && DatosTareas.puede-sin-fecha: VerticalLayout {
+        alignment: center;
+        Llave {
+            texto: "Sin fecha";
+            puesta: DatosTareas.sin-fecha;
+            pulsado => { DatosTareas.alternar-sin-fecha(); }
         }
     }
 }

@@ -4,16 +4,9 @@ use slint::ComponentHandle;
 use super::{
     tareas_ficha, tareas_nueva, tareas_selector, tareas_selector::Selectores, tareas_tablero,
 };
-use crate::{
-    DatosNueva, DatosTareas, Seccion, VentanaPrincipal, contexto::Contexto, papeles::Papeles, reloj,
-};
+use crate::{DatosNueva, DatosTareas, Seccion, VentanaPrincipal, contexto::Contexto, reloj};
 
-pub fn conectar(
-    ctx: &Contexto,
-    ventana: &VentanaPrincipal,
-    papeles: &Papeles,
-    selectores: &Selectores,
-) {
+pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal, selectores: &Selectores) {
     let tablero = tareas_tablero::conectar(ctx, ventana);
     // Al llegar con una tarea, que se vea también en el tablero.
     let t = tablero.clone();
@@ -22,7 +15,7 @@ pub fn conectar(
             t.mostrar_todas();
         }
     });
-    let ficha = tareas_ficha::conectar(ctx, ventana, selectores, papeles);
+    let ficha = tareas_ficha::conectar(ctx, ventana, selectores);
     let f = ficha.clone();
     let nueva = tareas_nueva::conectar(
         ctx,

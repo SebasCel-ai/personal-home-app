@@ -14,6 +14,7 @@ use editor::analisis::{Tipo, analizar};
 use nucleo::{
     Almacen, Elemento, Estado, Id, Momento, Pomodoro, Resultado, Rutina,
     elementos::{
+        NIVELES,
         casillas::{casillas, pelar},
         reglas,
     },
@@ -21,7 +22,7 @@ use nucleo::{
 };
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 
-use super::{home, texto};
+use super::{home, tareas_tarjeta::ramas, texto};
 use crate::{
     DatosPomodoro, FasePomodoro, PasoPomodoro, TareaPomodoro, VentanaPrincipal, contexto::Contexto,
     modelos::igualar, reloj, residente,
@@ -355,26 +356,21 @@ impl Pantalla {
 }
 
 fn de_tarea(tarea: &Elemento, elementos: &[Elemento]) -> Vec<PasoPomodoro> {
-    if tarea.padre.is_some() {
+    // En el último nivel ya no hay subtareas: sus casillas son solo casillas.
+    if reglas::Familia::de(elementos).nivel(tarea) + 1 >= NIVELES {
         return de_casillas(tarea.id, &tarea.texto);
     }
-    let mut anterior = "";
-    let hijas = reglas::subtareas(elementos, tarea.id);
-    let paso = |t: &&'_ Elemento| PasoPomodoro {
-        id: t.id.to_string().into(),
-        casilla: -1,
-        nombre: t.titulo.as_str().into(),
-        subtitulo: t.subtitulo.as_str().into(),
-        hecho: t.estado == Estado::Hecha,
-    };
-    let mut pasos: Vec<_> = hijas.iter().map(paso).collect();
-    for (fila, hija) in pasos.iter_mut().zip(&hijas) {
-        if hija.subtitulo == anterior {
-            fila.subtitulo = Default::default();
-        }
-        anterior = &hija.subtitulo;
-    }
-    pasos
+    ramas(elementos, tarea.id)
+        .into_iter()
+        .map(|rama| PasoPomodoro {
+            id: rama.tarea.id.to_string().into(),
+            casilla: -1,
+            nombre: rama.tarea.titulo.as_str().into(),
+            subtitulo: rama.empieza.into(),
+            hecho: rama.tarea.estado == Estado::Hecha,
+            nivel: rama.nivel as i32,
+        })
+        .collect()
 }
 
 fn de_rutina(rutina: &Rutina) -> Vec<PasoPomodoro> {
@@ -394,6 +390,7 @@ fn de_casillas(id: Id, texto: &str) -> Vec<PasoPomodoro> {
             nombre: casilla.titulo.into(),
             subtitulo: Default::default(),
             hecho: casilla.hecha,
+            nivel: 0,
         })
         .collect()
 }
