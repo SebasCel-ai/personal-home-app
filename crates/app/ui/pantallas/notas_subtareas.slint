@@ -97,7 +97,7 @@ export component PieSubtareas inherits Rectangle {
     // Lo más alto que puede ser. Con muchas, se desplazan por dentro.
     in property <length> tope;
     property <bool> abierto: DatosNotas.pie-abierto;
-    property <length> cuerpo: DatosNotas.alto-subtareas + 36px + 8px;
+    property <length> cuerpo: DatosNotas.alto-subtareas + 40px + 8px;
     property <length> cabe: max(0px, min(root.cuerpo, root.tope - 40px));
     property <float> abre: root.abierto ? 1 : 0;
     property <int> cuantas: DatosNotas.subtareas.length;
@@ -174,15 +174,17 @@ export component PieSubtareas inherits Rectangle {
             width: parent.width - 14px;
             alignment: start;
             for subtarea in DatosNotas.subtareas: FilaSubtareaNota { subtarea: subtarea; }
+            Rectangle { height: 4px; }
             Rectangle {
                 height: 36px;
                 border-radius: 8px;
-                border-width: campo.enfocado ? 2px : 0px;
-                border-color: Tema.texto-claro;
+                border-width: campo.enfocado ? 2px : 1px;
+                border-color: campo.enfocado ? Tema.texto-claro : Superficies.borde-campo;
+                background: Superficies.campo;
                 campo := Campo {
-                    x: 36px;
+                    x: 12px;
                     y: -Tema.sube;
-                    width: parent.width - 44px;
+                    width: parent.width - 24px;
                     height: 100%;
                     pista: "+ Subtarea";
                     nombre: "Agregar subtarea";

@@ -17,8 +17,8 @@ use super::{
     texto,
 };
 use crate::{
-    DatosFicha, DatosTareas, OpcionMenu, PiezaSelector, Seccion, SubtareaFicha, VentanaPrincipal,
-    contexto::Contexto, formato, modelos::igualar,
+    DatosFicha, DatosNotas, DatosProyectos, DatosTareas, Navegacion, OpcionMenu, PiezaSelector,
+    Seccion, SubtareaFicha, VentanaPrincipal, contexto::Contexto, formato, modelos::igualar,
 };
 
 const CAMPOS: [Campo; 4] = [
@@ -27,6 +27,16 @@ const CAMPOS: [Campo; 4] = [
     Campo::Friccion,
     Campo::Fecha,
 ];
+
+/// Dónde estaba la ficha de la que se abrió la nota.
+struct Vuelta {
+    tarea: Id,
+    seccion: Seccion,
+    /// El proyecto o la nota que se veía detrás.
+    detras: Option<Id>,
+    desplazo: f32,
+    desplazo_de_atras: f32,
+}
 
 #[derive(Clone)]
 pub struct Ficha(Rc<Interior>);
@@ -39,6 +49,7 @@ struct Interior {
     /// El título que se mostró, para no pisar lo que se está escribiendo.
     titulo: RefCell<Option<(Id, String)>>,
     escribiendo: Cell<bool>,
+    vuelta: RefCell<Option<Vuelta>>,
     piezas: Rc<VecModel<PiezaSelector>>,
     subtareas: Rc<VecModel<SubtareaFicha>>,
     opciones: Rc<VecModel<OpcionMenu>>,
@@ -55,9 +66,9 @@ impl Ficha {
             self.0.selectores.cerrar();
             self.0.titulo.take();
             if let Some(ventana) = self.0.ventana.upgrade() {
-                ventana
-                    .global::<DatosFicha>()
-                    .set_nueva_subtarea(SharedString::default());
+                let datos = ventana.global::<DatosFicha>();
+                datos.set_nueva_subtarea(SharedString::default());
+                datos.set_desplazo(0.0);
             }
         }
     }
@@ -255,11 +266,54 @@ impl Ficha {
 
     fn abrir_nota(&self) {
         self.con(|ctx, id| {
+            let Some(ventana) = self.0.ventana.upgrade() else {
+                return;
+            };
+            let seccion = ventana.global::<Navegacion>().get_seccion();
+            let notas = ventana.global::<DatosNotas>();
+            let detras = match seccion {
+                Seccion::Proyectos => ventana.global::<DatosProyectos>().get_abierto(),
+                Seccion::Notas => notas.get_abierta(),
+                _ => SharedString::default(),
+            };
+            let vuelta = Vuelta {
+                tarea: id,
+                seccion,
+                detras: detras.parse().ok(),
+                desplazo: ventana.global::<DatosFicha>().get_desplazo(),
+                desplazo_de_atras: notas.get_desplazo(),
+            };
             let listo = ctx.cambiar(|almacen, ahora| almacen.abrir_nota(id, ahora));
             if listo.is_some() {
                 ctx.ir(Seccion::Notas, Some(id));
+                // Llegar a cualquier parte la olvida: va después.
+                notas.set_de_ficha(texto(Some(id)));
+                self.0.vuelta.replace(Some(vuelta));
             }
         });
+    }
+
+    /// De la nota otra vez a la ficha, con lo que había detrás como estaba.
+    fn volver(&self) {
+        let vuelta = self.0.vuelta.take();
+        let Some((vuelta, ventana)) = vuelta.zip(self.0.ventana.upgrade()) else {
+            return;
+        };
+        self.0.ctx.ir(vuelta.seccion, vuelta.detras);
+        self.abrir(vuelta.tarea);
+        if vuelta.seccion == Seccion::Notas {
+            let notas = ventana.global::<DatosNotas>();
+            notas.set_desplazo(vuelta.desplazo_de_atras);
+        }
+        ventana.global::<DatosFicha>().set_desplazo(vuelta.desplazo);
+    }
+
+    fn olvidar_vuelta(&self) {
+        self.0.vuelta.take();
+        if let Some(ventana) = self.0.ventana.upgrade() {
+            let notas = ventana.global::<DatosNotas>();
+            notas.set_de_ficha(SharedString::default());
+        }
     }
 
     fn empezar(&self) {
@@ -279,6 +333,7 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal, selectores: &Selecto
         abierta: Cell::default(),
         titulo: RefCell::default(),
         escribiendo: Cell::default(),
+        vuelta: RefCell::default(),
         piezas: Rc::default(),
         subtareas: Rc::default(),
         opciones: Rc::default(),
@@ -312,12 +367,17 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal, selectores: &Selecto
     ] {
         let f = ficha.clone();
         ctx.al_llegar(seccion, move |_, id| {
+            f.olvidar_vuelta();
             f.poner(id.filter(|_| seccion == Seccion::Tareas));
         });
     }
     let f = ficha.clone();
     ctx.al_refrescar(move |ventana, almacen, ahora| f.pintar(ventana, almacen, ahora));
 
+    let f = ficha.clone();
+    ventana
+        .global::<DatosNotas>()
+        .on_volver_a_ficha(move || f.volver());
     let f = ficha.clone();
     datos.on_cerrar(move || {
         f.poner(None);

@@ -3,6 +3,7 @@ import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
 import { Campo, Chico, Etiqueta, Marca, Menu, Mono, Primario, Pulsable, Texto } from "../componentes.slint";
 
+import { BotonConCuerpo, Superficies } from "notas_superficies.slint";
 import { DatosFicha, DatosSelector, DatosTareas, SubtareaFicha } from "tareas_datos.slint";
 import { Escribe, Flecha, Fuera, GloboSelector, PuntosFriccion, Selectores } from "tareas_selector.slint";
 
@@ -309,6 +310,14 @@ export component FichaTarea inherits Rectangle {
                         cancelado => { DatosTareas.escapar(); }
                     }
                 }
+                VerticalLayout {
+                    alignment: center;
+                    BotonConCuerpo {
+                        texto: "Abrir nota";
+                        dibujo: Iconos.notas;
+                        pulsado => { DatosFicha.abrir-nota(); }
+                    }
+                }
             }
             botones := Selectores {
                 vertical-stretch: 0;
@@ -323,6 +332,7 @@ export component FichaTarea inherits Rectangle {
                 horizontal-scrollbar-policy: always-off;
                 content-width: self.visible-width;
                 content-height: max(self.visible-height, hoja-larga.preferred-height);
+                content-y <=> DatosFicha.desplazo;
 
                 hoja-larga := VerticalLayout {
                     alignment: start;
@@ -348,20 +358,33 @@ export component FichaTarea inherits Rectangle {
                                 x: -8px;
                                 width: parent.width + 16px;
                                 for subtarea in DatosFicha.subtareas: FilaSubtarea { subtarea: subtarea; }
+                                Rectangle { height: 6px; }
                                 HorizontalLayout {
-                                    Escribe {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 8px;
+                                    Rectangle {
                                         horizontal-stretch: 1;
-                                        pista: "+ Subtarea";
-                                        nombre: "Agregar subtarea";
-                                        letra: 14px;
-                                        aire-izquierda: 36px;
-                                        texto <=> DatosFicha.nueva-subtarea;
-                                        aceptado(texto) => { DatosFicha.agregar-subtarea(texto); }
+                                        height: 36px;
+                                        border-width: 1px;
+                                        border-color: Superficies.borde-campo;
+                                        border-radius: 8px;
+                                        background: Superficies.campo;
+                                        Escribe {
+                                            pista: "+ Subtarea";
+                                            nombre: "Agregar subtarea";
+                                            letra: 14px;
+                                            aire-izquierda: 12px;
+                                            texto <=> DatosFicha.nueva-subtarea;
+                                            aceptado(texto) => { DatosFicha.agregar-subtarea(texto); }
+                                        }
                                     }
                                     VerticalLayout {
                                         alignment: center;
-                                        Orden {
+                                        BotonConCuerpo {
                                             texto: "Unir tarea";
+                                            dibujo: "M5.8 8.2l2.4-2.4M6.6 4.4l1.2-1.2a2.2 2.2 0 0 1 3.1 3.1L9.7 7.5M7.4 9.6l-1.2 1.2a2.2 2.2 0 0 1-3.1-3.1l1.2-1.2";
+                                            caja: 14;
                                             nombre: "Unir una tarea que ya existe";
                                             accessible-expandable: true;
                                             accessible-expanded: union.abierto;
@@ -380,13 +403,6 @@ export component FichaTarea inherits Rectangle {
             }
             HorizontalLayout {
                 padding-top: 14px;
-                VerticalLayout {
-                    alignment: center;
-                    Orden {
-                        texto: "Abrir nota";
-                        pulsado => { DatosFicha.abrir-nota(); }
-                    }
-                }
                 Rectangle { horizontal-stretch: 1; }
                 Primario {
                     texto: DatosFicha.en-proceso ? "Ver en Home" : "Empezar";

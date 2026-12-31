@@ -9,7 +9,7 @@ import { DatosNotas, PideNotas, PiezaNotas } from "notas_datos.slint";
 import { DibujosNotas } from "notas_lista.slint";
 import { ZonaVentana } from "../marco.slint";
 import { PieSubtareas } from "notas_subtareas.slint";
-import { RedondoConCuerpo, Superficies } from "notas_superficies.slint";
+import { BotonConCuerpo, RedondoConCuerpo, Superficies } from "notas_superficies.slint";
 
 // El ícono que dice si la nota es también una tarea.
 component Prende inherits Pulsable {
@@ -407,6 +407,14 @@ export component HojaNota inherits Panel {
             height: self.preferred-height;
             alignment: start;
             spacing: 6px;
+            if DatosNotas.de-ficha != "" && DatosNotas.de-ficha == DatosNotas.abierta
+                && (DatosNotas.es-tarea || DatosNotas.es-subtarea): BotonConCuerpo {
+                texto: "Volver a la ficha";
+                dibujo: "M6.5 1.5L3 5l3.5 3.5";
+                caja: 10;
+                tamano: 10px;
+                pulsado => { DatosNotas.volver-a-ficha(); }
+            }
             // Una subtarea no sale en la lista: en vez de su carpeta, su tarea.
             de-carpeta := Pastilla {
                 property <bool> sube: DatosNotas.es-subtarea;

@@ -232,7 +232,7 @@ fn la_ficha_se_abre_sobre_cualquier_pantalla_y_escape_la_cierra() {
 #[test]
 fn el_titulo_se_escribe_sin_perder_los_espacios() {
     let (app, id) = con_ficha(1280);
-    app.tocar(1200.0, 85.0);
+    app.tocar(1000.0, 85.0);
     app.tecla(Key::End);
     escribir(&app, " de casa");
     assert_eq!(leer(&app, id).titulo, "Mudanza de casa");
@@ -416,8 +416,8 @@ fn la_nota_se_abre_en_notas_y_la_ficha_no_la_cambia() {
     datos.invoke_agregar_subtarea("Llaves".into());
     let ahora = antes.replace("- [ ] Camión", "- [ ] Camión\n- [ ] Llaves");
     assert_eq!(leer(&app, id).texto, ahora);
-    // «Abrir nota», abajo a la izquierda.
-    app.tocar(850.0, 795.0);
+    // «Abrir nota», al lado del título.
+    app.tocar(1200.0, 85.0);
     assert_eq!(app.seccion(), Seccion::Notas);
     assert!(!datos.get_abierta());
     assert_eq!(leer(&app, id).texto, ahora);
@@ -427,6 +427,68 @@ fn la_nota_se_abre_en_notas_y_la_ficha_no_la_cambia() {
     abrir(&app, cajas);
     datos.invoke_abrir_nota();
     assert_eq!(app.seccion(), Seccion::Notas);
+}
+
+#[test]
+fn de_la_nota_se_vuelve_a_la_misma_ficha_con_lo_de_atras() {
+    let (app, id) = con_ficha(1280);
+    let datos = app.ventana.global::<DatosFicha>();
+    let notas = app.ventana.global::<crate::DatosNotas>();
+    let tareas = app.ventana.global::<DatosTareas>();
+    for i in 0..20 {
+        datos.invoke_agregar_subtarea(format!("Paso {i}").into());
+    }
+    let proyecto = app.ctx.cambiar(|a, ahora| {
+        let (proyecto, _) = a.crear_proyecto("Casa", ahora)?;
+        a.poner_proyecto(id, Some(proyecto), ahora)?;
+        Ok(proyecto)
+    });
+    let proyecto = proyecto.unwrap();
+    let otra = app
+        .ctx
+        .cambiar(|a, ahora| a.crear_nota("Otra", None, None, ahora))
+        .unwrap()
+        .0;
+    let origenes = [
+        (Seccion::Tareas, None),
+        (Seccion::Proyectos, Some(proyecto)),
+        (Seccion::Notas, Some(otra)),
+        (Seccion::Home, None),
+    ];
+    for (seccion, detras) in origenes {
+        app.ctx.ir(seccion, detras);
+        abrir(&app, id);
+        app.pasar(std::time::Duration::from_millis(400));
+        datos.set_desplazo(-120.0);
+        app.pasar(std::time::Duration::from_millis(50));
+        datos.invoke_abrir_nota();
+        app.pasar(std::time::Duration::from_millis(400));
+        assert_eq!(app.seccion(), Seccion::Notas);
+        assert_eq!(notas.get_abierta(), id.to_string());
+        assert_eq!(notas.get_de_ficha(), id.to_string());
+        app.guardar("notas-volver-a-la-ficha");
+        // La pastilla «Volver a la ficha» es la primera.
+        app.tocar(600.0, 166.0);
+        app.pasar(std::time::Duration::from_millis(400));
+        assert_eq!(app.seccion(), seccion);
+        assert!(datos.get_abierta());
+        assert_eq!(tareas.get_abierta(), id.to_string());
+        assert_eq!(datos.get_desplazo(), -120.0);
+        match seccion {
+            Seccion::Proyectos => {
+                let proyectos = app.ventana.global::<crate::DatosProyectos>();
+                assert_eq!(proyectos.get_abierto(), proyecto.to_string());
+            }
+            Seccion::Notas => assert_eq!(notas.get_abierta(), otra.to_string()),
+            _ => {}
+        }
+        assert_eq!(notas.get_de_ficha(), "");
+    }
+    // Irse a otra parte la olvida.
+    datos.invoke_abrir_nota();
+    app.ctx.ir(Seccion::Home, None);
+    app.ctx.ir(Seccion::Notas, None);
+    assert_eq!(notas.get_de_ficha(), "");
 }
 
 #[test]

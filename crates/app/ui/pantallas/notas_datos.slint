@@ -116,6 +116,10 @@ export global DatosNotas {
     // Dónde debe quedar cuando sus renglones cambian de ancho.
     callback acomodar(visible: length, total: length) -> length;
 
+    // La nota a la que se llegó desde su ficha, y cómo volver a ella.
+    in property <string> de-ficha;
+    callback volver-a-ficha();
+
     // La nota abierta.
     in-out property <string> titulo;
     in property <bool> es-tarea;

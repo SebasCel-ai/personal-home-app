@@ -170,6 +170,8 @@ export global DatosFicha {
     in property <[SubtareaFicha]> subtareas;
     in-out property <string> nueva-subtarea;
     in property <[OpcionMenu]> opciones;
+    // Cuánto se desplazó: 0 o menos.
+    in-out property <length> desplazo;
 
     callback cerrar();
     callback subir();
