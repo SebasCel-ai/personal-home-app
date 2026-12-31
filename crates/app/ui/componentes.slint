@@ -649,6 +649,7 @@ export component Suma inherits Rectangle {
     in-out property <string> texto <=> campo.texto;
     // Ya no es un botón: tiene algo escrito, o el teclado.
     out property <bool> escribiendo: campo.enfocado || campo.texto != "";
+    out property <bool> enfocado: campo.enfocado;
     callback cambiado(texto: string);
     callback aceptado(texto: string);
     callback cancelado();
@@ -912,6 +913,47 @@ export component Consejo inherits Rectangle {
             text: root.texto;
             color: Tema.texto-fuerte;
             font-size: 12px;
+        }
+    }
+}
+
+// Un secundario pequeño, con un ícono antes de su nombre.
+export component ConIcono inherits Boton {
+    in property <string> texto;
+    in property <string> dibujo;
+    in property <float> caja: 16;
+    in property <length> tamano: 13px;
+
+    nombre: root.texto;
+    height: 28px;
+    preferred-width: fila.preferred-width;
+    min-width: self.preferred-width;
+    horizontal-stretch: 0;
+    radio: 14px;
+    border-radius: 14px;
+
+    fila := HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 12px;
+        spacing: 7px;
+        VerticalLayout {
+            alignment: center;
+            Icono {
+                width: root.tamano;
+                caja-ancho: root.caja;
+                dibujo: root.dibujo;
+                tinta: root.tinta;
+            }
+        }
+        VerticalLayout {
+            padding-bottom: 2 * Tema.sube;
+            Texto {
+                text: root.texto;
+                color: root.tinta;
+                font-size: 12px;
+                overflow: clip;
+                accessible-role: none;
+            }
         }
     }
 }

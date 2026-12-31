@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Campo, Chico, Consejo, Mono, Panel, Pulsable, Texto } from "../componentes.slint";
+import { Boton, Campo, Chico, Consejo, Mono, Panel, Pulsable, Texto } from "../componentes.slint";
 import { Navegacion, Seccion } from "../navegacion.slint";
 import { DatosNotas, FilaNotas, HalladaNotas, PideNotas, QueFilaNotas } from "notas_datos.slint";
 
@@ -75,7 +75,7 @@ component Ramas inherits Rectangle {
     for i in root.nivel: Rectangle {
         x: 11px + i * 22px;
         width: 1px;
-        background: #222222;
+        background: Tema.borde-panel;
     }
 }
 
@@ -89,7 +89,8 @@ component IconoCarpeta inherits Icono {
     dibujo: root.de-proyecto ? Iconos.proyecto : Iconos.carpeta;
 }
 
-component BotonObra inherits Pulsable {
+component BotonObra inherits Boton {
+    cuerpo: false;
     in property <string> dibujo;
     in property <string> consejo;
     in property <length> ancho: 13px;
@@ -101,7 +102,6 @@ component BotonObra inherits Pulsable {
     height: 34px;
     radio: 12px;
     border-radius: 12px;
-    background: root.encima ? #242424 : transparent;
 
     Icono {
         width: root.ancho;
@@ -109,7 +109,7 @@ component BotonObra inherits Pulsable {
         caja-alto: root.caja-alto;
         grosor: root.grosor;
         dibujo: root.dibujo;
-        tinta: root.encima ? Tema.texto-fuerte : Tema.texto-suave;
+        tinta: root.tinta;
     }
     Tooltip { Consejo { texto: root.consejo; } }
 }
@@ -158,7 +158,7 @@ component FilaCarpeta inherits PasaNota {
             x: root.desde + 22px;
             width: parent.width - self.x;
             border-radius: 8px;
-            background: zona.has-hover ? #111111 : transparent;
+            background: zona.has-hover ? Tema.fila-panel : transparent;
             animate background, tinta { duration: Movimiento.rapido; }
             accessible-role: button;
             accessible-label: root.fila.nombre;
@@ -284,7 +284,7 @@ component FilaNota inherits DragArea {
         nombre: root.fila.nombre;
         radio: 8px;
         border-radius: 8px;
-        background: root.fila.elegida ? #161616 : self.encima ? #111111 : transparent;
+        background: root.fila.elegida ? Tema.boton : self.encima ? Tema.fila-panel : transparent;
         animate background { duration: Movimiento.rapido; }
         accessible-checkable: true;
         accessible-checked: root.fila.elegida;
@@ -297,7 +297,7 @@ component FilaNota inherits DragArea {
             Texto {
                 horizontal-stretch: 1;
                 text: root.fila.nombre;
-                color: root.fila.elegida ? Tema.texto-fuerte : #C8C8C8;
+                color: root.fila.elegida ? Tema.texto-fuerte : Tema.texto;
                 font-size: 14px;
                 accessible-role: none;
             }
@@ -336,8 +336,8 @@ component FilaNombre inherits Rectangle {
         opacity: root.entra;
         border-radius: 8px;
         border-width: 1px;
-        border-color: #4C63C8;
-        background: #141414;
+        border-color: Tema.foco;
+        background: Tema.campo;
 
         IconoCarpeta { x: 3px; y: 11px; tinta: Tema.texto-suave; }
         campo := Campo {
@@ -369,7 +369,7 @@ component Hallada inherits Pulsable {
     nombre: root.hallada.nombre;
     radio: 8px;
     border-radius: 8px;
-    background: root.encima || root.enfocado ? #141414 : transparent;
+    background: root.encima || root.enfocado ? Tema.fila-panel : transparent;
     pulsado => { DatosNotas.abrir(root.hallada.id); }
 
     VerticalLayout {
@@ -475,8 +475,9 @@ export component ListaNotas inherits Panel {
             width: parent.width - 20px - 36px;
             height: 34px;
             border-width: 1px;
-            border-color: campo.enfocado ? #5A5A5A : #262626;
+            border-color: campo.enfocado ? Tema.foco : Tema.borde-campo;
             border-radius: 10px;
+            background: Tema.campo;
             Icono {
                 x: 11px;
                 y: 11px;
@@ -511,6 +512,7 @@ export component ListaNotas inherits Panel {
             height: 34px;
             radio: 16px;
             border-radius: 16px;
+            cuerpo: true;
             nombre: "Nueva carpeta";
             pulsado => { DatosNotas.nueva-carpeta(""); }
             Icono {
@@ -599,13 +601,13 @@ export component FantasmaNota inherits Rectangle {
         width: LlevaNota.ancho;
         height: 32px;
         border-radius: 8px;
-        background: #161616;
+        background: Tema.boton;
         opacity: 0.85;
         Texto {
             x: 10px;
             width: parent.width - 20px;
             text: LlevaNota.nombre;
-            color: #C8C8C8;
+            color: Tema.texto;
             font-size: 14px;
             accessible-role: none;
         }

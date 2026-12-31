@@ -1,11 +1,10 @@
 import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Campo, Chico, Etiqueta, Marca, Mono, Pulsable, Texto } from "../componentes.slint";
+import { Chico, Etiqueta, Marca, Mono, Pulsable, Suma, Texto } from "../componentes.slint";
 import { DatosTareas } from "tareas_datos.slint";
 import { PuntosFriccion } from "tareas_selector.slint";
 import { DatosNotas, PideNotas, SubtareaNotas } from "notas_datos.slint";
-import { Superficies } from "notas_superficies.slint";
 
 // Con las medidas de la ficha.
 component FilaSubtareaNota inherits VerticalLayout {
@@ -28,7 +27,7 @@ component FilaSubtareaNota inherits VerticalLayout {
     Rectangle {
         height: 36px;
         border-radius: 8px;
-        background: abrir.encima || marca.encima || fondo.has-hover ? Superficies.fila-zona : transparent;
+        background: abrir.encima || marca.encima || fondo.has-hover ? Tema.fila-zona : transparent;
         fondo := TouchArea { clicked => { DatosNotas.pide = PideNotas.pantalla; } }
         HorizontalLayout {
             padding-left: 8px + root.subtarea.nivel * 26px;
@@ -117,8 +116,8 @@ export component PieSubtareas inherits Rectangle {
     height: 40px + root.cabe * max(0, root.abre);
     border-radius: 12px;
     border-width: 1px;
-    border-color: Superficies.borde-zona;
-    background: Superficies.zona;
+    border-color: Tema.borde-zona;
+    background: Tema.zona;
     clip: true;
     accessible-role: groupbox;
     accessible-label: "Subtareas";
@@ -134,7 +133,7 @@ export component PieSubtareas inherits Rectangle {
         accessible-expandable: true;
         accessible-expanded: root.abierto;
         border-radius: 12px;
-        background: self.encima ? Superficies.fila-zona : transparent;
+        background: self.encima ? Tema.fila-zona : transparent;
         pulsado => { DatosNotas.alternar-pie(); }
         HorizontalLayout {
             padding-left: 16px;
@@ -150,7 +149,7 @@ export component PieSubtareas inherits Rectangle {
                         width: 10px;
                         caja-ancho: 8;
                         dibujo: root.abierto ? Iconos.abajo : "M3 1.5L5.5 4 3 6.5";
-                        tinta: Superficies.tinta-boton;
+                        tinta: Tema.tinta-boton;
                     }
                 }
             }
@@ -179,26 +178,15 @@ export component PieSubtareas inherits Rectangle {
             alignment: start;
             for subtarea in DatosNotas.subtareas: FilaSubtareaNota { subtarea: subtarea; }
             Rectangle { height: 4px; }
-            Rectangle {
-                height: 36px;
-                border-radius: 8px;
-                border-width: campo.enfocado ? 2px : 1px;
-                border-color: campo.enfocado ? Tema.texto-claro : Superficies.borde-campo;
-                background: Superficies.campo;
-                campo := Campo {
-                    x: 12px;
-                    y: -Tema.sube;
-                    width: parent.width - 24px;
-                    height: 100%;
-                    pista: "+ Subtarea";
-                    nombre: "Agregar subtarea";
-                    letra: 14px;
-                    texto <=> DatosNotas.subtarea-nueva;
-                    aceptado => { DatosNotas.agregar-subtarea(); }
-                    cancelado => {
-                        DatosNotas.subtarea-nueva = "";
-                        DatosNotas.pide = PideNotas.pantalla;
-                    }
+            campo := Suma {
+                pista: "+ Subtarea";
+                nombre: "Agregar subtarea";
+                letra: 14px;
+                texto <=> DatosNotas.subtarea-nueva;
+                aceptado => { DatosNotas.agregar-subtarea(); }
+                cancelado => {
+                    DatosNotas.subtarea-nueva = "";
+                    DatosNotas.pide = PideNotas.pantalla;
                 }
             }
         }

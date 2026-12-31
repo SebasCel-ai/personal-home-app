@@ -55,7 +55,7 @@ component BotonVentana inherits Pulsable {
 
     border-radius: 7px;
     radio: 7px;
-    background: root.encima ? #1C1C1C : transparent;
+    background: root.encima ? Tema.fila-panel : transparent;
     animate background { duration: Movimiento.rapido; }
 
     Icono {
@@ -104,7 +104,7 @@ export component BotonesVentana inherits Rectangle {
         border-color: Tema.borde;
         border-radius: 8px;
         // Tapa la luna mientras están.
-        background: root.asoman ? #0D0D0D : transparent;
+        background: root.asoman ? Tema.panel : transparent;
         animate opacity { duration: Movimiento.rapido; }
 
         HorizontalLayout {

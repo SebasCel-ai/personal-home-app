@@ -408,6 +408,7 @@ component FechaSelector inherits Globo {
                 Chico {
                     x: 0px;
                     y: 0px;
+                    cuerpo: true;
                     nombre: "Mes anterior";
                     activo: !DatosSelector.es-el-primero;
                     pulsado => { DatosSelector.pasar-mes(false); }
@@ -424,6 +425,7 @@ component FechaSelector inherits Globo {
                 Chico {
                     x: parent.width - self.width;
                     y: 0px;
+                    cuerpo: true;
                     nombre: "Mes siguiente";
                     pulsado => { DatosSelector.pasar-mes(true); }
                     Flecha { adelante: true; tinta: parent.tinta; }
