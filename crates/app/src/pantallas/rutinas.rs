@@ -164,7 +164,7 @@ impl Rutinas {
             self.pintar_hora(datos, None);
             let rutinas = i.rutinas.borrow();
             let otras = rutinas.iter().map(|r| r.nombre.as_str());
-            let repite = Some(repite).filter(|_| !i.elegido.get().falta());
+            let repite = (!i.elegido.get().falta()).then_some(repite);
             let nombre = datos.get_nombre_nuevo();
             let anuncio = anunciar(&nombre, repite, i.hora.get(), otras, hoy);
             datos.set_frase(anuncio.frase.into());
