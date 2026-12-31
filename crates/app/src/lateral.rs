@@ -1,17 +1,27 @@
-//! El lateral: las rutinas que tocan hoy, con sus últimas seis semanas.
+//! El lateral: las rutinas que tocan hoy, con sus últimas seis semanas, y si se
+//! dejó abierto o en íconos.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 use chrono::{Days, NaiveDate};
 use nucleo::{Rutina, rutinas::EstadoDia};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{
+    ComponentHandle, ModelRc, Timer, TimerMode, VecModel,
+    platform::{WindowEvent, WindowEventDispatchResult},
+    winit_030::winit::{
+        event::{ElementState, WindowEvent as Evento},
+        keyboard::Key,
+    },
+};
 
 use crate::{
-    DatosLateral, RutinaLateral, VentanaPrincipal, contexto::Contexto, formato, modelos::igualar,
-    pantallas::rutinas_frase::al_lado,
+    DatosLateral, DatosPomodoro, RutinaLateral, VentanaPrincipal, contexto::Contexto, formato,
+    modelos::igualar, pantallas::rutinas_frase::al_lado,
 };
 
 const DIAS: u64 = 42;
+/// Guardar espera a que el lateral termine de moverse, para no trabarlo.
+const GUARDA: Duration = Duration::from_millis(700);
 
 pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
     let datos = ventana.global::<DatosLateral>();
@@ -38,6 +48,59 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
             c.tomar(id);
         }
     });
+    recordar(ctx, &datos);
+}
+
+/// Si se dejó en íconos. Lo que se guarda es lo último que se eligió.
+fn recordar(ctx: &Contexto, datos: &DatosLateral) {
+    datos.set_cerrado(
+        ctx.leer(|almacen, _| almacen.lateral_cerrado())
+            .unwrap_or_default(),
+    );
+    let falta = Rc::new(Cell::new(None));
+    let guardar = {
+        let (ctx, falta) = (ctx.clone(), falta.clone());
+        move || {
+            if let Some(cerrado) = falta.take() {
+                ctx.cambiar(|almacen, ahora| almacen.guardar_lateral(cerrado, ahora));
+            }
+        }
+    };
+    ctx.al_cerrar(guardar.clone());
+    let espera = Timer::default();
+    datos.on_guardar(move |cerrado| {
+        falta.set(Some(cerrado));
+        espera.start(TimerMode::SingleShot, GUARDA, guardar.clone());
+    });
+}
+
+/// Si es Ctrl+B. Mantenerla no cuenta otra vez.
+pub fn es_atajo(evento: &Evento) -> bool {
+    let Evento::KeyboardInput {
+        event,
+        is_synthetic: false,
+        ..
+    } = evento
+    else {
+        return false;
+    };
+    // Con Ctrl, Windows entrega la B como este carácter.
+    event.state == ElementState::Pressed
+        && !event.repeat
+        && event.text.as_deref() == Some("\u{2}")
+        && matches!(&event.logical_key, Key::Character(letra) if letra.eq_ignore_ascii_case("b"))
+}
+
+/// Abre o cierra el lateral, salvo que quien tiene el teclado use la B: en una
+/// nota es negrita.
+pub fn atajo(ventana: &VentanaPrincipal) {
+    let pulsada = WindowEvent::KeyPressed { text: "b".into() };
+    let quien = ventana.window().dispatch_event_with_result(pulsada);
+    if matches!(quien, Ok(WindowEventDispatchResult::Rejected))
+        && !ventana.global::<DatosPomodoro>().get_abierto()
+    {
+        ventana.global::<DatosLateral>().invoke_alternar();
+    }
 }
 
 fn fila(rutina: &Rutina, hoy: NaiveDate) -> RutinaLateral {

@@ -1,7 +1,7 @@
 import { Movimiento, Tema } from "tema.slint";
 import { Adios, MenuIdo, Texto } from "componentes.slint";
 import { Navegacion, Seccion } from "navegacion.slint";
-import { Lateral } from "lateral.slint";
+import { DatosLateral, Lateral, LateralEncima } from "lateral.slint";
 import { Aviso } from "aviso.slint";
 import { BotonesVentana, Marco, ZonaVentana } from "marco.slint";
 import { Fantasma } from "arrastre.slint";
@@ -33,6 +33,21 @@ export { AvisoBloqueo, OpcionBloqueo, VentanaBloqueo } from "bloqueo.slint";
 export component VentanaPrincipal inherits Window {
     // Por debajo de esto, Home no cabe en tres columnas.
     property <bool> angosta: root.width < 1080px;
+    // La ventana ya tomó su tamaño: desde aquí, lo que cambie de ancho se mueve.
+    property <bool> asentada;
+    // Cuánto está abierto el lateral que se ve.
+    property <float> va: root.angosta ? root.va-encima : lateral.va;
+    property <float> va-encima;
+    property <bool> encima-presente;
+    property <bool> con-encima: DatosLateral.encima;
+    changed con-encima => { if (self.con-encima) { root.encima-presente = true; } }
+    init => { DatosLateral.ventana-angosta = root.angosta; }
+    changed angosta => {
+        DatosLateral.ventana-angosta = root.angosta;
+        DatosLateral.encima = false;
+        root.encima-presente = false;
+        root.va-encima = 0;
+    }
     // Lo que se cierra sigue hasta terminar de irse. Se anota al abrir, no al
     // cerrar: entre un cambio y otro, Slint lo borraría y lo haría nacer de nuevo.
     property <bool> nueva-presente;
@@ -59,11 +74,18 @@ export component VentanaPrincipal inherits Window {
     lateral := Lateral {
         x: 0px;
         height: 100%;
-        angosto: root.angosta;
+        abierto: !root.angosta && !DatosLateral.cerrado;
+        se-mueve: root.asentada;
+    }
+    Timer {
+        interval: 300ms;
+        running: !root.asentada;
+        triggered => { root.asentada = true; }
     }
 
     contenido := Rectangle {
-        x: lateral.width;
+        // Sin el rebote del lateral: lo de adentro se acomoda una sola vez.
+        x: min(222px, max(64px, lateral.width));
         width: root.width - self.x;
         height: 100%;
         clip: true;
@@ -82,11 +104,22 @@ export component VentanaPrincipal inherits Window {
         cerrada => { root.nueva-presente = false; }
     }
 
-    // A lo ancho, en la fila del nombre; en angosto, sobre la luna.
+    if DatosLateral.encima || root.encima-presente: LateralEncima {
+        mueve(va) => { root.va-encima = va; }
+        cerrada => {
+            root.encima-presente = false;
+            root.va-encima = 0;
+        }
+    }
+
+    // Con el lateral abierto, en la fila del nombre; en íconos, sobre la luna. A
+    // mitad de camino no se ven.
     BotonesVentana {
-        x: root.angosta ? 4px : 123px;
+        x: root.va < 0.5 ? 4px : 222px * min(1, root.va) - 99px;
         y: 20px;
-        asoman: root.angosta;
+        opacity: root.va < 0.5 ? max(0, 1 - 4 * root.va) : min(1, max(0, (root.va - 0.7) * 4));
+        // Antes de cambiar de sitio: así terminan de apagarse sin que se vean.
+        asoman: root.va < 0.7;
         activos: !DatosPomodoro.abierto;
     }
 

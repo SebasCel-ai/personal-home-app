@@ -1,9 +1,11 @@
+// El lateral, a lo ancho o en íconos. Todo su dibujo sale de un solo número, `va`, que
+// sigue a su ancho: tocado a mitad de camino, vuelve desde donde va.
 import { Movimiento, Tema } from "tema.slint";
 import { Icono, Iconos } from "iconos.slint";
-import { Consejo, Marca, Mono, Pulsable, Texto } from "componentes.slint";
+import { Boton, Consejo, Marca, Mono, Pulsable, Texto } from "componentes.slint";
 import { Navegacion, Seccion } from "navegacion.slint";
 import { Llevable } from "arrastre.slint";
-import { Vidrio } from "vidrio.slint";
+import { Sombra, Toque, Vidrio } from "vidrio.slint";
 
 export struct RutinaLateral {
     id: string,
@@ -26,6 +28,22 @@ export global DatosLateral {
     in property <[RutinaLateral]> rutinas;
     callback marcar(id: string, hecha: bool);
     callback empezar(id: string);
+
+    // Se dejó en íconos. Vale para la ventana ancha y se recuerda.
+    in-out property <bool> cerrado;
+    // La ventana angosta no tiene sitio para el ancho: se abre encima, un momento.
+    in-out property <bool> ventana-angosta;
+    in-out property <bool> encima;
+    callback guardar(cerrado: bool);
+
+    public function alternar() {
+        if (root.ventana-angosta) {
+            root.encima = !root.encima;
+        } else {
+            root.cerrado = !root.cerrado;
+            root.guardar(root.cerrado);
+        }
+    }
 }
 
 struct Entrada {
@@ -61,17 +79,20 @@ component Pastilla inherits Rectangle {
     // Antes de moverse por primera vez aparece ya en su sitio.
     property <bool> lista;
     property <bool> baja;
-    property <length> arriba;
-    property <length> abajo;
+    // En lugares y no en píxeles: así no se atrasa cuando cambia el paso.
+    property <float> arriba;
+    property <float> abajo;
+    property <length> desde: root.arriba * root.paso;
+    property <length> hasta: root.abajo * root.paso + root.grueso;
 
     pure function indice(seccion: Seccion) -> int {
         seccion == Seccion.home ? 0 : seccion == Seccion.tareas ? 1 : seccion == Seccion.proyectos ? 2
             : seccion == Seccion.notas ? 3 : seccion == Seccion.rutinas ? 4 : 5
     }
     function ir() {
-        self.baja = self.lugar * self.paso > self.arriba;
-        self.arriba = self.lugar * self.paso;
-        self.abajo = self.lugar * self.paso + self.grueso;
+        self.baja = self.lugar > self.arriba;
+        self.arriba = self.lugar;
+        self.abajo = self.lugar;
     }
     init => { self.ir(); }
     changed lugar => {
@@ -88,61 +109,46 @@ component Pastilla inherits Rectangle {
     }
 
     Vidrio {
-        y: min(root.arriba, root.abajo);
-        height: max(8px, abs(root.abajo - root.arriba));
+        y: min(root.desde, root.hasta);
+        height: max(8px, abs(root.hasta - root.desde));
         radio: root.radio;
-        cuerpo: 1;
-        borde: 0.6;
-        desenfoque: 0px;
+        fondo: Tema.fila-zona;
+        filo: Tema.borde-boton;
     }
 }
 
 component Enlace inherits Pulsable {
     in property <Entrada> entrada;
+    in property <float> va;
+    in property <float> se-lee;
     property <bool> aqui: Navegacion.seccion == root.entrada.seccion;
     property <color> tinta: root.aqui ? Tema.texto-fuerte : root.encima ? Tema.texto-claro : Tema.texto-suave;
 
     nombre: root.entrada.nombre;
-    height: 34px;
-    border-radius: 8px;
-    radio: 8px;
-    background: !root.aqui && root.encima ? #111111 : transparent;
-    pulsado => { Navegacion.ir(root.entrada.seccion); }
+    border-radius: 9px - 1px * root.va;
+    radio: self.border-radius;
+    background: !root.aqui && root.encima ? Tema.zona : transparent;
+    pulsado => {
+        Navegacion.ir(root.entrada.seccion);
+        DatosLateral.encima = false;
+    }
     animate background, tinta { duration: Movimiento.rapido; }
 
     Icono {
-        x: 10px;
+        x: 11.5px - 1.5px * root.va;
+        width: 17px - 1px * root.va;
         dibujo: root.entrada.icono;
         tinta: root.tinta;
     }
-    Texto {
-        x: 38px;
+    if root.se-lee > 0: Texto {
+        x: 38px - 10px * (1 - root.se-lee);
         y: (parent.height - self.height) / 2 - Tema.sube;
-        width: parent.width - 48px;
+        width: max(0px, parent.width - 48px);
         text: root.entrada.nombre;
         color: root.tinta;
+        opacity: root.se-lee;
     }
-}
-
-component EnlaceAngosto inherits Pulsable {
-    in property <Entrada> entrada;
-    property <bool> aqui: Navegacion.seccion == root.entrada.seccion;
-
-    nombre: root.entrada.nombre;
-    width: 40px;
-    height: 36px;
-    border-radius: 9px;
-    radio: 9px;
-    background: !root.aqui && root.encima ? #141414 : transparent;
-    animate background { duration: Movimiento.rapido; }
-    pulsado => { Navegacion.ir(root.entrada.seccion); }
-
-    Icono {
-        width: 17px;
-        dibujo: root.entrada.icono;
-        tinta: root.aqui || root.encima ? Tema.texto-fuerte : Tema.texto-suave;
-    }
-    Tooltip { Consejo { texto: root.entrada.nombre; } }
+    if root.va < 0.5: Tooltip { Consejo { texto: root.entrada.nombre; } }
 }
 
 component Puntos inherits Path {
@@ -156,64 +162,67 @@ component Puntos inherits Path {
     fill: self.color;
 }
 
+// Una rutina a lo ancho, menos su círculo.
 component Rutina inherits Rectangle {
     in property <RutinaLateral> rutina;
+    // El círculo que viaja va por aquí: el nombre no se le cruza.
+    in property <length> hasta;
 
-    height: 66px;
-
-    HorizontalLayout {
-        x: 10px;
+    Rectangle {
+        x: 0px;
         y: 0px;
-        width: parent.width - 20px;
+        width: max(0px, root.hasta);
         height: 32px;
-        spacing: 8px;
+        clip: root.hasta < 157px;
+        HorizontalLayout {
+            x: 10px;
+            y: 0px;
+            width: 147px;
+            height: 32px;
+            spacing: 8px;
 
-        Pulsable {
-            horizontal-stretch: 1;
-            nombre: root.rutina.nombre;
-            pulsado => { Navegacion.abrir(Seccion.rutinas, root.rutina.id); }
-            Texto {
-                y: (parent.height - self.height) / 2 - 2px;
-                width: parent.width;
-                text: root.rutina.nombre;
-                color: root.rutina.hecha ? Tema.texto-suave : Tema.texto-claro;
-            }
-        }
-        if root.rutina.hora != "": Rectangle {
-            horizontal-stretch: 0;
-            width: hora.preferred-width;
-            hora := Mono {
-                y: (parent.height - self.height) / 2 - Tema.sube;
-                text: root.rutina.hora;
-                accessible-role: text;
-            }
-        }
-        if root.rutina.empezable: VerticalLayout {
-            alignment: center;
-            empezar := Pulsable {
-                width: 24px;
-                height: 24px;
-                border-radius: 12px;
-                radio: 12px;
-                background: self.encima ? #242424 : transparent;
-                nombre: "Hacer ahora: " + root.rutina.nombre;
-                pulsado => { DatosLateral.empezar(root.rutina.id); }
-                Path {
-                    width: 9px;
-                    height: 10px;
-                    viewbox-width: 9;
-                    viewbox-height: 10;
-                    commands: Iconos.empezar;
-                    fill: empezar.encima ? Tema.texto-fuerte : Tema.texto-suave;
+            Pulsable {
+                horizontal-stretch: 1;
+                nombre: root.rutina.nombre;
+                pulsado => {
+                    Navegacion.abrir(Seccion.rutinas, root.rutina.id);
+                    DatosLateral.encima = false;
+                }
+                Texto {
+                    y: (parent.height - self.height) / 2 - 2px;
+                    width: parent.width;
+                    text: root.rutina.nombre;
+                    color: root.rutina.hecha ? Tema.texto-suave : Tema.texto-claro;
                 }
             }
-        }
-        VerticalLayout {
-            alignment: center;
-            Marca {
-                puesta: root.rutina.hecha;
-                nombre: (root.rutina.hecha ? "Desmarcar " : "Marcar ") + root.rutina.nombre;
-                pulsado => { DatosLateral.marcar(root.rutina.id, !root.rutina.hecha); }
+            if root.rutina.hora != "": Rectangle {
+                horizontal-stretch: 0;
+                width: hora.preferred-width;
+                hora := Mono {
+                    y: (parent.height - self.height) / 2 - Tema.sube;
+                    text: root.rutina.hora;
+                    accessible-role: text;
+                }
+            }
+            if root.rutina.empezable: VerticalLayout {
+                alignment: center;
+                empezar := Pulsable {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 12px;
+                    radio: 12px;
+                    background: self.encima ? Tema.boton : transparent;
+                    nombre: "Hacer ahora: " + root.rutina.nombre;
+                    pulsado => { DatosLateral.empezar(root.rutina.id); }
+                    Path {
+                        width: 9px;
+                        height: 10px;
+                        viewbox-width: 9;
+                        viewbox-height: 10;
+                        commands: Iconos.empezar;
+                        fill: empezar.encima ? Tema.texto-fuerte : Tema.texto-suave;
+                    }
+                }
             }
         }
     }
@@ -233,17 +242,19 @@ component Rutina inherits Rectangle {
     }
 }
 
-component RutinaAngosta inherits Pulsable {
+// El círculo con su inicial, en íconos.
+component Inicial inherits Pulsable {
     in property <RutinaLateral> rutina;
+    in property <length> lado;
 
     nombre: (root.rutina.hecha ? "Desmarcar " : "Marcar ") + root.rutina.nombre;
-    width: 32px;
-    height: 32px;
-    border-radius: 16px;
-    radio: 16px;
+    width: root.lado;
+    height: root.lado;
+    border-radius: root.lado / 2;
+    radio: root.lado / 2;
     // Los navegadores redondean el borde hacia abajo al píxel de la pantalla.
     border-width: Math.floor(1.5px / 1phx) * 1phx;
-    border-color: root.rutina.hecha ? Tema.texto-claro : root.encima ? Tema.texto-fuerte : #5A5A5A;
+    border-color: root.rutina.hecha ? Tema.texto-claro : root.encima ? Tema.texto-fuerte : Tema.aro;
     background: root.rutina.hecha ? Tema.texto-claro : transparent;
     pulsado => { DatosLateral.marcar(root.rutina.id, !root.rutina.hecha); }
 
@@ -256,11 +267,101 @@ component RutinaAngosta inherits Pulsable {
     Tooltip { Consejo { texto: root.rutina.nombre; } }
 }
 
-export component Lateral inherits Rectangle {
-    in property <bool> angosto;
-    property <bool> con-rutinas: Navegacion.seccion != Seccion.rutinas && DatosLateral.rutinas.length > 0;
+// Una rutina en cualquiera de los dos anchos. Su círculo es el mismo: viaja de un
+// lado al otro mientras cambia de tamaño.
+component FilaRutina inherits Rectangle {
+    in property <RutinaLateral> rutina;
+    in property <float> va;
+    in property <float> se-lee;
+    property <length> lado: 32px - 14px * root.va;
+    property <length> centro: 31.5px + 156.5px * root.va;
 
-    width: root.angosto ? 64px : 222px;
+    if root.se-lee > 0: Llevable {
+        x: 14px;
+        y: 0px;
+        width: 193px;
+        height: 66px;
+        // Se arrastra a En proceso, en Home.
+        cosa: root.rutina.id;
+        nombre: root.rutina.nombre;
+        Rutina {
+            x: -12px * (1 - root.se-lee);
+            width: 193px;
+            height: 66px;
+            opacity: root.se-lee;
+            rutina: root.rutina;
+            hasta: root.centro - root.lado / 2 - 20px - self.x;
+        }
+    }
+    if root.va < 0.5: Inicial {
+        x: root.centro - root.lado / 2;
+        y: 16px - root.lado / 2;
+        lado: root.lado;
+        rutina: root.rutina;
+        opacity: min(1, (0.5 - root.va) * 4);
+    }
+    if root.va > 0.25: Marca {
+        x: root.centro - root.lado / 2;
+        y: 16px - root.lado / 2;
+        lado: root.lado;
+        puesta: root.rutina.hecha;
+        nombre: (root.rutina.hecha ? "Desmarcar " : "Marcar ") + root.rutina.nombre;
+        opacity: min(1, (root.va - 0.25) * 4);
+        pulsado => { DatosLateral.marcar(root.rutina.id, !root.rutina.hecha); }
+    }
+}
+
+// Abre y cierra el lateral. La franja del dibujo se ensancha con él.
+component BotonMenu inherits Boton {
+    in property <float> va;
+    in property <bool> abierto-ya;
+
+    nombre: root.abierto-ya ? "Cerrar el menú" : "Abrir el menú";
+    accessible-expandable: true;
+    accessible-expanded: root.abierto-ya;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    radio: 9px;
+    pulsado => { DatosLateral.alternar(); }
+
+    Rectangle {
+        width: 16px;
+        height: 14px;
+        border-width: 1.4px;
+        border-color: root.tinta;
+        border-radius: 3.5px;
+        Rectangle {
+            x: 3px;
+            y: 3px;
+            width: 2px + 2.5px * max(0, root.va);
+            height: parent.height - 6px;
+            border-radius: 1px;
+            background: root.tinta;
+        }
+    }
+    Tooltip { Consejo { texto: root.nombre + "  Ctrl+B"; } }
+}
+
+export component Lateral inherits Rectangle {
+    in property <bool> abierto;
+    // Falso mientras la ventana toma su tamaño: entonces no hay nada que mover.
+    in property <bool> se-mueve: true;
+    // De 0, en íconos, a 1, a lo ancho. El resorte lo pasa un poco.
+    out property <float> va: (root.width - 64px) / 158px;
+    property <bool> con-rutinas: Navegacion.seccion != Seccion.rutinas && DatosLateral.rutinas.length > 0;
+    property <float> con-lista: root.con-rutinas ? 1 : 0;
+
+    // Un nombre aparece cuando ya cabe, y se va antes de que falte sitio. Cada uno
+    // espera a que el anterior haya empezado.
+    pure function se-lee(orden: int) -> float {
+        min(1, max(0, (root.va - 0.42 - 0.06 * min(orden, 5)) / 0.24))
+    }
+
+    width: root.abierto ? 222px : 64px;
+    animate width { duration: root.se-mueve ? Movimiento.abre : 0ms; easing: Movimiento.resorte; }
+    animate con-lista { duration: Movimiento.medio; easing: ease-out; }
+    clip: true;
 
     Rectangle {
         x: parent.width - self.width;
@@ -268,111 +369,161 @@ export component Lateral inherits Rectangle {
         background: Tema.linea;
     }
 
-    if !root.angosto: Rectangle {
-        Luna { x: 24px; y: 22px; }
+    Luna { x: 19.5px + 4.5px * root.va; y: 22px; }
+    Texto {
+        property <float> visto: root.se-lee(5);
+        x: 60px - 10px * (1 - self.visto);
+        y: 18px;
+        height: 32px;
+        visible: self.visto > 0;
+        opacity: self.visto;
+        text: "Moon";
+        color: Tema.texto-fuerte;
+        font-family: Tema.letra-pixel;
+        font-size: 17px;
+    }
+
+    Pastilla {
+        x: menu.x;
+        y: menu.y;
+        width: menu.width;
+        height: menu.height;
+        paso: menu.paso;
+        grueso: menu.grueso;
+        radio: 9px - 1px * root.va;
+    }
+    menu := Rectangle {
+        property <length> paso: 40px - 4px * root.va;
+        property <length> grueso: 36px - 2px * root.va;
+        x: 11.5px + 2.5px * root.va;
+        y: 66px;
+        width: 40px + 153px * root.va;
+        height: 5 * self.paso + self.grueso;
+        for entrada[i] in Menu.entradas: Enlace {
+            y: i * menu.paso;
+            height: menu.grueso;
+            entrada: entrada;
+            va: root.va;
+            se-lee: root.se-lee(i);
+        }
+    }
+
+    if root.con-lista > 0: Rectangle {
+        opacity: root.con-lista;
+
+        Rectangle {
+            x: 15.5px;
+            y: 324px;
+            width: 32px;
+            height: 1px;
+            background: Tema.borde-panel;
+            opacity: max(0, 1 - 2.5 * root.va);
+        }
         Texto {
-            x: 60px;
-            y: 18px;
-            height: 32px;
-            text: "Moon";
-            color: Tema.texto-fuerte;
-            font-family: Tema.letra-pixel;
-            font-size: 17px;
-        }
-        Pastilla {
-            x: 14px;
-            y: 66px;
-            width: parent.width - 29px;
-            height: 214px;
-            paso: 36px;
-            grueso: 34px;
-            radio: 8px;
-        }
-        VerticalLayout {
-            x: 14px;
-            y: 66px;
-            width: parent.width - 29px;
-            height: self.preferred-height;
-            spacing: 2px;
-            for entrada in Menu.entradas: Enlace { entrada: entrada; }
-        }
-        if root.con-rutinas: Texto {
-            x: 24px;
+            property <float> visto: root.se-lee(4);
+            x: 24px - 10px * (1 - self.visto);
             y: 308.5px;
             height: 19px;
+            visible: self.visto > 0;
+            opacity: self.visto;
             text: "Rutinas";
             color: Tema.texto-claro;
             font-weight: 500;
             accessible-role: text;
         }
-        if root.con-rutinas: Flickable {
-            x: 14px;
-            y: 337px;
-            width: parent.width - 29px;
-            height: max(0px, parent.height - self.y - 26px);
+        lista := Flickable {
+            property <int> cuantas: DatosLateral.rutinas.length;
+            property <length> paso: 44px + 36px * root.va;
+            x: 0px;
+            y: 345px - 8px * root.va;
+            width: parent.width - 1px;
+            // Debajo va el botón.
+            height: max(0px, parent.height - self.y - 60px);
             content-width: self.width;
-            content-height: lista.preferred-height;
+            content-height: self.cuantas * self.paso - 12px;
             mouse-drag-pan-enabled: false;
+            // En íconos es más corta.
+            changed paso => {
+                self.content-y = min(0px, max(self.content-y, self.height - self.content-height));
+            }
 
-            lista := VerticalLayout {
-                y: 0px;
-                width: 100%;
-                height: self.preferred-height;
-                spacing: 14px;
-                // Se arrastra a En proceso, en Home.
-                for rutina in DatosLateral.rutinas: Llevable {
-                    height: 66px;
-                    cosa: rutina.id;
-                    nombre: rutina.nombre;
-                    Rutina { rutina: rutina; }
-                }
+            for rutina[i] in DatosLateral.rutinas: FilaRutina {
+                x: 0px;
+                y: i * lista.paso;
+                width: 222px;
+                height: 32px + 34px * root.va;
+                rutina: rutina;
+                va: root.va;
+                se-lee: root.se-lee(i);
             }
         }
     }
 
-    if root.angosto: Pastilla {
-        x: (parent.width - 1px - self.width) / 2;
-        y: 66px;
-        width: 40px;
-        height: 236px;
-        paso: 40px;
-        grueso: 36px;
-        radio: 9px;
+    BotonMenu {
+        x: 15.5px - 1.5px * root.va;
+        y: parent.height - self.height - 16px;
+        va: root.va;
+        abierto-ya: root.abierto;
     }
-    if root.angosto: VerticalLayout {
+}
+
+// En una ventana angosta, el mismo lateral crece encima de lo demás, sin apretarlo.
+export component LateralEncima inherits Rectangle {
+    callback mueve(va: float);
+    callback cerrada();
+    property <bool> nacio;
+    property <bool> abierto: root.nacio && DatosLateral.encima;
+    property <float> va: lado.va;
+
+    init => {
+        // Leer su ancho antes lo deja en el sitio de donde sale.
+        if (lado.width > 0px) {
+            root.nacio = true;
+        }
+        teclas.focus();
+    }
+    changed abierto => {
+        if (root.abierto) {
+            teclas.focus();
+        }
+    }
+    changed va => { root.mueve(root.va); }
+    Timer {
+        interval: Movimiento.abre;
+        running: root.nacio && !root.abierto;
+        triggered => { root.cerrada(); }
+    }
+
+    // El toque de afuera lo cierra y llega a lo de abajo.
+    if DatosLateral.encima: TouchArea {
+        pointer-event(evento) => {
+            if (evento.kind == PointerEventKind.down) {
+                let x = self.absolute-position.x + self.mouse-x;
+                let y = self.absolute-position.y + self.mouse-y;
+                DatosLateral.encima = false;
+                Toque.repetir(x, y);
+            }
+        }
+    }
+    teclas := FocusScope {
         x: 0px;
-        y: 22px;
-        width: parent.width - 1px;
-        height: self.preferred-height;
+        width: lado.width;
+        focus-on-click: false;
+        key-pressed(evento) => {
+            if (evento.text == Key.Escape) {
+                DatosLateral.encima = false;
+                return accept;
+            }
+            reject
+        }
 
-        HorizontalLayout {
-            alignment: center;
-            padding-bottom: 20px;
-            Luna { }
-        }
-        HorizontalLayout {
-            alignment: center;
-            VerticalLayout {
-                spacing: 4px;
-                for entrada in Menu.entradas: EnlaceAngosto { entrada: entrada; }
-            }
-        }
-        if root.con-rutinas: HorizontalLayout {
-            alignment: center;
-            padding-top: 22px;
-            Rectangle {
-                width: 32px;
-                Rectangle {
-                    y: 0px;
-                    height: 1px;
-                    background: #1E1E1E;
-                }
-                VerticalLayout {
-                    padding-top: 21px;
-                    spacing: 12px;
-                    for rutina in DatosLateral.rutinas: RutinaAngosta { rutina: rutina; }
-                }
-            }
+        Sombra { radio: 0px; fuerza: min(1, max(0, root.va)); }
+        TouchArea { }
+        Rectangle { background: Tema.fondo; }
+        lado := Lateral {
+            x: 0px;
+            height: 100%;
+            abierto: root.abierto;
         }
     }
 }

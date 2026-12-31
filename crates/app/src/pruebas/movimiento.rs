@@ -122,3 +122,154 @@ fn al_cerrarse_se_va_desde_donde_estaba_y_no_nace_otra_vez() {
     let ida = cambian(&sin_nada, &app.dibujar(), zona.0, zona.1);
     assert!(ida * 10 < abierta, "{ida} de {abierta}");
 }
+
+/// Un cuadro a la vez, como los ve quien mira.
+fn cuadros(app: &App, cuantos: usize) {
+    for _ in 0..cuantos {
+        app.pasar(Duration::from_millis(16));
+    }
+}
+
+/// Dónde está la raya que cierra el lateral, a la altura de `y`.
+fn borde(app: &App, ancho: usize, y: usize) -> usize {
+    let imagen = app.dibujar();
+    let fila = &imagen[y * ancho..y * ancho + 300];
+    fila.iter().rposition(|p| p.b > 0x10).unwrap_or(0)
+}
+
+#[test]
+fn el_lateral_se_cierra_se_abre_y_se_recuerda() {
+    let app = App::abrir(1280, |almacen| {
+        rutina(almacen, "Leer");
+    });
+    app.ventana
+        .global::<Navegacion>()
+        .invoke_ir(Seccion::Rutinas);
+    app.pasar(Duration::from_secs(1));
+    let datos = app.ventana.global::<DatosLateral>();
+    let guardado = || {
+        app.ctx
+            .leer(|almacen, _| almacen.lateral_cerrado())
+            .unwrap()
+    };
+    assert_eq!(borde(&app, 1280, 700), 221);
+
+    tocar_ya(&app, 30.0, 812.0);
+    assert!(datos.get_cerrado());
+    // Se puede navegar mientras se cierra.
+    app.pasar(Duration::from_millis(48));
+    let medio = borde(&app, 1280, 700);
+    assert!((64..221).contains(&medio), "{medio}");
+    app.pasar(Duration::from_secs(2));
+    assert_eq!(borde(&app, 1280, 700), 63);
+    assert!(guardado());
+    app.tocar(31.0, 124.0);
+    assert_eq!(app.seccion(), Seccion::Tareas);
+    assert!(datos.get_cerrado());
+
+    app.tocar(31.0, 812.0);
+    assert!(!datos.get_cerrado());
+    app.pasar(Duration::from_secs(2));
+    assert!(!guardado());
+}
+
+#[test]
+fn el_lateral_abre_como_se_dejo() {
+    let app = App::abrir(1280, |almacen| {
+        almacen.guardar_lateral(true, &reloj::ahora()).unwrap();
+    });
+    assert!(app.ventana.global::<DatosLateral>().get_cerrado());
+    app.ventana
+        .global::<Navegacion>()
+        .invoke_ir(Seccion::Rutinas);
+    cuadros(&app, 1);
+    assert_eq!(borde(&app, 1280, 700), 63);
+}
+
+#[test]
+fn a_mitad_de_camino_el_lateral_vuelve_desde_donde_va() {
+    let app = App::abrir(1280, |_| {});
+    app.ventana
+        .global::<Navegacion>()
+        .invoke_ir(Seccion::Rutinas);
+    app.pasar(Duration::from_secs(1));
+    let datos = app.ventana.global::<DatosLateral>();
+    datos.invoke_alternar();
+    cuadros(&app, 7);
+    let antes = borde(&app, 1280, 700);
+    datos.invoke_alternar();
+    cuadros(&app, 1);
+    let ahora = borde(&app, 1280, 700);
+    assert!((70..215).contains(&antes), "{antes}");
+    assert!(antes.abs_diff(ahora) < 30, "{antes} y {ahora}");
+    app.pasar(Duration::from_secs(1));
+    assert_eq!(borde(&app, 1280, 700), 221);
+}
+
+#[test]
+fn en_una_ventana_angosta_el_lateral_sale_encima_y_se_va() {
+    let app = App::abrir(640, |almacen| {
+        rutina(almacen, "Leer");
+    });
+    let datos = app.ventana.global::<DatosLateral>();
+    let abrir = || {
+        app.tocar(31.0, 812.0);
+        app.pasar(Duration::from_secs(1));
+        assert!(datos.get_encima() && !datos.get_cerrado());
+    };
+    let sin_nada = app.dibujar();
+    abrir();
+    app.guardar("lateral-encima");
+    let punto = |x: usize, y: usize| y * 640 + x;
+    let abierto = app.dibujar();
+    // Lo de más allá sigue en su sitio.
+    let lejos = |imagen: &[Rgb8Pixel]| imagen[punto(420, 60)..punto(640, 60)].to_vec();
+    assert_eq!(lejos(&sin_nada), lejos(&abierto));
+    app.tecla(Key::Escape);
+    assert!(!datos.get_encima());
+
+    abrir();
+    app.tocar(600.0, 830.0);
+    assert!(!datos.get_encima());
+
+    abrir();
+    app.tocar(110.0, 119.0);
+    assert_eq!(app.seccion(), Seccion::Tareas);
+    assert!(!datos.get_encima());
+    // Lo de la ventana ancha no cambió.
+    app.pasar(Duration::from_secs(2));
+    assert!(
+        !app.ctx
+            .leer(|almacen, _| almacen.lateral_cerrado())
+            .unwrap()
+    );
+}
+
+#[test]
+fn ctrl_b_abre_y_cierra_el_lateral_menos_al_escribir_una_nota() {
+    let app = App::abrir(1280, |_| {});
+    let datos = app.ventana.global::<DatosLateral>();
+    let control = |evento: fn(SharedString) -> WindowEvent| {
+        app.evento(evento(Key::Control.into()));
+    };
+    let ctrl_b = || {
+        control(|text| WindowEvent::KeyPressed { text });
+        lateral::atajo(&app.ventana);
+        control(|text| WindowEvent::KeyReleased { text });
+    };
+    // Sin nadie con el teclado también sirve.
+    ctrl_b();
+    assert!(datos.get_cerrado());
+    ctrl_b();
+    assert!(!datos.get_cerrado());
+
+    let notas = app.ventana.global::<crate::DatosNotas>();
+    app.ventana.global::<Navegacion>().invoke_ir(Seccion::Notas);
+    notas.invoke_nueva_nota(SharedString::default());
+    app.pasar(Duration::from_secs(1));
+    notas.invoke_al_texto();
+    notas.set_pide(crate::PideNotas::Texto);
+    app.pasar(Duration::from_secs(1));
+    ctrl_b();
+    assert!(!datos.get_cerrado());
+}

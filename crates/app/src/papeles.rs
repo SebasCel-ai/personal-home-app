@@ -11,14 +11,14 @@ use editor::Hojas;
 use nucleo::{Almacen, Id, Momento};
 use slint::{
     ComponentHandle, Timer,
-    winit_030::{WinitWindowAccessor, winit::event::WindowEvent as Evento},
+    winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent as Evento},
 };
 
 use crate::{
     AccionEditor, ClicEditor, Editores, Enlaces, FiguraEditor, HojaEditor, LetrasEditor,
     MarcaEditor, RectanguloEditor, TemaEditor, TonoEditor, VentanaPrincipal,
     contexto::{Contexto, Escrito},
-    formato,
+    formato, lateral,
 };
 
 editor::puente!(VentanaPrincipal);
@@ -69,6 +69,7 @@ impl Papeles {
         };
         // Al salir de la ventana, al minimizarla o al taparla se guarda sin esperar.
         let c = ctx.clone();
+        let principal = ventana.as_weak();
         ventana.window().on_winit_window_event(move |v, evento| {
             if matches!(evento, Evento::Focused(false) | Evento::Occluded(true)) {
                 c.guardar();
@@ -77,6 +78,12 @@ impl Papeles {
             if matches!(evento, Evento::Focused(_) | Evento::Resized(_)) {
                 let c = c.clone();
                 Timer::single_shot(Duration::ZERO, move || c.mirar_ventana());
+            }
+            if lateral::es_atajo(evento)
+                && let Some(principal) = principal.upgrade()
+            {
+                lateral::atajo(&principal);
+                return EventResult::PreventDefault;
             }
             editor::teclado::atender(v, evento)
         });

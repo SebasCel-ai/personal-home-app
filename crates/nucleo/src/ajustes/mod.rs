@@ -16,6 +16,7 @@ pub(crate) const MIGRACIONES: &[Migracion] = &[
         include_str!("0040_preferencias.sql"),
     ),
     Migracion::sql("ajustes/0050_una_vez", include_str!("0050_una_vez.sql")),
+    Migracion::sql("ajustes/0060_lateral", include_str!("0060_lateral.sql")),
 ];
 
 pub const EN_PROCESO: RangeInclusive<u32> = 1..=5;
@@ -76,8 +77,10 @@ impl Almacen {
             return Err(Error::invalido("Ese valor no se puede usar"));
         }
         self.conexion.execute(
-            "INSERT OR REPLACE INTO preferencias (id, en_proceso, trabajo, descanso, actualizado_en)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO preferencias (id, en_proceso, trabajo, descanso, actualizado_en)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (id) DO UPDATE SET en_proceso = ?2, trabajo = ?3, descanso = ?4,
+                 actualizado_en = ?5, borrado = 0",
             params![
                 Id::de_clave("ajustes"),
                 ajustes.en_proceso,
@@ -87,5 +90,60 @@ impl Almacen {
             ],
         )?;
         Ok(())
+    }
+
+    /// Si se dejó cerrado el lateral de la ventana ancha.
+    pub fn lateral_cerrado(&self) -> Resultado<bool> {
+        let cerrado = self
+            .conexion
+            .prepare_cached("SELECT lateral_cerrado FROM preferencias WHERE borrado = 0")?
+            .query_row([], |fila| fila.get(0))
+            .optional()?;
+        Ok(cerrado.unwrap_or_default())
+    }
+
+    pub fn guardar_lateral(&mut self, cerrado: bool, ahora: &Momento) -> Resultado<()> {
+        // Sin una fila todavía, lo demás queda como viene.
+        let ajustes = self.ajustes()?;
+        self.conexion.execute(
+            "INSERT INTO preferencias
+                 (id, en_proceso, trabajo, descanso, lateral_cerrado, actualizado_en)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (id) DO UPDATE SET lateral_cerrado = ?5, actualizado_en = ?6",
+            params![
+                Id::de_clave("ajustes"),
+                ajustes.en_proceso,
+                ajustes.trabajo,
+                ajustes.descanso,
+                cerrado,
+                ahora.utc
+            ],
+        )?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn el_lateral_y_los_demas_ajustes_no_se_pisan() {
+        let mut almacen = Almacen::en_memoria().unwrap();
+        let ahora = Momento::ahora();
+        assert!(!almacen.lateral_cerrado().unwrap());
+        almacen.guardar_lateral(true, &ahora).unwrap();
+        assert_eq!(almacen.ajustes().unwrap(), Ajustes::default());
+        assert!(almacen.lateral_cerrado().unwrap());
+
+        let otros = Ajustes {
+            trabajo: 50,
+            ..Ajustes::default()
+        };
+        almacen.guardar_ajustes(otros, &ahora).unwrap();
+        assert!(almacen.lateral_cerrado().unwrap());
+        almacen.guardar_lateral(false, &ahora).unwrap();
+        assert_eq!(almacen.ajustes().unwrap(), otros);
+        assert!(!almacen.lateral_cerrado().unwrap());
     }
 }
