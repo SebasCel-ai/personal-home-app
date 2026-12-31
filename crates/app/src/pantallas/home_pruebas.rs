@@ -144,6 +144,111 @@ fn terminar_deshacer_y_volver_a_pendiente() {
     assert_eq!(por_hacer(&app).len(), 2);
 }
 
+fn deshacer(app: &App) {
+    let aviso = app.ventana.global::<crate::DatosAviso>();
+    aviso.invoke_tocar_accion();
+    app.pasar(SE_VA);
+}
+
+/// "Madre", de ayer y hecha con todo lo de abajo, y la de "Hija" en su texto.
+fn con_rama_hecha() -> App {
+    let app = App::abrir(1280, |almacen| {
+        let ahora = reloj::ahora();
+        let madre = de_hoy(almacen, "Madre", &ahora);
+        let ayer = Fecha::Entrega(ahora.dia.pred_opt().unwrap());
+        almacen.poner_fecha(madre, ayer, &ahora).unwrap();
+        let hija = almacen.crear_subtarea(madre, "Hija", &ahora).unwrap().0;
+        almacen.crear_subtarea(hija, "Nieta", &ahora).unwrap();
+        almacen
+            .cambiar_estado(madre, Estado::Hecha, &ahora)
+            .unwrap();
+    });
+    app.pasar(SE_VA);
+    app
+}
+
+#[test]
+fn desmarcar_en_home_se_deshace_con_su_fecha_y_lo_de_abajo() {
+    let app = con_rama_hecha();
+    let todas = || ["Madre", "Hija", "Nieta"].map(|cual| tarea(&app, cual));
+    let antes = todas();
+    let madre = antes[0].id.to_string();
+    datos(&app).invoke_volver_a_pendiente(madre.as_str().into());
+    let hoy = Fecha::Entrega(reloj::ahora().dia);
+    assert!(todas().iter().all(|e| e.estado == Estado::Pendiente));
+    assert_eq!(tarea(&app, "Madre").fecha, hoy);
+    let dice = "También quedaron pendientes 2 subtareas";
+    assert_eq!(app.aviso(), Some((dice.into(), "Deshacer".into())));
+    deshacer(&app);
+    assert_eq!(todas(), antes);
+
+    // Sin nada debajo, se dice a qué día pasó.
+    let sola = app
+        .ctx
+        .cambiar(|almacen, ahora| {
+            let sola = almacen.crear_tarea("Sola", Default::default(), ahora)?.0;
+            almacen.cambiar_estado(sola, Estado::Hecha, ahora)?;
+            Ok(sola)
+        })
+        .unwrap();
+    let antes = tarea(&app, "Sola");
+    datos(&app).invoke_volver_a_pendiente(sola.to_string().into());
+    assert_eq!(tarea(&app, "Sola").fecha, hoy);
+    let dice = ("Queda para hoy".into(), "Deshacer".into());
+    assert_eq!(app.aviso(), Some(dice));
+    deshacer(&app);
+    assert_eq!(tarea(&app, "Sola"), antes);
+
+    // La fila de una subtarea, para los dos lados.
+    let hija = tarea(&app, "Hija").id.to_string();
+    let todas = || ["Madre", "Hija", "Nieta"].map(|cual| tarea(&app, cual));
+    for (hecha, dice) in [
+        (false, "También quedó pendiente 1 subtarea"),
+        (true, "También quedó hecha 1 subtarea"),
+    ] {
+        let antes = todas();
+        datos(&app).invoke_marcar(hija.as_str().into(), hecha);
+        assert_eq!(app.aviso(), Some((dice.into(), "Deshacer".into())));
+        let cambiadas = todas();
+        assert_ne!(cambiadas, antes);
+        deshacer(&app);
+        assert_eq!(todas(), antes);
+        datos(&app).invoke_marcar(hija.as_str().into(), hecha);
+        app.pasar(SE_VA);
+    }
+}
+
+#[test]
+fn marcar_en_el_pomodoro_se_deshace() {
+    let app = con_rama_hecha();
+    let pomodoro = app.ventana.global::<DatosPomodoro>();
+    let todas = || ["Madre", "Hija", "Nieta"].map(|cual| tarea(&app, cual));
+    let id = |cual| tarea(&app, cual).id.to_string();
+    // Desmarcarla la deja en proceso, y pendiente lo de abajo.
+    let antes = todas();
+    pomodoro.invoke_marcar(id("Madre").into(), false);
+    let dice = "También quedaron pendientes 2 subtareas";
+    assert_eq!(app.aviso(), Some((dice.into(), "Deshacer".into())));
+    assert_eq!(en_proceso(&app), ["Madre"]);
+    deshacer(&app);
+    assert_eq!(todas(), antes);
+    assert!(en_proceso(&app).is_empty());
+
+    pomodoro.invoke_marcar(id("Madre").into(), false);
+    let antes = todas();
+    pomodoro.invoke_marcar(id("Madre").into(), true);
+    assert!(todas().iter().all(|e| e.estado == Estado::Hecha));
+    deshacer(&app);
+    assert_eq!(todas(), antes);
+
+    // Y cada paso.
+    pomodoro.invoke_marcar_paso(id("Hija").into(), -1, true);
+    let dice = ("También quedó hecha 1 subtarea".into(), "Deshacer".into());
+    assert_eq!(app.aviso(), Some(dice));
+    deshacer(&app);
+    assert_eq!(todas(), antes);
+}
+
 #[test]
 fn se_ordena_cerca_del_borde_y_se_mete_en_el_medio() {
     let app = con_tareas(1280, &["A", "B", "C"], 0);

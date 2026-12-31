@@ -22,7 +22,11 @@ use nucleo::{
 };
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 
-use super::{home, tareas_tarjeta::ramas, texto};
+use super::{
+    home,
+    tareas_tarjeta::{cambiar_estado, ramas},
+    texto,
+};
 use crate::{
     DatosPomodoro, FasePomodoro, PasoPomodoro, TareaPomodoro, VentanaPrincipal, contexto::Contexto,
     modelos::igualar, reloj, residente,
@@ -163,22 +167,22 @@ fn acciones(pantalla: &Pantalla, ventana: &VentanaPrincipal, ui: &DatosPomodoro)
         if hecha {
             home::terminar(&c, id);
         } else {
-            c.tomar(id);
+            home::retomar(&c, id);
         }
     });
     let c = pantalla.0.ctx.clone();
     ui.on_marcar_paso(move |id, casilla, hecho| {
         let Ok(id) = id.parse::<Id>() else { return };
-        c.cambiar(|almacen, ahora| {
-            let Ok(casilla) = usize::try_from(casilla) else {
-                let estado = if hecho {
-                    Estado::Hecha
-                } else {
-                    Estado::Pendiente
-                };
-                almacen.cambiar_estado(id, estado, ahora)?;
-                return Ok(());
+        let Ok(casilla) = usize::try_from(casilla) else {
+            let estado = if hecho {
+                Estado::Hecha
+            } else {
+                Estado::Pendiente
             };
+            cambiar_estado(&c, id, estado);
+            return;
+        };
+        c.cambiar(|almacen, ahora| {
             let rutina = almacen.rutinas()?.into_iter().find(|r| r.id == id);
             if let Some(rutina) = rutina {
                 let texto = con_casilla(&rutina.texto, casilla, hecho);

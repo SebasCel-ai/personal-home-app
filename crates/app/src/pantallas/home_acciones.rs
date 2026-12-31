@@ -7,6 +7,7 @@ use nucleo::{Almacen, Deshacer, Detalles, Elemento, Estado, Fecha, Id, Momento, 
 use slint::{ComponentHandle, DataTransfer, SharedString};
 
 use super::{Home, SIN_FECHA, fecha_de, franja, se_ve_hoy};
+use crate::pantallas::tareas_tarjeta::cambiar_estado;
 use crate::{
     Arrastre, DatosHome, DatosNueva, DatosTareas, PropuestaTarea, Seccion, VentanaPrincipal,
     contexto::Contexto, formato,
@@ -147,11 +148,7 @@ pub(super) fn conectar(home: &Home, ventana: &VentanaPrincipal) {
     let c = home.0.ctx.clone();
     ui.on_terminar(move |id| con(&id, |id| terminar(&c, id)));
     let c = home.0.ctx.clone();
-    ui.on_volver_a_pendiente(move |id| {
-        con(&id, |id| {
-            c.cambiar(|almacen, ahora| volver_a_pendiente(almacen, id, ahora));
-        });
-    });
+    ui.on_volver_a_pendiente(move |id| con(&id, |id| volver_a_pendiente(&c, id)));
     let c = home.0.ctx.clone();
     ui.on_marcar(move |id, hecha| {
         let estado = if hecha {
@@ -160,7 +157,7 @@ pub(super) fn conectar(home: &Home, ventana: &VentanaPrincipal) {
             Estado::Pendiente
         };
         con(&id, |id| {
-            c.cambiar(|almacen, ahora| almacen.cambiar_estado(id, estado, ahora));
+            cambiar_estado(&c, id, estado);
         });
     });
     let (c, v) = (home.0.ctx.clone(), ventana.as_weak());
@@ -208,13 +205,15 @@ pub fn terminar(ctx: &Contexto, id: Id) {
         ctx.cambiar(|almacen, ahora| almacen.marcar_rutina(id, ahora.dia, true, ahora));
         return;
     }
-    let hecho = ctx.cambiar(|almacen, ahora| almacen.cambiar_estado(id, Estado::Hecha, ahora));
-    match hecho {
-        Some((1, cambio)) => ctx.avisar_deshacer("También quedó hecha 1 subtarea", cambio),
-        Some((n, cambio)) if n > 1 => {
-            ctx.avisar_deshacer(format!("También quedaron hechas {n} subtareas"), cambio);
-        }
-        _ => {}
+    cambiar_estado(ctx, id, Estado::Hecha);
+}
+
+/// Lo que se marcó por error durante un pomodoro vuelve a estar en proceso.
+pub fn retomar(ctx: &Contexto, id: Id) {
+    if es_rutina(ctx, id) {
+        ctx.tomar(id);
+    } else {
+        cambiar_estado(ctx, id, Estado::Proceso);
     }
 }
 
@@ -232,13 +231,23 @@ fn devolver(ctx: &Contexto, id: Id) {
 }
 
 /// Lo que se terminó por error. Sin fecha, o con una pasada, queda para hoy.
-fn volver_a_pendiente(almacen: &mut Almacen, id: Id, ahora: &Momento) -> Resultado<()> {
-    almacen.cambiar_estado(id, Estado::Pendiente, ahora)?;
-    let tarea = almacen.elemento(id)?;
-    if tarea.fecha == Fecha::Sin || tarea.vencida(ahora.dia) {
-        almacen.poner_fecha(id, Fecha::Entrega(ahora.dia), ahora)?;
+/// Un solo «Deshacer» devuelve el estado, la fecha y lo de abajo.
+fn volver_a_pendiente(ctx: &Contexto, id: Id) {
+    let hecho = ctx.cambiar(|almacen, ahora| {
+        let (cuantas, cambio) = almacen.cambiar_estado(id, Estado::Pendiente, ahora)?;
+        let tarea = almacen.elemento(id)?;
+        let dice = formato::tambien(0, cuantas);
+        if tarea.fecha != Fecha::Sin && !tarea.vencida(ahora.dia) {
+            return Ok((dice, cambio));
+        }
+        let hoy = Fecha::Entrega(ahora.dia);
+        let fecha = almacen.poner_fecha(id, hoy, ahora)?;
+        let queda = || format!("Queda {}", formato::dicho(hoy, ahora.dia));
+        Ok((Some(dice.unwrap_or_else(queda)), cambio.y(fecha)))
+    });
+    if let Some((Some(dice), cambio)) = hecho {
+        ctx.avisar_deshacer(dice, cambio);
     }
-    Ok(())
 }
 
 /// Se soltó en un día de la tira o en la lista del día que se mira.

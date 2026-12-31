@@ -37,7 +37,7 @@ use crate::{
     modelos::igualar,
     papeles::{self, Papel, Papeles},
 };
-pub use acciones::terminar;
+pub use acciones::{retomar, terminar};
 use dia::{Dias, SIN_FECHA};
 use franja::{Cita, Franja};
 use lista::Lista;
