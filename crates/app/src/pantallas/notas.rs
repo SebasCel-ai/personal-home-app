@@ -63,6 +63,8 @@ struct Interior {
     /// Las carpetas y los proyectos que muestran lo de adentro. Nada antes de la
     /// primera visita.
     carpetas: RefCell<Option<HashSet<Id>>>,
+    /// Las notas con el pie de subtareas abierto.
+    pies: RefCell<HashSet<Id>>,
     nombrando: Cell<Option<Nombrando>>,
     /// El título que se mostró, para no pisar lo que se está escribiendo.
     titulo: RefCell<Option<(Id, String)>>,
@@ -296,6 +298,8 @@ impl Notas {
         } else {
             Default::default()
         };
+        datos.set_alto_subtareas(notas_subtareas::alto(&filas));
+        datos.set_pie_abierto(self.0.pies.borrow().contains(&nota.id));
         igualar(&self.0.modelos.subtareas, filas);
         datos.set_cuenta(cuenta.into());
         datos.set_lleva_subtareas(lleva);
@@ -509,6 +513,32 @@ impl Notas {
         });
     }
 
+    /// Muestra u oculta la lista del pie de esta nota.
+    fn alternar_pie(&self) {
+        self.agregar_subtarea();
+        self.con(|ctx, id| {
+            {
+                let mut pies = self.0.pies.borrow_mut();
+                if !pies.remove(&id) {
+                    pies.insert(id);
+                }
+            }
+            ctx.refrescar();
+        });
+    }
+
+    /// Abre la nota de una subtarea.
+    fn abrir_nota_de(&self, id: Id) {
+        let listo = self
+            .0
+            .ctx
+            .cambiar(|almacen, ahora| almacen.abrir_nota(id, ahora));
+        if listo.is_some() {
+            self.abrir(id);
+            self.que_se_vea(id);
+        }
+    }
+
     fn abrir_madre(&self) {
         self.con(|ctx, id| {
             let madre = ctx.leer(|almacen, _| Ok(almacen.elemento(id)?.padre));
@@ -695,6 +725,7 @@ pub fn conectar(
         papeles: papeles.clone(),
         abierta: Cell::default(),
         carpetas: RefCell::default(),
+        pies: RefCell::default(),
         nombrando: Cell::default(),
         titulo: RefCell::default(),
         escribiendo: Cell::default(),
@@ -760,6 +791,9 @@ pub fn conectar(
     con_id!(on_nueva_nota_en_proyecto, |n, id| n.nueva(None, id));
     con_id!(on_marcar_subtarea, |n, id| if let Some(id) = id {
         alternar(&n.0.ctx, id)
+    });
+    con_id!(on_abrir_nota_de, |n, id| if let Some(id) = id {
+        n.abrir_nota_de(id)
     });
     con_id!(on_nueva_carpeta, |n, id| n.nombrar(Nombrando::Nueva(id)));
     con_id!(on_elegir_carpeta, |n, id| n.elegir_carpeta(id));
@@ -827,6 +861,7 @@ pub fn conectar(
         on_escapar => escapar,
         on_abrir_madre => abrir_madre,
         on_agregar_subtarea => agregar_subtarea,
+        on_alternar_pie => alternar_pie,
     );
 }
 

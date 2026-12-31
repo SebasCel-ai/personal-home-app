@@ -14,6 +14,10 @@ use super::{
 };
 use crate::SubtareaNotas;
 
+/// Como en `notas_subtareas.slint`.
+const ALTO_FILA: f32 = 36.0;
+const ALTO_SUBTITULO: f32 = 32.0;
+
 /// En el último nivel ya no caben, y una nota no tiene.
 pub fn lleva(nota: &Elemento, elementos: &[Elemento]) -> bool {
     !nota.es_nota && Familia::de(elementos).nivel(nota) + 1 < NIVELES
@@ -40,6 +44,7 @@ pub fn filas(
                 subtitulo: rama.empieza.into(),
                 nivel: rama.nivel as i32,
                 hecha: sub.estado == Estado::Hecha,
+                con_nota: sub.tiene_nota(),
                 proyecto: otro
                     .map(|p| corto(&nombre_proyecto(p)))
                     .unwrap_or_default()
@@ -51,6 +56,12 @@ pub fn filas(
             }
         })
         .collect()
+}
+
+/// Lo que miden juntas en el pie, con los subtítulos.
+pub fn alto(filas: &[SubtareaNotas]) -> f32 {
+    let con_subtitulo = filas.iter().filter(|f| !f.subtitulo.is_empty()).count();
+    filas.len() as f32 * ALTO_FILA + con_subtitulo as f32 * ALTO_SUBTITULO
 }
 
 /// Para un botón, que no se encoge: un nombre largo se corta.

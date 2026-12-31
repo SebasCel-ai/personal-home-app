@@ -1,8 +1,11 @@
-import { Tema } from "../tema.slint";
-import { Campo, Etiqueta, Marca, Mono, Pulsable, Texto } from "../componentes.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Movimiento, Tema } from "../tema.slint";
+import { Icono, Iconos } from "../iconos.slint";
+import { Campo, Chico, Etiqueta, Marca, Mono, Pulsable, Texto } from "../componentes.slint";
 import { DatosTareas } from "tareas_datos.slint";
 import { PuntosFriccion } from "tareas_selector.slint";
 import { DatosNotas, PideNotas, SubtareaNotas } from "notas_datos.slint";
+import { Superficies } from "notas_superficies.slint";
 
 // Con las medidas de la ficha.
 component FilaSubtareaNota inherits VerticalLayout {
@@ -25,7 +28,7 @@ component FilaSubtareaNota inherits VerticalLayout {
     Rectangle {
         height: 36px;
         border-radius: 8px;
-        background: abrir.encima || marca.encima || fondo.has-hover ? #141414 : transparent;
+        background: abrir.encima || marca.encima || fondo.has-hover ? Superficies.fila-zona : transparent;
         fondo := TouchArea { clicked => { DatosNotas.pide = PideNotas.pantalla; } }
         HorizontalLayout {
             padding-left: 8px + root.subtarea.nivel * 26px;
@@ -56,6 +59,18 @@ component FilaSubtareaNota inherits VerticalLayout {
                     accessible-role: none;
                 }
             }
+            if root.subtarea.con-nota: VerticalLayout {
+                alignment: center;
+                Chico {
+                    nombre: "Abrir la nota de " + root.subtarea.titulo;
+                    pulsado => { DatosNotas.abrir-nota-de(root.subtarea.id); }
+                    Icono {
+                        width: 13px;
+                        dibujo: Iconos.notas;
+                        tinta: parent.tinta;
+                    }
+                }
+            }
             if root.subtarea.proyecto != "": VerticalLayout {
                 alignment: center;
                 Etiqueta { texto: root.subtarea.proyecto; }
@@ -76,38 +91,88 @@ component FilaSubtareaNota inherits VerticalLayout {
     }
 }
 
-// Lo que va abajo de una nota que es tarea.
-export component SubtareasNota inherits VerticalLayout {
+// Lo que va abajo de una nota que es tarea, fuera de lo que se desplaza. Solo se
+// ve la cabecera hasta que se toca.
+export component PieSubtareas inherits Rectangle {
+    // Lo más alto que puede ser. Con muchas, se desplazan por dentro.
+    in property <length> tope;
+    property <bool> abierto: DatosNotas.pie-abierto;
+    property <length> cuerpo: DatosNotas.alto-subtareas + 36px + 8px;
+    property <length> cabe: max(0px, min(root.cuerpo, root.tope - 40px));
+    property <float> abre: root.abierto ? 1 : 0;
     property <int> cuantas: DatosNotas.subtareas.length;
+    animate abre { duration: Movimiento.medio; easing: Movimiento.curva; }
+
     // Creció mientras se escribía: hay que ver dónde va la siguiente.
-    callback ver-el-final();
     changed cuantas => {
         if (campo.enfocado) {
-            root.ver-el-final();
+            lista.content-y = min(0px, root.cabe - root.cuerpo);
         }
     }
 
-    padding-top: 26px;
-    // El aviso sale abajo: que no tape dónde se escribe la siguiente.
-    padding-bottom: 26px;
-    HorizontalLayout {
-        height: 18px;
-        spacing: 10px;
-        alignment: start;
-        Texto {
-            text: "Subtareas";
-            color: Tema.texto-claro;
-            font-weight: 500;
-            accessible-role: text;
+    height: 40px + root.cabe * root.abre;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Superficies.borde-zona;
+    background: Superficies.zona;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: "Subtareas";
+
+    // Que un toque en los bordes no llegue al texto.
+    TouchArea { clicked => { DatosNotas.pide = PideNotas.pantalla; } }
+
+    cabecera := Pulsable {
+        y: 0px;
+        height: 40px;
+        radio: 8px;
+        nombre: root.abierto ? "Ocultar las subtareas" : "Mostrar las subtareas";
+        accessible-expandable: true;
+        accessible-expanded: root.abierto;
+        border-radius: 12px;
+        background: self.encima ? Superficies.fila-zona : transparent;
+        pulsado => { DatosNotas.alternar-pie(); }
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 10px;
+            alignment: start;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 18px;
+                    height: 10px;
+                    Icono {
+                        width: 10px;
+                        caja-ancho: 8;
+                        dibujo: root.abierto ? Iconos.abajo : "M3 1.5L5.5 4 3 6.5";
+                        tinta: Superficies.tinta-boton;
+                    }
+                }
+            }
+            Texto {
+                text: "Subtareas";
+                color: Tema.texto-claro;
+                font-weight: 500;
+                accessible-role: none;
+            }
+            Mono { text: DatosNotas.cuenta; }
         }
-        Mono { text: DatosNotas.cuenta; }
     }
-    Rectangle { height: 6px; }
-    Rectangle {
-        height: lista.preferred-height;
-        lista := VerticalLayout {
-            x: -8px;
-            width: parent.width + 16px;
+    lista := ScrollView {
+        x: 1px;
+        y: 40px;
+        width: parent.width - 2px;
+        height: root.cabe;
+        visible: root.abre > 0;
+        vertical-scrollbar-policy: always-off;
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.visible-width;
+        content-height: root.cuerpo;
+        VerticalLayout {
+            x: 7px;
+            width: parent.width - 14px;
+            alignment: start;
             for subtarea in DatosNotas.subtareas: FilaSubtareaNota { subtarea: subtarea; }
             Rectangle {
                 height: 36px;

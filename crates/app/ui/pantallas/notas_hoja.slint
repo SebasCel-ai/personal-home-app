@@ -7,7 +7,7 @@ import { DatosSelector } from "tareas_datos.slint";
 import { GloboSelector } from "tareas_selector.slint";
 import { DatosNotas, PideNotas, PiezaNotas } from "notas_datos.slint";
 import { DibujosNotas } from "notas_lista.slint";
-import { SubtareasNota } from "notas_subtareas.slint";
+import { PieSubtareas } from "notas_subtareas.slint";
 
 // El ícono que dice si la nota es también una tarea.
 component Prende inherits Pulsable {
@@ -424,18 +424,27 @@ export component HojaNota inherits Panel {
             // El título mide 39,15 en el diseño.
             y: pastillas.y + pastillas.height + 14.15px;
             width: parent.width - 2px;
-            height: parent.height - self.y - 1px;
+            // Debajo va el pie, que nunca tapa el texto.
+            height: parent.height - self.y - 1px - (DatosNotas.lleva-subtareas ? pie.height + 18px : 0px);
             vertical-scrollbar-policy: always-off;
             horizontal-scrollbar-policy: always-off;
             content-width: self.visible-width;
-            content-height: suyas.y + suyas.height + 26px;
+            content-height: hoja.y + hoja.height + 26px;
+            // Si se veía el final, se sigue viendo al abrir el pie.
+            property <length> alto-visto;
+            init => { self.alto-visto = self.visible-height; }
+            changed visible-height => {
+                if (self.content-y < 0px && self.content-y <= self.alto-visto - self.content-height + 1px) {
+                    self.content-y = min(0px, self.visible-height - self.content-height);
+                }
+                self.alto-visto = self.visible-height;
+            }
             hoja := Editor {
                 cual: 1;
                 x: root.desde - zona.x;
                 y: 8px;
                 width: root.columna;
-                // Las subtareas van abajo del todo o, si no cabe, tras el texto.
-                height: max(self.preferred-height, zona.visible-height - 34px - suyas.height);
+                height: max(self.preferred-height, zona.visible-height - 34px);
                 visible-desde: -zona.content-y - self.y;
                 visible-alto: zona.visible-height;
                 mostrar(y, alto) => {
@@ -443,17 +452,14 @@ export component HojaNota inherits Panel {
                         zona.content-y, zona.visible-height, zona.content-height, self.y, y, alto);
                 }
             }
-            suyas := VerticalLayout {
-                x: hoja.x;
-                y: hoja.y + hoja.height;
-                width: hoja.width;
-                height: self.preferred-height;
-                if DatosNotas.lleva-subtareas: SubtareasNota {
-                    ver-el-final => {
-                        zona.content-y = min(0px, zona.visible-height - zona.content-height);
-                    }
-                }
-            }
+        }
+
+        pie := PieSubtareas {
+            x: root.desde - 16px;
+            y: parent.height - self.height - 11px;
+            width: root.columna + 32px;
+            tope: root.height * 0.4;
+            visible: DatosNotas.lleva-subtareas;
         }
 
         if DatosNotas.indice.length > 0: Indice {

@@ -30,6 +30,8 @@ export struct SubtareaNotas {
     // Dentro de otra subtarea: 1.
     nivel: int,
     hecha: bool,
+    // Tiene su propia nota, que se puede abrir.
+    con-nota: bool,
     proyecto: string,
     puntos: int,
     fecha: string,
@@ -136,7 +138,13 @@ export global DatosNotas {
     // Las subtareas de una tarea. En el último nivel ya no caben.
     in property <bool> lleva-subtareas;
     in property <[SubtareaNotas]> subtareas;
+    // Lo que miden todas juntas.
+    in property <length> alto-subtareas;
     in property <string> cuenta;
+    // El pie donde van. Plegado, solo se ve su cabecera.
+    in property <bool> pie-abierto;
+    callback alternar-pie();
+    callback abrir-nota-de(id: string);
     callback marcar-subtarea(id: string);
     in-out property <string> subtarea-nueva;
     // Escribe `subtarea-nueva` en el texto, como una casilla más.

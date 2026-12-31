@@ -15,6 +15,9 @@ use crate::{
     reloj,
 };
 
+/// La cabecera del pie de subtareas, plegado, a 1280.
+const PIE: (f32, f32) = (640.0, 795.0);
+
 /// La mitad de la primera fila del árbol, a 1280.
 const FILA: (f32, f32) = (330.0, 148.0);
 const TITULO: (f32, f32) = (700.0, 123.0);
@@ -675,7 +678,13 @@ fn las_subtareas_salen_abajo_y_son_las_casillas() {
     // Entrar acepta.
     app.tecla(Key::Return);
     assert_eq!(aviso(&app), "Ya es una tarea con 4 subtareas, sin fecha");
-    app.guardar("notas-subtareas");
+    app.guardar("notas-pie-plegado");
+    // Entra plegado, y se recuerda abierto en cada nota.
+    assert!(!datos(&app).get_pie_abierto());
+    tocar(&app, PIE);
+    app.pasar(Duration::from_millis(400));
+    assert!(datos(&app).get_pie_abierto());
+    app.guardar("notas-pie-abierto");
     let todas = ["0- platos", "1- envolver", "0x ollas", "0- cajas Sala"];
     assert_eq!(de_abajo(&app), todas);
     assert_eq!(datos(&app).get_cuenta(), "1/4");
@@ -706,15 +715,16 @@ fn las_subtareas_salen_abajo_y_son_las_casillas() {
 
     // Y marcar abajo cambia el texto.
     app.pasar(Duration::from_secs(7));
-    tocar(&app, (569.0, 615.0));
+    let marca = (578.0, 640.0);
+    tocar(&app, marca);
     assert_eq!(de_abajo(&app)[..2], ["0x platos", "1- envolver"]);
-    tocar(&app, (569.0, 615.0));
+    tocar(&app, marca);
     assert_eq!(de_abajo(&app)[1], "1x envolver");
     let texto = una(&app, "Mudanza").texto;
     assert!(texto.starts_with("- [x] platos\n  - [x] envolver\n"));
 
     // Se agregan varias seguidas, y lo escrito a medias no se pierde.
-    let campo = (640.0, 755.0);
+    let campo = (640.0, 788.0);
     tocar(&app, campo);
     escribir(&app, "vasos");
     app.tecla(Key::Return);
@@ -731,7 +741,9 @@ fn las_subtareas_salen_abajo_y_son_las_casillas() {
     // Cambiar de nota también la guarda; Escape no.
     tocar(&app, (330.0, 179.0));
     assert_eq!(datos(&app).get_titulo(), "Otra");
+    assert!(!datos(&app).get_lleva_subtareas());
     tocar(&app, (330.0, 147.0));
+    assert!(datos(&app).get_pie_abierto());
     assert_eq!(de_abajo(&app).last().unwrap(), "0- tazas");
     al_final(&app, campo);
     tocar(&app, campo);
@@ -741,7 +753,7 @@ fn las_subtareas_salen_abajo_y_son_las_casillas() {
     assert_eq!(datos(&app).get_subtarea_nueva(), "");
 
     // La ficha de una, su nota, y de ahí a la tarea.
-    tocar(&app, (640.0, 719.0));
+    tocar(&app, (640.0, 748.0));
     let ficha = app.ventana.global::<crate::DatosFicha>();
     assert!(ficha.get_abierta() && ficha.get_titulo() == "tazas");
     ficha.invoke_abrir_nota();
@@ -749,7 +761,7 @@ fn las_subtareas_salen_abajo_y_son_las_casillas() {
     assert_eq!(datos(&app).get_titulo(), "tazas");
     assert_eq!(datos(&app).get_madre(), "Mudanza");
     app.guardar("notas-de-subtarea");
-    tocar(&app, (575.0, 166.0));
+    datos(&app).invoke_abrir_madre();
     assert_eq!(datos(&app).get_titulo(), "Mudanza");
     assert!(!datos(&app).get_menu_carpeta());
 
@@ -770,8 +782,16 @@ fn con_mucho_texto_las_subtareas_van_despues_y_la_nueva_se_ve() {
         a.volver_tarea(id, Detalles::default(), &ahora).unwrap();
     });
     tocar(&app, (200.0, 147.0));
-    let campo = (400.0, 755.0);
-    al_final(&app, campo);
+    // Plegado o abierto, lo último del texto queda por encima.
+    al_final(&app, (300.0, 500.0));
+    let al_fondo = datos(&app).get_desplazo();
+    app.guardar("notas-larga-plegada-media");
+    tocar(&app, (300.0, 795.0));
+    app.pasar(Duration::from_millis(400));
+    app.guardar("notas-larga-abierta-media");
+    assert!(datos(&app).get_pie_abierto());
+    assert!(datos(&app).get_desplazo() < al_fondo);
+    let campo = (400.0, 788.0);
     app.guardar("notas-larga-media");
     tocar(&app, campo);
     for i in 0..4 {
@@ -963,4 +983,35 @@ fn una_casilla_entra_en_la_lista_cuando_se_le_escribe() {
     escribir(&app, "Las grandes.");
     abrir(&otra);
     assert_eq!(lista(&app), ["Mudanza", "ollas", "Otra"]);
+}
+
+#[test]
+fn el_pie_con_muchas_no_pasa_de_su_tope_y_abre_la_nota_de_una() {
+    let app = abrir(1280, |a| {
+        let ahora = reloj::ahora();
+        let id = nota(a, "Larga", None);
+        let casillas: String = (0..30).map(|i| format!("- [ ] paso {i}\n")).collect();
+        a.guardar_texto(id, &casillas, &ahora).unwrap();
+        a.volver_tarea(id, Detalles::default(), &ahora).unwrap();
+        let todas = a.elementos().unwrap();
+        let paso = todas.iter().find(|e| e.titulo == "paso 0").unwrap().id;
+        a.guardar_texto(paso, "Lo que hay que mirar.", &ahora)
+            .unwrap();
+    });
+    tocar(&app, FILA);
+    assert_eq!(datos(&app).get_titulo(), "Larga");
+    tocar(&app, PIE);
+    app.pasar(Duration::from_millis(400));
+    app.guardar("notas-pie-lleno");
+    // La que tiene nota propia es la única que la ofrece.
+    let con_nota: Vec<bool> = datos(&app)
+        .get_subtareas()
+        .iter()
+        .map(|s| s.con_nota)
+        .collect();
+    assert!(con_nota[0] && !con_nota[1..].contains(&true));
+    let suya = datos(&app).get_subtareas().iter().next().unwrap().id;
+    datos(&app).invoke_abrir_nota_de(suya);
+    assert_eq!(datos(&app).get_titulo(), "paso 0");
+    assert!(una(&app, "paso 0").en_notas);
 }
