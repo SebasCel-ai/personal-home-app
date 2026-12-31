@@ -402,18 +402,19 @@ fn la_carpeta_se_elige_en_la_nota() {
         carpeta(a, "Casa", None);
         nota(a, "Suelta", None);
     });
-    let pastilla = (600.0, 166.0);
+    // «+ Carpeta» va después de la fecha; la elegida, de primera.
+    let pastilla = (711.0, 166.0);
     tocar(&app, pastilla);
     assert!(datos(&app).get_menu_carpeta());
     app.guardar("notas-menu-carpeta");
     tocar(&app, pastilla);
     assert!(!datos(&app).get_menu_carpeta());
     tocar(&app, pastilla);
-    tocar(&app, (650.0, 205.0));
+    tocar(&app, (750.0, 205.0));
     assert_eq!(datos(&app).get_carpeta(), "Casa");
     assert!(una(&app, "Suelta").carpeta.is_some());
 
-    tocar(&app, pastilla);
+    tocar(&app, (575.0, 166.0));
     tocar(&app, (650.0, 273.0));
     escribir(&app, "Trabajo");
     app.tecla(Key::Return);
@@ -1105,4 +1106,19 @@ fn ampliar_y_volver(ancho: u32) {
         app.tecla(Key::Return);
         assert_eq!(datos(&app).get_titulo(), "Otra");
     }
+}
+
+#[test]
+fn dentro_de_otra_se_ven_su_tarea_su_carpeta_y_su_proyecto() {
+    let app = abrir(640, |a| {
+        let (_, parches) = con_nota_dentro(a);
+        let casa = carpeta(a, "Versiones de Moon", None);
+        a.poner_carpeta(parches, Some(casa), &reloj::ahora())
+            .unwrap();
+    });
+    app.ctx.ir(Seccion::Notas, Some(una(&app, "Parches").id));
+    app.pasar(Duration::from_millis(400));
+    app.guardar("notas-pastillas-640");
+    assert_eq!(datos(&app).get_carpeta(), "Versiones de Moon");
+    assert_eq!(datos(&app).get_madre(), "v0.1.X Moon App");
 }

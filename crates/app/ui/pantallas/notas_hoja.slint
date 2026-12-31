@@ -53,22 +53,45 @@ component Prende inherits Pulsable {
 }
 
 // Los mismos botones de `Selectores`.
+component PastillaPieza inherits Pastilla {
+    in property <string> de;
+    in property <PiezaNotas> pieza;
+
+    texto: root.pieza.texto;
+    nombre: root.pieza.nombre;
+    vacia: root.pieza.vacia;
+    puntos: root.pieza.puntos;
+    icono: root.pieza.campo == "proyecto" && !root.pieza.vacia ? Iconos.proyecto : "";
+    abierta: DatosSelector.de == root.de && DatosSelector.campo == root.pieza.campo;
+    accessible-expandable: true;
+    accessible-expanded: self.abierta;
+    callback tocada();
+    pulsado => {
+        root.tocada();
+        DatosSelector.abrir(root.de, root.pieza.campo);
+    }
+}
+
+component PastillaCarpeta inherits Pastilla {
+    abierta: DatosNotas.menu-carpeta;
+    accessible-expandable: true;
+    accessible-expanded: self.abierta;
+    callback tocada();
+    pulsado => {
+        root.tocada();
+        DatosNotas.menu-carpeta = !DatosNotas.menu-carpeta;
+    }
+}
+
 component PiezasNota inherits FlexboxLayout {
     in property <string> de;
     in property <[PiezaNotas]> piezas;
 
     spacing: 6px;
     cross-axis-line-alignment: start;
-    for pieza in root.piezas: Pastilla {
-        texto: pieza.texto;
-        nombre: pieza.nombre;
-        vacia: pieza.vacia;
-        puntos: pieza.puntos;
-        icono: pieza.campo == "proyecto" && !pieza.vacia ? Iconos.proyecto : "";
-        abierta: DatosSelector.de == root.de && DatosSelector.campo == pieza.campo;
-        accessible-expandable: true;
-        accessible-expanded: self.abierta;
-        pulsado => { DatosSelector.abrir(root.de, pieza.campo); }
+    for pieza in root.piezas: PastillaPieza {
+        de: root.de;
+        pieza: pieza;
     }
 }
 
@@ -275,6 +298,16 @@ export component HojaNota inherits Panel {
         root.viaje = ceil(root.viaje + 0.001);
     }
 
+    // La pastilla que abrió el menú, para ponerlo debajo.
+    property <length> boton-x: root.desde;
+    property <length> boton-y;
+    property <length> boton-ancho;
+    function toco(x: length, y: length, ancho: length) {
+        root.boton-x = x - root.absolute-position.x;
+        root.boton-y = y - root.absolute-position.y;
+        root.boton-ancho = ancho;
+    }
+
     init => { root.atender(); }
     changed pide => { root.atender(); }
     // Los renglones se cortan en otra parte: se sigue viendo el mismo.
@@ -400,12 +433,12 @@ export component HojaNota inherits Panel {
             }
         }
 
-        pastillas := HorizontalLayout {
+        pastillas := FlexboxLayout {
             x: root.desde;
             y: 76px;
             width: root.columna;
             height: self.preferred-height;
-            alignment: start;
+            cross-axis-line-alignment: start;
             spacing: 6px;
             if DatosNotas.de-ficha != "" && DatosNotas.de-ficha == DatosNotas.abierta
                 && (DatosNotas.es-tarea || DatosNotas.es-subtarea): BotonConCuerpo {
@@ -415,36 +448,27 @@ export component HojaNota inherits Panel {
                 tamano: 10px;
                 pulsado => { DatosNotas.volver-a-ficha(); }
             }
-            // Una subtarea no sale en la lista: en vez de su carpeta, su tarea.
-            de-carpeta := Pastilla {
-                property <bool> sube: DatosNotas.es-subtarea;
-
-                texto: self.sube ? "De " + DatosNotas.madre-corta
-                    : self.vacia ? "+ Carpeta" : DatosNotas.carpeta-corta;
-                nombre: self.sube ? "Parte de: " + DatosNotas.madre
-                    : self.vacia ? "Carpeta" : "Carpeta: " + DatosNotas.carpeta;
-                vacia: !self.sube && DatosNotas.carpeta == "";
-                icono: self.sube || self.vacia ? "" : Iconos.carpeta;
-                abierta: DatosNotas.menu-carpeta;
-                opacity: !self.vacia || encima.has-hover || self.enfocado || self.abierta ? 1 : 0;
-                animate opacity { duration: Movimiento.rapido; }
-                accessible-expandable: !self.sube;
-                accessible-expanded: self.abierta;
-                pulsado => {
-                    if (self.sube) {
-                        DatosNotas.abrir-madre();
-                    } else {
-                        DatosNotas.menu-carpeta = !DatosNotas.menu-carpeta;
-                    }
-                }
+            if DatosNotas.es-subtarea: Pastilla {
+                texto: "De " + DatosNotas.madre-corta;
+                nombre: "Parte de: " + DatosNotas.madre;
+                pulsado => { DatosNotas.abrir-madre(); }
             }
-            de-proyecto := PiezasNota {
+            if DatosNotas.carpeta != "": PastillaCarpeta {
+                texto: DatosNotas.carpeta-corta;
+                nombre: "Carpeta: " + DatosNotas.carpeta;
+                icono: Iconos.carpeta;
+                tocada => { root.toco(self.absolute-position.x, self.absolute-position.y, self.width); }
+            }
+            for pieza in DatosNotas.piezas: PastillaPieza {
                 de: "notas";
-                piezas: DatosNotas.piezas;
+                pieza: pieza;
+                tocada => { root.toco(self.absolute-position.x, self.absolute-position.y, self.width); }
             }
             HorizontalLayout {
+                height: 28px;
                 // 12 en el diseño: Slint redondea hacia arriba cada pastilla.
                 padding-left: 5px;
+                padding-right: 5px;
                 padding-bottom: 2 * Tema.sube;
                 Texto {
                     text: DatosNotas.fecha;
@@ -452,6 +476,15 @@ export component HojaNota inherits Panel {
                     font-size: 12px;
                     accessible-role: text;
                 }
+            }
+            // Va de última: solo se ve con el ratón cerca y no deja un hueco.
+            if DatosNotas.carpeta == "": PastillaCarpeta {
+                texto: "+ Carpeta";
+                nombre: "Carpeta";
+                vacia: true;
+                opacity: encima.has-hover || self.enfocado || self.abierta ? 1 : 0;
+                animate opacity { duration: Movimiento.rapido; }
+                tocada => { root.toco(self.absolute-position.x, self.absolute-position.y, self.width); }
             }
         }
 
@@ -523,25 +556,21 @@ export component HojaNota inherits Panel {
                 let en-prende = DatosNotas.volviendo && self.dentro(
                     root.absolute-position.x + root.desde + root.columna - 34px,
                     root.absolute-position.y + cabeza.y + 3px, 34px, 34px);
-                let en-carpeta = DatosNotas.menu-carpeta && self.dentro(
-                    de-carpeta.absolute-position.x, de-carpeta.absolute-position.y,
-                    de-carpeta.width, de-carpeta.height);
-                let en-proyecto = de-nota.abierto && self.dentro(
-                    de-proyecto.absolute-position.x, de-proyecto.absolute-position.y,
-                    de-proyecto.width, de-proyecto.height);
-                DatosNotas.tocar-fuera(
-                    self.mouse-x, self.mouse-y, !en-prende && !en-carpeta && !en-proyecto);
+                let en-pastilla = (DatosNotas.menu-carpeta || de-nota.abierto) && self.dentro(
+                    root.absolute-position.x + root.boton-x, root.absolute-position.y + root.boton-y,
+                    root.boton-ancho, 28px);
+                DatosNotas.tocar-fuera(self.mouse-x, self.mouse-y, !en-prende && !en-pastilla);
             }
         }
     }
 
     if DatosNotas.menu-carpeta: MenuCarpeta {
-        x: root.desde;
+        x: max(root.desde, min(root.boton-x, root.desde + root.columna - self.width));
         y: pastillas.y + pastillas.height + 6px;
         tope: root.height - self.y - 10px;
     }
     de-nota := GloboSelector {
-        x: root.desde;
+        x: max(root.desde, min(root.boton-x, root.desde + root.columna - self.width));
         y: pastillas.y + pastillas.height + 6px;
         de: "notas";
     }
