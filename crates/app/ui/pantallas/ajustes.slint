@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Cabecera, Campo, Chico, Consejo, Grupo, Mono, Panel, Pantalla, Primario, Texto } from "../componentes.slint";
+import { Cabecera, Chico, Consejo, Grupo, Mono, Panel, Pantalla, Primario, Suma, Texto } from "../componentes.slint";
 import { ZonaVentana } from "../marco.slint";
 import { DatosAjustes, SitioAjustes } from "ajustes_datos.slint";
 import { OpcionJusta, Paso } from "rutinas_campos.slint";
@@ -145,35 +145,15 @@ component Sitio inherits Rectangle {
     }
 }
 
-component OtroSitio inherits Rectangle {
+component OtroSitio inherits Suma {
     width: 128px;
-    height: 34px;
+    height: 36px;
     border-radius: 17px;
-    border-width: campo.enfocado ? 1px : 0px;
-    border-color: Tema.foco;
-
-    if !campo.enfocado: Path {
-        // Slint encoge el dibujo lo que ocupa el trazo.
-        width: 129px;
-        height: 35px;
-        viewbox-width: 128;
-        viewbox-height: 34;
-        commands: "M17 .5H111a16.5 16.5 0 0 1 0 33H17a16.5 16.5 0 0 1 0-33z";
-        stroke: Tema.borde;
-        stroke-width: 1px;
-        stroke-dash-array: [3px, 3px];
-    }
-    campo := Campo {
-        x: 15px;
-        y: -Tema.sube;
-        width: 98px;
-        height: 100%;
-        pista: "+ Otro sitio";
-        nombre: "Bloquear otro sitio";
-        tinta: Tema.texto-fuerte;
-        texto <=> DatosAjustes.sitio-nuevo;
-        aceptado => { DatosAjustes.bloquear(); }
-    }
+    aire: 15px;
+    pista: "+ Otro sitio";
+    nombre: "Bloquear otro sitio";
+    texto <=> DatosAjustes.sitio-nuevo;
+    aceptado => { DatosAjustes.bloquear(); }
 }
 
 component PanelBloqueo inherits Panel {
