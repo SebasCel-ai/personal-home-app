@@ -5,7 +5,7 @@ use std::{cell::RefCell, ops::Range, rc::Rc, time::Duration};
 
 use crate::{
     analisis::{Linea, Tipo},
-    dibujo::{Bloque, Dibujo, Medidas, NIVEL, RENGLON},
+    dibujo::{Bloque, Dibujo, EstiloMedido, Medidas, NIVEL, RENGLON},
     documento::{Documento, Punto, Seleccion, Tramo},
     escala::Escala,
     estilo::{Clase, Tono},
@@ -74,6 +74,8 @@ pub struct Cursor {
 pub struct Pintura {
     pub fondos: Vec<Rectangulo>,
     pub letras: Vec<Letras>,
+    /// Una línea por fila, para poder dibujarla de izquierda a derecha.
+    pub tachados: Vec<Rectangulo>,
     pub marcas: Vec<Marca>,
 }
 
@@ -119,6 +121,16 @@ struct Pulsacion {
     veces: u32,
 }
 
+/// Con qué se dibujó una línea: si algo cambia, se dibuja otra vez.
+#[derive(Clone, PartialEq, Default)]
+struct Hecha {
+    tipo: Linea,
+    /// Muestra sus signos.
+    activa: bool,
+    /// Está vacía y mide lo mismo que con texto.
+    entera: bool,
+}
+
 pub struct Vista {
     doc: Documento,
     medidor: Rc<RefCell<Medidor>>,
@@ -129,11 +141,13 @@ pub struct Vista {
     /// Las casillas se ven aparte, como subtareas.
     sin_casillas: bool,
     enfocada: bool,
-    tipos: Vec<(Linea, bool)>,
+    tipos: Vec<Hecha>,
     dibujos: Vec<Option<Dibujo>>,
     /// Dónde empieza cada línea. Una más que las líneas: el alto total.
     arriba: Vec<f32>,
     ocultas: Vec<bool>,
+    /// La línea del cursor, si se escribió en ella o se eligió con un clic.
+    a_escribir: Option<usize>,
     /// El cursor está al final de una fila que sigue abajo.
     fin_de_fila: bool,
     /// La x que se intenta conservar al subir y bajar.
@@ -162,6 +176,7 @@ impl Vista {
             dibujos: Vec::new(),
             arriba: vec![0.0],
             ocultas: Vec::new(),
+            a_escribir: None,
             fin_de_fila: false,
             x_meta: None,
             pulsacion: None,
@@ -177,6 +192,7 @@ impl Vista {
         self.doc = Documento::new(texto);
         self.tipos.clear();
         self.dibujos = Vec::new();
+        self.a_escribir = None;
         self.arrastre = None;
         self.puntero = None;
         self.movido();
@@ -246,10 +262,27 @@ impl Vista {
         activas
     }
 
+    /// Una línea vacía es más baja que una con texto. La del cursor no, para que
+    /// él quede donde irá la letra y no salte al escribirla. Pasar con las flechas
+    /// por una entre otras líneas no la agranda: movería todo lo de abajo a cada paso.
+    fn entera(&self, i: usize, activa: bool) -> bool {
+        if !self.doc.linea(i).is_empty() {
+            return false;
+        }
+        let ultima = || self.ocultas[i + 1..].iter().all(|oculta| *oculta);
+        let sola = self.doc.seleccion().vacia();
+        self.doc.total() == 1 || activa && sola && (self.a_escribir == Some(i) || ultima())
+    }
+
     /// Vuelve a medir lo que cambió y coloca todas las líneas.
     pub fn acomodar(&mut self) {
         let total = self.doc.total();
+        let cursor = self.doc.seleccion().cursor.linea;
+        self.a_escribir = self.a_escribir.filter(|linea| *linea == cursor);
         for tocada in self.doc.sacar_tocadas() {
+            if (tocada.inicio..tocada.inicio + tocada.puestas).contains(&cursor) {
+                self.a_escribir = Some(cursor);
+            }
             let donde = tocada.inicio..tocada.inicio + tocada.quitadas;
             if donde.end > self.dibujos.len() {
                 continue;
@@ -281,7 +314,12 @@ impl Vista {
                 bloque: 0,
                 ..self.doc.tipo(i).clone()
             };
-            let actual = (tipo, activa);
+            let actual = Hecha {
+                tipo,
+                activa,
+                entera: self.entera(i, activa),
+            };
+            let entera = actual.entera;
             if self.tipos[i] != actual {
                 self.tipos[i] = actual;
                 self.dibujos[i] = None;
@@ -292,7 +330,7 @@ impl Vista {
                 Dibujo::new(
                     self.doc.linea(i),
                     self.doc.tipo(i),
-                    activa,
+                    (activa, entera),
                     self.medidas,
                     &mut medidor,
                 )
@@ -548,7 +586,7 @@ impl Vista {
                 return Bajo::Marca(linea);
             }
         }
-        let activa = self.tipos[linea].1;
+        let activa = self.tipos[linea].activa;
         if matches!(tipo.tipo, Tipo::Codigo { abre: true, .. })
             && !activa
             && (0.0..dibujo.alto).contains(&y)
@@ -581,7 +619,7 @@ impl Vista {
     pub fn mano(&self) -> bool {
         match &self.puntero {
             Some((Bajo::Marca(_) | Bajo::Copiar(_), _)) => true,
-            Some((Bajo::Enlace(_), linea)) => !self.tipos.get(*linea).is_some_and(|t| t.1),
+            Some((Bajo::Enlace(_), linea)) => !self.tipos.get(*linea).is_some_and(|t| t.activa),
             _ => false,
         }
     }
@@ -631,6 +669,7 @@ impl Vista {
             });
             return;
         }
+        self.a_escribir = Some(punto.linea);
         let rango = self.unidad(clase, punto);
         let (a, b) = (
             Punto::new(punto.linea, rango.start),
@@ -766,7 +805,11 @@ impl Vista {
         let Some(dibujo) = &self.dibujos[i] else {
             return;
         };
-        let (linea, activa) = &self.tipos[i];
+        let Hecha {
+            tipo: linea,
+            activa,
+            ..
+        } = &self.tipos[i];
         let y = self.arriba[i];
         match linea.tipo {
             Tipo::Cita => {
@@ -825,7 +868,11 @@ impl Vista {
     }
 
     fn pintar_signo(&self, i: usize, pintura: &mut Pintura) {
-        let (linea, activa) = &self.tipos[i];
+        let Hecha {
+            tipo: linea,
+            activa,
+            ..
+        } = &self.tipos[i];
         let Some(base) = self.base(i) else {
             return;
         };
@@ -885,6 +932,9 @@ impl Vista {
 
     fn pintar_bloque(&self, linea: usize, bloque: &Bloque, pintura: &mut Pintura) {
         let y = self.arriba[linea];
+        // El código solo se apaga: con la línea no se podría leer.
+        let tipo = &self.tipos[linea].tipo;
+        let entera = tipo.tachada && !tipo.es_codigo();
         for pieza in &bloque.piezas {
             let borde = match pieza.clase {
                 Clase::Resaltado => 3.0,
@@ -935,17 +985,22 @@ impl Vista {
         let mut medidor = self.medidor.borrow_mut();
         for fila in &bloque.filas {
             let base = self.en_y(y + fila.base);
+            let tachar = |x, ancho, estilo: &EstiloMedido| Rectangulo {
+                figura: Figura::Tachado,
+                x,
+                y: self.en_y(base - estilo.sube / 3.0),
+                ancho,
+                alto: self.borde(estilo.fuente.tamano / 10.0),
+            };
+            if entera && let Some((x, ancho)) = bloque.escrito(fila) {
+                let estilo = &bloque.estilos[0];
+                pintura.tachados.push(tachar(x, ancho, estilo));
+            }
             for trozo in bloque.trozos(fila) {
                 let estilo = trozo.estilo;
-                if estilo.estilo.tachado {
-                    let grueso = self.borde(estilo.fuente.tamano / 10.0);
-                    pintura.fondos.push(Rectangulo {
-                        figura: Figura::Tachado,
-                        x: trozo.x,
-                        y: self.en_y(base - estilo.sube / 3.0),
-                        ancho: trozo.ancho,
-                        alto: grueso,
-                    });
+                if estilo.estilo.tachado && !entera {
+                    let suyo = tachar(trozo.x, trozo.ancho, estilo);
+                    pintura.tachados.push(suyo);
                 }
                 if trozo.texto.trim().is_empty() {
                     continue;

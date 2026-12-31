@@ -42,6 +42,8 @@ pub struct Linea {
     pub bloque: u32,
     /// Lenguaje del código, vacío si no lo dice.
     pub lenguaje: Rc<str>,
+    /// Es una casilla hecha o cuelga de una: se ve tachada.
+    pub tachada: bool,
 }
 
 impl Linea {
@@ -186,7 +188,38 @@ pub fn analizar<T: AsRef<str>>(lineas: &[T]) -> Vec<Linea> {
         }
         tipos.push(suelta(texto));
     }
+    tachar(lineas, &mut tipos);
     tipos
+}
+
+/// De una casilla hecha cuelga lo que sigue con más sangría, hasta la próxima
+/// línea de su nivel. También el párrafo pegado debajo, que en Markdown es parte
+/// de ella: el editor no deja sangrar un párrafo.
+fn tachar<T: AsRef<str>>(lineas: &[T], tipos: &mut [Linea]) {
+    let mut hecha: Option<usize> = None;
+    let mut vacia_antes = true;
+    for i in 0..tipos.len() {
+        let texto = lineas[i].as_ref();
+        if texto.trim().is_empty() {
+            vacia_antes = true;
+            continue;
+        }
+        // Un código cuelga entero o no: vale la sangría de su primera línea.
+        if matches!(tipos[i].tipo, Tipo::Codigo { abre: false, .. }) {
+            tipos[i].tachada = hecha.is_some();
+            continue;
+        }
+        let nivel = sangria(texto) / 2;
+        let pegado = !vacia_antes && tipos[i].tipo == Tipo::Parrafo;
+        if hecha.is_some_and(|de| nivel <= de && !pegado) {
+            hecha = None;
+        }
+        if hecha.is_none() && tipos[i].tipo == (Tipo::Casilla { hecha: true }) {
+            hecha = Some(nivel);
+        }
+        tipos[i].tachada = hecha.is_some();
+        vacia_antes = false;
+    }
 }
 
 /// Lo que se sabe mirando solo esa línea.
@@ -247,9 +280,14 @@ fn signo_de_lista(resto: &str) -> Option<(Tipo, usize)> {
 }
 
 /// Dos espacios o una tabulación por nivel, hasta seis.
-fn nivel(sangria: &str) -> u8 {
-    let ancho: usize = sangria.chars().map(|c| if c == '\t' { 2 } else { 1 }).sum();
-    (ancho / 2).min(6) as u8
+fn nivel(blancos: &str) -> u8 {
+    (sangria(blancos) / 2).min(6) as u8
+}
+
+/// Cuántas columnas hay antes del texto.
+fn sangria(texto: &str) -> usize {
+    let blancos = texto.chars().take_while(|c| c.is_whitespace());
+    blancos.map(|c| if c == '\t' { 2 } else { 1 }).sum()
 }
 
 /// El lenguaje de una línea de tres acentos, o nada si no lo es.
@@ -429,6 +467,31 @@ mod pruebas {
                 de("sin", false, 9, 0, None),
             ]
         );
+    }
+
+    #[test]
+    fn lo_que_cuelga_de_una_casilla_hecha_se_tacha() {
+        // Cada línea empieza con `x` si debe verse tachada.
+        let casos = [
+            // Lo que escribió el usuario: una viñeta con sus renglones debajo.
+            "x- [x] Llamar\nx  - Preguntar por\nx    el horario\nx  y el precio\n.- Otra",
+            // Niveles, líneas vacías de por medio y casillas hijas sin marcar.
+            "x- [x] A\n.\nx  - [ ] b\nx    - c\n.\nx  suelto\n.- [ ] B\n.  - d",
+            // El párrafo pegado cuelga; tras una línea vacía, solo con sangría.
+            "x- [x] A\nxpegado\nxsigue\n.\n.aparte",
+            "x- [x] A\n.## Título\n.texto",
+            "x- [x] A\n.- viñeta de su nivel\n.pegado a la viñeta",
+            // Una hija hecha solo tacha lo suyo.
+            ".- [ ] A\nx  - [X] b\nx    c\n.  - d",
+            "x- [x] A\nx  ```js\nxconst x = 1\nx  ```\n.- [ ] B",
+            ".```\n.- [x] no\n.  tampoco\n.```\n.nada",
+        ];
+        for caso in casos {
+            let lineas: Vec<&str> = caso.split('\n').map(|l| &l[1..]).collect();
+            let esperado: Vec<bool> = caso.split('\n').map(|l| l.starts_with('x')).collect();
+            let tachadas: Vec<bool> = analizar(&lineas).iter().map(|l| l.tachada).collect();
+            assert_eq!(tachadas, esperado, "{caso}");
+        }
     }
 
     #[test]

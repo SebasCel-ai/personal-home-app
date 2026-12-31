@@ -89,6 +89,8 @@ export struct HojaEditor {
     mostrar-alto: length,
     fondos: [RectanguloEditor],
     letras: [LetrasEditor],
+    // Uno por fila de texto.
+    tachados: [RectanguloEditor],
     marcas: [MarcaEditor],
 }
 
@@ -294,6 +296,15 @@ export component Editor inherits Rectangle {
         letter-spacing: l.espaciado;
         color: TemaEditor.color(l.tono, root.color-texto);
         accessible-role: none;
+    }
+
+    // Aparte de los fondos, para poder hacerlos correr de izquierda a derecha.
+    for t in root.hoja.tachados: Rectangle {
+        x: t.x;
+        y: t.y;
+        width: t.ancho;
+        height: t.alto;
+        background: TemaEditor.fondo(t.figura);
     }
 
     for m in root.hoja.marcas: Rectangle {

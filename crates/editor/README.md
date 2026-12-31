@@ -8,11 +8,11 @@ la línea del cursor. El texto guardado es Markdown normal.
 ```
 cargo run -p editor --example prueba -- [nota.md]
 cargo run -p editor --example prueba -- --captura imagen.png [línea] [1280|640]
-cargo run --release -p editor --example medir -- [líneas]
+cargo run --release -p editor --example medir -- [líneas] [ancho]
 ```
 
-El ejemplo nunca guarda la nota ni abre los enlaces. Con `--captura` la ventana
-no se muestra.
+`prueba` nunca guarda la nota ni abre los enlaces. Con `--captura` la ventana no
+se muestra, y `medir` nunca la muestra.
 
 ## Conectarlo
 
@@ -28,6 +28,9 @@ y los avisos `al_cambiar`, `al_abrir_enlace` y `al_copiar_codigo`.
 La hoja mide lo que su texto. Quien la contiene la desplaza: le da
 `visible-desde` y `visible-alto`, y atiende `mostrar` con `Editores.desplazar`.
 
+Las líneas de lo tachado van en `HojaEditor.tachados`, una por fila de texto y de
+izquierda a derecha, para poder animarlas.
+
 `conectar_editor` ocupa el filtro de eventos de la ventana, que es uno solo, para
 escribir los signos con tecla muerta (`src/teclado.rs`).
 
@@ -39,6 +42,12 @@ escribir los signos con tecla muerta (`src/teclado.rs`).
 - El doble clic elige la palabra sin el espacio que le sigue.
 - Al hacer clic, moverse menos de 3 px no selecciona: los signos aparecen y el
   texto se corre bajo el puntero.
+- La línea vacía del cursor mide lo mismo que con texto si es la última, si se
+  escribió en ella o si se llegó con un clic: así el cursor espera donde irá la
+  letra. Con las flechas no crece, porque movería lo de abajo a cada paso.
+- Una casilla hecha se ve tachada, no solo gris, y con ella lo que cuelga: lo que
+  tiene más sangría, hasta la próxima línea de su nivel, y el párrafo pegado
+  debajo. Solo cambia cómo se ve. El código se apaga sin la línea.
 - No hay menú de clic derecho, ni se puede soltar texto arrastrado.
 - El cursor no está preparado para idiomas de derecha a izquierda.
 

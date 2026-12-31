@@ -156,7 +156,7 @@ impl Dibujo {
     pub fn new(
         texto: &str,
         linea: &Linea,
-        activa: bool,
+        (activa, entera): (bool, bool),
         medidas: Medidas,
         medidor: &mut Medidor,
     ) -> Self {
@@ -170,7 +170,7 @@ impl Dibujo {
 
         match linea.tipo {
             Tipo::Parrafo => {
-                if texto.is_empty() {
+                if texto.is_empty() && !entera {
                     forma.renglon = 1.05;
                     minimo = 0.0;
                 }
@@ -198,9 +198,6 @@ impl Dibujo {
             }
             Tipo::Division => formato.signo(0..largo, forma.base),
             Tipo::Casilla { .. } | Tipo::Vineta | Tipo::Numero => {
-                if linea.tipo == (Tipo::Casilla { hecha: true }) {
-                    forma.base.tono = Tono::Apagado;
-                }
                 forma.x = SIGNO + NIVEL * linea.nivel as f32;
                 forma.ancho -= forma.x;
                 formato.dentro(texto, linea.inicio..largo, forma.base);
@@ -249,7 +246,8 @@ impl Dibujo {
                     forma.base.tono = Tono::Cabecera;
                     forma.base.peso = 500;
                 }
-                dibujo.celdas(texto, forma, columnas.max(1) as usize, medidor);
+                let columnas = columnas.max(1) as usize;
+                dibujo.celdas(texto, forma, columnas, linea.tachada, medidor);
                 return dibujo;
             }
             Tipo::Tabla { separa, .. } => {
@@ -268,6 +266,9 @@ impl Dibujo {
             }
         }
 
+        if linea.tachada {
+            formato.apagar();
+        }
         let bloque = Bloque::new(texto, linea.inicio..largo, formato, &forma, activa, medidor);
         let alto: f32 = bloque.filas.iter().map(|f| f.alto).sum();
         if dibujo.alto == 0.0 {
@@ -278,7 +279,14 @@ impl Dibujo {
     }
 
     /// Una fila de tabla sin sus barras.
-    fn celdas(&mut self, texto: &str, mut forma: Forma, columnas: usize, medidor: &mut Medidor) {
+    fn celdas(
+        &mut self,
+        texto: &str,
+        mut forma: Forma,
+        columnas: usize,
+        tachada: bool,
+        medidor: &mut Medidor,
+    ) {
         let borde = forma.escala.borde(1.0);
         let paso = forma.ancho / columnas as f32;
         forma.ancho = paso - 12.0;
@@ -297,6 +305,9 @@ impl Dibujo {
             forma.y = y + 6.0;
             let mut formato = Formato::default();
             formato.dentro(texto, desde..hasta, forma.base);
+            if tachada {
+                formato.apagar();
+            }
             let bloque = Bloque::new(texto, desde..hasta, formato, &forma, false, medidor);
             let alto: f32 = bloque.filas.iter().map(|f| f.alto).sum();
             alto_fila = alto_fila.max(alto + 12.0);
@@ -340,6 +351,15 @@ impl Atomo {
 }
 
 impl Bloque {
+    /// Desde dónde hay letras en una fila y cuánto ocupan, sin los espacios de
+    /// los lados.
+    pub fn escrito(&self, fila: &Fila) -> Option<(f32, f32)> {
+        let mut letras = self.atomos[fila.atomos.clone()].iter();
+        let primera = letras.clone().find(|a| !a.espacio)?;
+        let ultima = letras.rfind(|a| !a.espacio)?;
+        Some((self.x + primera.x, ultima.x + ultima.ancho - primera.x))
+    }
+
     fn new(
         texto: &str,
         rango: Range<usize>,

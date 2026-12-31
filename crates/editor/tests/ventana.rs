@@ -363,3 +363,27 @@ fn el_puntero_cambia_sobre_lo_que_se_pulsa() {
     p.raton(10.0, y(0), None);
     assert!(!p.hoja().mano);
 }
+
+/// Lo que escribe el usuario: una tarea con una viñeta normal debajo, de varias
+/// líneas. Marcar solo cambia cómo se ve, y desmarcar lo devuelve todo.
+#[test]
+fn marcar_una_casilla_tacha_lo_que_cuelga_de_ella() {
+    let texto =
+        "- [ ] Llamar al camión\n  - Preguntar por el horario\n    y por el precio\n- [ ] Cajas";
+    let p = Prueba::abrir(texto);
+    let tachados = |p: &Prueba| p.hoja().tachados.row_count();
+    let antes = p.letras();
+    assert_eq!(tachados(&p), 0);
+
+    p.clic(8.0, 13.0);
+    assert_eq!(p.texto(), texto.replacen("[ ]", "[x]", 1));
+    assert_eq!(tachados(&p), 3);
+    let grises = p.letras();
+    let grises = grises.iter().filter(|l| l.tono == TonoEditor::Apagado);
+    assert_eq!(grises.count(), 3);
+
+    p.clic(8.0, 13.0);
+    assert_eq!(p.texto(), texto);
+    assert_eq!(tachados(&p), 0);
+    assert_eq!(p.letras(), antes);
+}

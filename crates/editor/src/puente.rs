@@ -10,6 +10,7 @@ macro_rules! puente {
             ventana: slint::Weak<$ventana>,
             fondos: Vec<std::rc::Rc<slint::VecModel<RectanguloEditor>>>,
             letras: Vec<std::rc::Rc<slint::VecModel<LetrasEditor>>>,
+            tachados: Vec<std::rc::Rc<slint::VecModel<RectanguloEditor>>>,
             marcas: Vec<std::rc::Rc<slint::VecModel<MarcaEditor>>>,
             hojas: std::rc::Rc<slint::VecModel<HojaEditor>>,
         }
@@ -32,6 +33,8 @@ macro_rules! puente {
                 if let Some(pintura) = pintura {
                     let fondos = pintura.fondos.iter().map(Self::rectangulo).collect();
                     $crate::igualar(&self.fondos[cual], fondos, |a, b| a.figura == b.figura);
+                    let tachados = pintura.tachados.iter().map(Self::rectangulo).collect();
+                    $crate::igualar(&self.tachados[cual], tachados, |a, b| a.y == b.y);
                     let letras = pintura.letras.into_iter().map(Self::letras).collect();
                     $crate::igualar(&self.letras[cual], letras, |a, b| {
                         a.texto == b.texto && a.tamano == b.tamano && a.peso == b.peso
@@ -55,6 +58,7 @@ macro_rules! puente {
                     mostrar_alto: estado.mostrar.1,
                     fondos: self.fondos[cual].clone().into(),
                     letras: self.letras[cual].clone().into(),
+                    tachados: self.tachados[cual].clone().into(),
                     marcas: self.marcas[cual].clone().into(),
                 };
                 if self.hojas.row_data(cual).as_ref() != Some(&hoja) {
@@ -146,6 +150,7 @@ macro_rules! puente {
                 ventana: ventana.as_weak(),
                 fondos: (0..cuantas).map(|_| Rc::default()).collect(),
                 letras: (0..cuantas).map(|_| Rc::default()).collect(),
+                tachados: (0..cuantas).map(|_| Rc::default()).collect(),
                 marcas: (0..cuantas).map(|_| Rc::default()).collect(),
                 hojas: modelo,
             };

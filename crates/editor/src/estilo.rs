@@ -15,7 +15,7 @@ pub enum Tono {
     Titulo,
     Negrita,
     Resaltado,
-    /// Lo tachado y las casillas hechas.
+    /// Lo tachado, y las casillas hechas con lo que cuelga de ellas.
     Apagado,
     CodigoEnLinea,
     Enlace,
@@ -95,6 +95,13 @@ impl Formato {
                 },
                 signo: true,
             });
+        }
+    }
+
+    /// Todo del mismo gris, para lo que ya está hecho. Los signos no cambian.
+    pub fn apagar(&mut self) {
+        for tramo in self.tramos.iter_mut().filter(|t| !t.signo) {
+            tramo.estilo.tono = Tono::Apagado;
         }
     }
 

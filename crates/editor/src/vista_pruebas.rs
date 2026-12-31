@@ -158,3 +158,100 @@ fn todo_cae_en_pixeles_enteros() {
         pintura.marcas.iter().for_each(|m| entero(m.y));
     }
 }
+
+/// Pasaba al escribir una nota desde una tarea: en la línea vacía el cursor
+/// quedaba 5 px por encima de donde salía la letra.
+#[test]
+fn el_cursor_espera_donde_ira_la_letra() {
+    let final_de = |texto: &str| Documento::new(texto).final_del_texto();
+    for escala in [1.0, 1.25] {
+        for texto in [
+            "", "uno\n", "uno\n\n", "## Uno\n", "- uno\n", "- ", "  - [ ] ",
+        ] {
+            let mut vista = abrir_a(texto, escala);
+            vista.enfocar(true);
+            let Punto { linea, byte } = final_de(texto);
+            poner(&mut vista, linea, byte);
+            no_salta(&mut vista, texto);
+        }
+        // Enter entre dos líneas, y borrar hasta dejarla vacía.
+        let mut vista = abrir_a("uno\ndos", escala);
+        vista.enfocar(true);
+        poner(&mut vista, 0, 3);
+        vista.editar(Documento::partir);
+        vista.acomodar();
+        no_salta(&mut vista, "entre dos líneas");
+        vista.editar(|doc| doc.borrar_atras(Tramo::Letra));
+        vista.acomodar();
+        no_salta(&mut vista, "al borrar");
+        // Con un clic en una que ya estaba.
+        let mut vista = abrir_a("uno\n\ndos", escala);
+        vista.enfocar(true);
+        vista.pulsar(5.0, 30.0, false, Duration::ZERO);
+        vista.soltar();
+        vista.acomodar();
+        assert_eq!(vista.doc().seleccion().cursor.linea, 1);
+        no_salta(&mut vista, "con un clic");
+    }
+}
+
+fn no_salta(vista: &mut Vista, caso: &str) {
+    let antes = vista.cursor();
+    vista.editar(|doc| doc.escribir("x"));
+    vista.acomodar();
+    let despues = vista.cursor();
+    assert_eq!((antes.y, antes.alto), (despues.y, despues.alto), "{caso:?}");
+}
+
+/// Con las flechas, lo de abajo no sube y baja.
+#[test]
+fn pasar_por_una_linea_vacia_no_mueve_lo_demas() {
+    let mut vista = abrir("uno\n\ndos\n\ntres");
+    vista.enfocar(true);
+    let lugares = |vista: &Vista| (0..5).map(|i| vista.lugar(i)).collect::<Vec<_>>();
+    let antes = lugares(&vista);
+    for _ in 0..4 {
+        vista.mover(Paso::Abajo, false, 0.0);
+        vista.acomodar();
+        assert_eq!(lugares(&vista), antes);
+    }
+}
+
+#[test]
+fn lo_que_cuelga_de_una_casilla_hecha_se_ve_tachado() {
+    // Un renglón que se parte, una viñeta con negrita, una casilla y lo de fuera.
+    let largo = "palabra ".repeat(20);
+    let texto =
+        format!("- [ ] Uno\n  - **dos** y `tres`\n    {largo}\n\n  - [ ] cuatro\n- [ ] Cinco");
+    let mut vista = abrir(&texto);
+    assert_eq!(vista.pintar(0..6).tachados, []);
+
+    vista.editar(|doc| doc.marcar(0));
+    vista.acomodar();
+    let pintura = vista.pintar(0..6);
+    let filas = vista.dibujos[2].as_ref().unwrap().bloques[0].filas.len();
+    assert!(filas > 1);
+    assert_eq!(pintura.tachados.len(), 3 + filas);
+    let apagado = |l: &&Letras| l.tono == Tono::Apagado;
+    let claras: Vec<&str> = pintura
+        .letras
+        .iter()
+        .filter(|l| !apagado(l))
+        .map(|l| &*l.texto)
+        .collect();
+    assert_eq!(claras, ["Cinco"]);
+    // La línea va de la primera letra a la última, sin los espacios.
+    let (dos, linea) = (&pintura.letras[1], &pintura.tachados[1]);
+    let tres = &pintura.letras[3];
+    assert_eq!(dos.texto, "dos");
+    assert_eq!(linea.x, dos.x);
+    assert!((linea.ancho - (tres.x + tres.ancho - dos.x)).abs() < 0.01);
+    // Las casillas de adentro no se marcan y el texto no cambia.
+    let hechas: Vec<bool> = pintura.marcas.iter().map(|m| m.hecha).collect();
+    assert_eq!(hechas, [true, false, false]);
+    assert_eq!(vista.doc().texto(), texto.replacen("[ ]", "[x]", 1));
+
+    vista.editar(|doc| doc.marcar(0));
+    vista.acomodar();
+    assert_eq!(vista.pintar(0..6).tachados, []);
+}
