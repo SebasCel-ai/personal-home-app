@@ -78,6 +78,7 @@ export component VentanaPrincipal inherits Window {
         height: 100%;
         abierto: !root.angosta && !DatosLateral.cerrado;
         se-mueve: root.asentada;
+        baja-la-luna: !root.angosta;
     }
     Timer {
         interval: 300ms;
@@ -117,14 +118,16 @@ export component VentanaPrincipal inherits Window {
         }
     }
 
-    // Con el lateral abierto, en la fila del nombre; en íconos, sobre la luna. A
-    // mitad de camino no se ven.
+    // Con el lateral abierto, en la fila del nombre. En íconos, encima de la luna
+    // si la ventana es ancha; si es angosta, asoman sobre ella. A mitad de camino
+    // no se ven.
     BotonesVentana {
-        x: root.va < 0.5 ? 4px : 222px * min(1, root.va) - 99px;
-        y: 20px;
+        x: root.va < 0.5 ? (root.angosta ? 4px : 3px) : 222px * min(1, root.va) - 99px;
+        y: root.va < 0.5 && !root.angosta ? 7px : 20px;
         opacity: root.va < 0.5 ? max(0, 1 - 4 * root.va) : min(1, max(0, (root.va - 0.7) * 4));
         // Antes de cambiar de sitio: así terminan de apagarse sin que se vean.
-        asoman: root.va < 0.7;
+        asoman: root.va < 0.7 && root.angosta;
+        juntos: root.va < 0.7 && !root.angosta;
         activos: !DatosPomodoro.abierto;
     }
 

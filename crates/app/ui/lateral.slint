@@ -347,6 +347,8 @@ export component Lateral inherits Rectangle {
     in property <bool> abierto;
     // Falso mientras la ventana toma su tamaño: entonces no hay nada que mover.
     in property <bool> se-mueve: true;
+    // En íconos le deja el sitio de arriba a los botones de la ventana.
+    in property <bool> baja-la-luna;
     // De 0, en íconos, a 1, a lo ancho. El resorte lo pasa un poco.
     out property <float> va: (root.width - 64px) / 158px;
     property <bool> con-rutinas: Navegacion.seccion != Seccion.rutinas && DatosLateral.rutinas.length > 0;
@@ -369,7 +371,10 @@ export component Lateral inherits Rectangle {
         background: Tema.linea;
     }
 
-    Luna { x: 19.5px + 4.5px * root.va; y: 22px; }
+    Luna {
+        x: 19.5px + 4.5px * root.va;
+        y: 22px + (root.baja-la-luna ? 13px * max(0, 1 - root.va) : 0px);
+    }
     Texto {
         property <float> visto: root.se-lee(5);
         x: 60px - 10px * (1 - self.visto);

@@ -67,11 +67,13 @@ component BotonVentana inherits Pulsable {
     }
 }
 
-// Minimizar, maximizar y cerrar. Mide 84 × 28, o 72 × 28 si `asoman`. Sin
+// Minimizar, maximizar y cerrar. Mide 84 × 28; 72 × 28 si `asoman`; 57 × 22 si
+// van `juntos`, siempre a la vista en lo angosto del lateral. Sin
 // cerrar, 56 × 28.
 export component BotonesVentana inherits Rectangle {
     // Solo se ven con el ratón encima o al llegar con el teclado.
     in property <bool> asoman;
+    in property <bool> juntos;
     // Falso si algo cubre estos y hay otros a la vista.
     in property <bool> activos: true;
     in property <bool> con-cerrar: true;
@@ -82,8 +84,8 @@ export component BotonesVentana inherits Rectangle {
     property <length> max-x: maximizar.absolute-position.x;
     property <length> max-y: maximizar.absolute-position.y;
 
-    width: root.asoman ? 72px : root.con-cerrar ? 84px : 56px;
-    height: 28px;
+    width: root.juntos ? 57px : root.asoman ? 72px : root.con-cerrar ? 84px : 56px;
+    height: root.juntos ? 22px : 28px;
 
     function avisar() {
         if (root.activos) {
