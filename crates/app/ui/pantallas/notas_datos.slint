@@ -149,6 +149,9 @@ export global DatosNotas {
 
     // Las subtareas de una tarea. En el último nivel ya no caben.
     in property <bool> lleva-subtareas;
+    // Lo que ocupa su pie, sin contar lo que tarda en abrirse, o 0px si no se ve.
+    // El aviso de abajo sale encima.
+    in-out property <length> alto-pie;
     in property <[SubtareaNotas]> subtareas;
     // Lo que miden todas juntas.
     in property <length> alto-subtareas;

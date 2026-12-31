@@ -1122,3 +1122,95 @@ fn dentro_de_otra_se_ven_su_tarea_su_carpeta_y_su_proyecto() {
     assert_eq!(datos(&app).get_carpeta(), "Versiones de Moon");
     assert_eq!(datos(&app).get_madre(), "v0.1.X Moon App");
 }
+
+/// La primera y la última línea de la mitad de abajo de la ventana que cambian
+/// con el aviso, sin contar su sombra.
+fn donde_sale(sin: &[slint::Rgb8Pixel], app: &App, ancho: usize) -> (usize, usize) {
+    let con = app.dibujar();
+    let brillo = |p: &slint::Rgb8Pixel| i32::from(p.r) + i32::from(p.g) + i32::from(p.b);
+    let mut lineas = sin
+        .iter()
+        .zip(&con)
+        .enumerate()
+        .filter(|(_, (a, b))| (brillo(a) - brillo(b)).abs() > 100)
+        .map(|(i, _)| i / ancho)
+        .filter(|linea| *linea > 844 / 2);
+    let primera = lineas.next().expect("no salió el aviso");
+    (primera, lineas.last().unwrap_or(primera))
+}
+
+fn el_aviso_no_tapa_el_pie(ancho: u32) {
+    let mut id = None;
+    let app = abrir(ancho, |a| {
+        let ahora = reloj::ahora();
+        let tarea = a.crear_tarea("Versión", Detalles::default(), &ahora);
+        let tarea = tarea.unwrap().0;
+        a.guardar_texto(tarea, "- [ ] Uno\n- [ ] Dos\n- [ ] Tres", &ahora)
+            .unwrap();
+        id = Some(tarea);
+    });
+    app.ctx.ir(Seccion::Notas, id);
+    let quieta = || {
+        app.pasar(Duration::from_secs(12));
+        assert_eq!(app.aviso(), None);
+        app.dibujar()
+    };
+    let avisar = || {
+        // Con acción dura más.
+        app.ctx.avisar_ver("Listo", || {});
+        app.pasar(Duration::from_millis(1000));
+    };
+    // El pie termina 29 antes del fondo.
+    let encima = |sin: &[slint::Rgb8Pixel], alto: f32| {
+        assert_eq!(datos(&app).get_alto_pie(), alto);
+        let pie = 844 - 29 - alto as usize;
+        let (primera, ultima) = donde_sale(sin, &app, ancho as usize);
+        assert!(
+            ultima < pie && primera > pie - 70,
+            "{primera}-{ultima}, {pie}"
+        );
+    };
+    let plegado = quieta();
+    avisar();
+    encima(&plegado, 40.0);
+    app.guardar(&format!("notas-aviso-plegado-{ancho}"));
+
+    // Si se abre o se pliega con el aviso a la vista, el aviso va con él.
+    let x = 300.0_f32.max(ancho as f32 / 2.0);
+    let alternar = |y| {
+        tocar(&app, (x, y));
+        app.pasar(Duration::from_millis(900));
+    };
+    alternar(PIE.1);
+    let alto = datos(&app).get_alto_pie();
+    assert!(alto > 150.0);
+    let abierto = quieta();
+    let cabecera = 844.0 - 29.0 - alto + 20.0;
+    alternar(cabecera);
+    quieta();
+    avisar();
+    alternar(PIE.1);
+    encima(&abierto, alto);
+    app.guardar(&format!("notas-aviso-abierto-{ancho}"));
+    quieta();
+    avisar();
+    alternar(cabecera);
+    encima(&plegado, 40.0);
+
+    // En otra pantalla sale donde siempre.
+    app.ctx.ir(Seccion::Ajustes, None);
+    let ajustes = quieta();
+    avisar();
+    let (primera, _) = donde_sale(&ajustes, &app, ancho as usize);
+    assert!(primera > 844 - 26 - 60, "{primera}");
+}
+
+#[test]
+fn el_aviso_sale_encima_del_pie() {
+    el_aviso_no_tapa_el_pie(1280);
+}
+
+#[test]
+fn el_aviso_sale_encima_del_pie_a_media_pantalla() {
+    el_aviso_no_tapa_el_pie(640);
+}

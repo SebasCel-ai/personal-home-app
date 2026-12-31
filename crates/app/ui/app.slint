@@ -1,4 +1,4 @@
-import { Tema } from "tema.slint";
+import { Movimiento, Tema } from "tema.slint";
 import { Adios, MenuIdo, Texto } from "componentes.slint";
 import { Navegacion, Seccion } from "navegacion.slint";
 import { Lateral } from "lateral.slint";
@@ -15,6 +15,7 @@ import { PantallaProyectos } from "pantallas/proyectos.slint";
 import { PantallaNotas } from "pantallas/notas.slint";
 import { PantallaRutinas } from "pantallas/rutinas.slint";
 import { PantallaAjustes } from "pantallas/ajustes.slint";
+import { DatosNotas } from "pantallas/notas_datos.slint";
 import { DatosPomodoro } from "pantallas/pomodoro_datos.slint";
 
 // Todo lo que Rust ve de las pantallas. Slint permite un solo `export *` por
@@ -99,8 +100,13 @@ export component VentanaPrincipal inherits Window {
     if MenuIdo.visto: Adios { }
 
     Aviso {
+        // En una nota, sale encima del pie de subtareas: 29px que hay debajo de
+        // él y 12px de aire.
+        property <bool> con-pie: Navegacion.seccion == Seccion.notas && DatosNotas.abierta != "" && !DatosPomodoro.abierto;
+        property <length> piso: self.con-pie && DatosNotas.alto-pie > 0px ? DatosNotas.alto-pie + 41px : 26px;
+        animate piso { duration: Movimiento.mueve; easing: Movimiento.asienta; }
         x: (root.width - self.width) / 2;
-        y: root.height - self.height - 26px + self.corrido;
+        y: root.height - self.height - self.piso + self.corrido;
         tope: root.width - 40px;
     }
 }

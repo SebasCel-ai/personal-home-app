@@ -103,6 +103,10 @@ export component PieSubtareas inherits Rectangle {
     property <int> cuantas: DatosNotas.subtareas.length;
     animate abre { duration: Movimiento.medio; easing: Movimiento.curva; }
 
+    property <length> ocupa: !root.visible ? 0px : root.abierto ? 40px + root.cabe : 40px;
+    init => { DatosNotas.alto-pie = root.ocupa; }
+    changed ocupa => { DatosNotas.alto-pie = root.ocupa; }
+
     // Creció mientras se escribía: hay que ver dónde va la siguiente.
     changed cuantas => {
         if (campo.enfocado) {
