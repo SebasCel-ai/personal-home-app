@@ -13,12 +13,13 @@ use windows::Win32::{
     UI::{
         Shell::{DefSubclassProc, SetWindowSubclass},
         WindowsAndMessaging::{
-            PBT_APMRESUMEAUTOMATIC, WM_DISPLAYCHANGE, WM_PAINT, WM_POWERBROADCAST,
+            GetForegroundWindow, PBT_APMRESUMEAUTOMATIC, WM_DISPLAYCHANGE, WM_KEYDOWN,
+            WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEWHEEL, WM_PAINT, WM_POWERBROADCAST,
         },
     },
 };
 
-use crate::{VentanaPrincipal, bloqueo};
+use crate::{DatosFicha, DatosPomodoro, Navegacion, VentanaPrincipal, bloqueo};
 
 use super::{ELEGIDO, archivo, con_tarjeta, dibujo, tarjeta};
 
@@ -29,15 +30,32 @@ const RENGLONES: usize = 10;
 const QUIETA: Duration = Duration::from_millis(100);
 /// Décimas de milisegundo: hasta `QUIETA`.
 const CAJAS: usize = 1000;
+/// Cuántos de los cuadros más largos se explican.
+const PEORES: usize = 5;
 const ID: usize = 0x6D65_6469;
 
+/// Un cuadro largo: cuánto tardó en llegar, cuánto de eso fue dibujar, y qué pasaba.
+#[derive(Clone)]
+struct Largo {
+    paso: Duration,
+    dibujar: Duration,
+    donde: String,
+}
+
 struct Medida {
+    ventana: slint::Weak<VentanaPrincipal>,
     empezo: Instant,
     fecha: String,
     primero: Option<Duration>,
     ultimo: Option<Instant>,
     /// Cuántas veces tardó cada décima entre un cuadro y el siguiente.
     entre: Vec<u32>,
+    /// Al presentar el último, algo seguía animándose con la ventana al frente. Si
+    /// no, el siguiente llega cuando algo pase: esa espera no dice nada.
+    sigue: bool,
+    /// Lo último que hizo la persona, y cuándo.
+    hizo: Option<(&'static str, Instant)>,
+    peores: Vec<Largo>,
     /// Volvió de suspender o cambió la pantalla: hay que ver si responde.
     revisar: bool,
     /// Lo último que se escribió.
@@ -57,7 +75,7 @@ pub fn medir(ventana: &VentanaPrincipal, empezo: Instant) {
             && let Some(suya) = bloqueo::numero(ventana.window())
         {
             let fecha = Local::now().format("%Y-%m-%d %H:%M").to_string();
-            instalar(HWND(suya.0 as _), empezo, fecha);
+            instalar(HWND(suya.0 as _), ventana.as_weak(), empezo, fecha);
             #[cfg(debug_assertions)]
             perder(&ventana);
         }
@@ -82,13 +100,17 @@ fn perder(ventana: &VentanaPrincipal) {
     });
 }
 
-fn instalar(ventana: HWND, empezo: Instant, fecha: String) {
+fn instalar(ventana: HWND, suya: slint::Weak<VentanaPrincipal>, empezo: Instant, fecha: String) {
     MEDIDA.set(Some(Medida {
+        ventana: suya,
         empezo,
         fecha,
         primero: None,
         ultimo: None,
         entre: vec![0; CAJAS],
+        sigue: false,
+        hizo: None,
+        peores: Vec::new(),
         revisar: false,
         escrito: String::new(),
     }));
@@ -108,12 +130,30 @@ unsafe extern "system" fn atender(
     if mensaje == WM_DISPLAYCHANGE || vuelve {
         con(|medida| medida.revisar = true);
     }
+    let hizo = match mensaje {
+        WM_LBUTTONDOWN => Some("apretar"),
+        WM_LBUTTONUP => Some("tocar"),
+        WM_KEYDOWN => Some("teclear"),
+        WM_MOUSEWHEEL => Some("rodar"),
+        _ => None,
+    };
+    let antes = Instant::now();
+    if let Some(hizo) = hizo {
+        con(|medida| medida.hizo = Some((hizo, antes)));
+    }
     let resultado = unsafe { DefSubclassProc(ventana, mensaje, w, l) };
     if mensaje == WM_PAINT {
+        let al_frente = unsafe { GetForegroundWindow() } == ventana;
+        // Al desarrollar se mide sin mostrarla.
+        #[cfg(debug_assertions)]
+        let al_frente = al_frente || crate::captura::pedida();
         let mut primero = false;
         let mut revisar = false;
         con(|medida| {
-            primero = medida.cuadro(Instant::now());
+            let ahora = Instant::now();
+            medida.explicar(ahora, ahora - antes);
+            primero = medida.cuadro(ahora);
+            medida.sigue = al_frente && medida.se_anima();
             revisar = std::mem::take(&mut medida.revisar);
         });
         if primero {
@@ -138,11 +178,47 @@ fn con(hacer: impl FnOnce(&mut Medida)) {
 }
 
 impl Medida {
+    fn se_anima(&self) -> bool {
+        let ventana = self.ventana.upgrade();
+        ventana.is_some_and(|v| v.window().has_active_animations())
+    }
+
+    /// Si este es de los más largos, guarda dónde fue y qué se acababa de hacer.
+    fn explicar(&mut self, ahora: Instant, dibujar: Duration) {
+        let Some(paso) = self.ultimo.map(|antes| ahora - antes) else {
+            return;
+        };
+        let lleno = self.peores.len() == PEORES;
+        if !self.sigue || paso >= QUIETA || lleno && self.peores[PEORES - 1].paso >= paso {
+            return;
+        }
+        let Some(ventana) = self.ventana.upgrade() else {
+            return;
+        };
+        let mut donde = format!("{:?}", ventana.global::<Navegacion>().get_seccion());
+        if ventana.global::<DatosPomodoro>().get_abierto() {
+            donde += " con el pomodoro";
+        }
+        if ventana.global::<DatosFicha>().get_presente() {
+            donde += " con la ficha";
+        }
+        if let Some((hizo, cuando)) = self.hizo {
+            donde += &format!(", {} ms después de {hizo}", (ahora - cuando).as_millis());
+        }
+        self.peores.push(Largo {
+            paso,
+            dibujar,
+            donde,
+        });
+        self.peores.sort_by(|a, b| b.paso.cmp(&a.paso));
+        self.peores.truncate(PEORES);
+    }
+
     /// Un cuadro recién presentado. Devuelve si es el primero.
     fn cuadro(&mut self, ahora: Instant) -> bool {
         if let Some(antes) = self.ultimo.replace(ahora) {
             let paso = ahora - antes;
-            if paso < QUIETA {
+            if paso < QUIETA && self.sigue {
                 let caja = (paso.as_micros() / 100) as usize;
                 self.entre[caja.min(CAJAS - 1)] += 1;
             }
@@ -177,6 +253,19 @@ impl Medida {
                 self.parte(0.95),
                 self.parte(1.0),
             );
+        }
+        if !self.peores.is_empty() {
+            let ms = |cuanto: Duration| cuanto.as_secs_f64() * 1000.0;
+            let uno = |l: &Largo| {
+                format!(
+                    "{:.0} ms ({:.0} dibujando) en {}",
+                    ms(l.paso),
+                    ms(l.dibujar),
+                    l.donde
+                )
+            };
+            let peores: Vec<_> = self.peores.iter().map(uno).collect();
+            texto += &format!(" | los más largos: {}", peores.join("; "));
         }
         texto
     }
@@ -226,11 +315,15 @@ mod pruebas {
 
     fn medida(empezo: Instant) -> Medida {
         Medida {
+            ventana: slint::Weak::default(),
             empezo,
             fecha: "2026-12-30 21:00".into(),
             primero: None,
             ultimo: None,
             entre: vec![0; CAJAS],
+            sigue: true,
+            hizo: None,
+            peores: Vec::new(),
             revisar: false,
             escrito: String::new(),
         }
@@ -255,6 +348,20 @@ mod pruebas {
             "2026-12-30 21:00 | tarjeta: Intel | primer cuadro 300 ms | 20 cuadros en movimiento; \
              entre uno y otro, la mitad en 7.0 ms o menos, 95 % en 7.0, el peor 40.0"
         );
+    }
+
+    #[test]
+    fn no_cuenta_lo_que_se_espera_sin_nada_moviendose() {
+        let empezo = Instant::now();
+        let mut medida = medida(empezo);
+        medida.sigue = false;
+        medida.cuadro(empezo);
+        // La luna del pomodoro cambia cada tanto, a propósito.
+        medida.cuadro(empezo + Duration::from_millis(44));
+        assert_eq!(medida.entre.iter().sum::<u32>(), 0);
+        medida.sigue = true;
+        medida.cuadro(empezo + Duration::from_millis(51));
+        assert_eq!(medida.parte(1.0), 7.0);
     }
 
     #[test]
