@@ -11,10 +11,15 @@ Home, Tareas, Proyectos, Notas, Rutinas y Ajustes. Todas funcionan también a 64
 - Una tarea solo necesita título. Lo demás es opcional: proyecto, fricción de 1 a 3, hora, y una fecha de entrega **o** un rango de días, nunca los dos.
 - Estados: pendiente, en proceso y hecha. En proceso caben 3; se puede cambiar de 1 a 5. Las rutinas en proceso también cuentan.
 - Una subtarea es una tarea completa dentro de otra, con su propio proyecto y su propia fecha. Tres niveles como máximo: tarea, subtarea y subtarea de esta.
-- Una tarea con subtareas entra completa en otra. Se arrastra encima o se elige por su nombre en la ficha. Separarla la deja como tarea aparte.
-- La ficha muestra datos y subtareas. La nota completa se ve en Home y en Notas.
-- Nota y tarea son el mismo elemento. El ícono vuelve tarea una nota, y al revés, sin perder nada.
+- Unir dos tareas solo dice que una es parte de la otra. Se arrastra encima o se elige por su nombre en la ficha. No cambia ningún texto, ni su proyecto, su carpeta, su estado o su fecha, y lleva sus subtareas. Separarla quita solo esa relación.
+- Marcar una tarea marca todo lo de abajo. Desmarcarla lo desmarca, también lo que ya estaba hecho. Un solo «Deshacer» devuelve cada una a como estaba. Desmarcar una subtarea no desmarca la tarea que la contiene.
+- La ficha muestra datos y subtareas. La nota completa se ve en Home y en Notas. «Abrir nota» va al lado del título, y desde la nota se vuelve a la misma ficha.
+- Nota y tarea son el mismo elemento. El ícono vuelve tarea una nota, y al revés, sin perder nada. Al quedar solo como nota, las tareas unidas a ella quedan aparte.
 - En una tarea, cada `[ ]` del texto es una subtarea y recuerda el subtítulo donde está. Con sangría, es subtarea de la casilla de arriba. La casilla y la subtarea cambian juntas. En una nota son solo casillas.
+- Las subtareas del texto van primero, en su orden, y después las unidas.
+- Borrar una línea nunca borra una subtarea con nota propia o con subtareas: queda unida. Las que solo eran casillas se van con su línea, y vuelven si la línea vuelve.
+- Una nota nunca sale de Notas por ser tarea o por estar dentro de otra. Una subtarea que nació de una casilla entra cuando se escribe en ella.
+- En Notas, las subtareas van en un pie que entra plegado y nunca tapa el texto. Una nota se puede ampliar: se va la lista y queda el texto, donde estaba.
 - Las carpetas ordenan notas. Los proyectos van aparte, con nombre y descripción. En la lista de Notas, las de un proyecto que no tienen carpeta salen juntas en él. No hay enlaces entre notas.
 - En rojo va solo lo que quedó de ayer o antes.
 
@@ -42,4 +47,4 @@ Home, Tareas, Proyectos, Notas, Rutinas y Ajustes. Todas funcionan también a 64
 - Con la ventana escondida nada se anima, para no gastar batería. El pomodoro sigue contando.
 
 ## Diseño
-Negro puro, luna azul y poco texto. Geist para leer, JetBrains Mono para números y Geist Pixel solo para el nombre. Colores, letras y duraciones en `crates/app/ui/tema.slint`. Nada es adorno: los puntos son tiempo, avance o fricción, y las animaciones explican un cambio sin pasar de 400 ms, aunque Windows tenga apagadas las suyas. Texto en español, claro y breve.
+Negro puro, luna azul y poco texto. Geist para leer, JetBrains Mono para números y Geist Pixel solo para el nombre. Colores, letras y duraciones en `crates/app/ui/tema.slint`. Nada es adorno: los puntos son tiempo, avance o fricción, y las animaciones explican un cambio, nunca impiden tocar y siguen aunque Windows tenga apagadas las suyas. Texto en español, claro y breve.

@@ -2,6 +2,7 @@
 import { Movimiento, Tema } from "tema.slint";
 import { Icono, Iconos } from "iconos.slint";
 import { Texto } from "componentes.slint";
+import { Sombra, Vidrio } from "vidrio.slint";
 
 struct Caja {
     x: length,
@@ -117,13 +118,13 @@ export component Fantasma inherits Rectangle {
     property <bool> se-ve: Arrastre.lleva != "" || Arrastre.aterriza;
 
     animate avance {
-        duration: Arrastre.aterriza ? Movimiento.lento : 0ms;
-        easing: Movimiento.curva;
+        duration: Arrastre.aterriza ? Movimiento.mueve : 0ms;
+        easing: Movimiento.asienta;
     }
 
     // Si no hay a dónde llegar, no espera más.
     Timer {
-        interval: Movimiento.lento;
+        interval: Movimiento.mueve;
         running: Arrastre.vuela != "";
         triggered => { Arrastre.terminar(); }
     }
@@ -133,11 +134,20 @@ export component Fantasma inherits Rectangle {
         y: Arrastre.origen.y + (Arrastre.destino.y - Arrastre.origen.y) * root.avance;
         width: Arrastre.origen.ancho + (Arrastre.destino.ancho - Arrastre.origen.ancho) * root.avance;
         height: Arrastre.origen.alto + (Arrastre.destino.alto - Arrastre.origen.alto) * root.avance;
-        opacity: 0.85 + 0.15 * root.avance;
-        border-radius: 12px;
-        border-width: 1px;
-        border-color: Arrastre.roja ? Tema.borde-ayer : #202020;
-        background: @linear-gradient(180deg, #141414 0%, #0F0F0F 100%);
+        // Se levanta al tomarla y se posa al llegar.
+        property <float> alza: 0;
+        init => { self.alza = 1; }
+        animate alza { duration: Movimiento.toque; easing: Movimiento.resorte; }
+        transform-scale-x: 1 + 0.03 * self.alza * (1 - root.avance);
+        transform-scale-y: self.transform-scale-x;
+
+        Sombra { radio: 12px; fuerza: 1 - root.avance; }
+        Vidrio { radio: 12px; cuerpo: 0.72 + 0.28 * root.avance; }
+        if Arrastre.roja: Rectangle {
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Tema.borde-ayer;
+        }
 
         Rectangle {
             x: 13px;

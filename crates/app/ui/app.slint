@@ -1,5 +1,5 @@
 import { Tema } from "tema.slint";
-import { Texto } from "componentes.slint";
+import { Adios, MenuIdo, Texto } from "componentes.slint";
 import { Navegacion, Seccion } from "navegacion.slint";
 import { Lateral } from "lateral.slint";
 import { Aviso } from "aviso.slint";
@@ -23,6 +23,7 @@ import { DatosPomodoro } from "pantallas/pomodoro_datos.slint";
 export * from "pantallas/home_datos.slint";
 export { Navegacion, Seccion }
 export { Marco }
+export { Toque } from "vidrio.slint";
 export { Pulso } from "pantallas/pomodoro_luna.slint";
 export { DatosAviso } from "aviso.slint";
 export { DatosLateral, RutinaLateral } from "lateral.slint";
@@ -31,6 +32,14 @@ export { AvisoBloqueo, OpcionBloqueo, VentanaBloqueo } from "bloqueo.slint";
 export component VentanaPrincipal inherits Window {
     // Por debajo de esto, Home no cabe en tres columnas.
     property <bool> angosta: root.width < 1080px;
+    // Lo que se cierra sigue hasta terminar de irse. Se anota al abrir, no al
+    // cerrar: entre un cambio y otro, Slint lo borraría y lo haría nacer de nuevo.
+    property <bool> nueva-presente;
+    property <bool> con-nueva: DatosNueva.abierta;
+    changed con-nueva => { if (self.con-nueva) { root.nueva-presente = true; } }
+    property <bool> pomodoro-presente;
+    property <bool> con-pomodoro: DatosPomodoro.abierto;
+    changed con-pomodoro => { if (self.con-pomodoro) { root.pomodoro-presente = true; } }
     // La ventana ya se cerró: última ocasión para guardar.
     callback cerrando();
 
@@ -68,7 +77,9 @@ export component VentanaPrincipal inherits Window {
 
     // Se abren sobre cualquier pantalla.
     if DatosFicha.presente: FichaTarea { }
-    if DatosNueva.abierta: NuevaTarea { }
+    if DatosNueva.abierta || root.nueva-presente: NuevaTarea {
+        cerrada => { root.nueva-presente = false; }
+    }
 
     // A lo ancho, en la fila del nombre; en angosto, sobre la luna.
     BotonesVentana {
@@ -78,14 +89,18 @@ export component VentanaPrincipal inherits Window {
         activos: !DatosPomodoro.abierto;
     }
 
-    if DatosPomodoro.abierto: PantallaPomodoro { }
+    if DatosPomodoro.abierto || root.pomodoro-presente: PantallaPomodoro {
+        cerrada => { root.pomodoro-presente = false; }
+    }
 
     // Lo que se arrastra va por encima de todo.
     Fantasma { }
 
+    if MenuIdo.visto: Adios { }
+
     Aviso {
         x: (root.width - self.width) / 2;
-        y: root.height - self.height - 26px;
+        y: root.height - self.height - 26px + self.corrido;
         tope: root.width - 40px;
     }
 }

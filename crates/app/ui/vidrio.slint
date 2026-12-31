@@ -1,0 +1,153 @@
+// Lo que flota y de dónde sale.
+import { Movimiento, Tema } from "tema.slint";
+
+export struct Sitio {
+    x: length,
+    y: length,
+    ancho: length,
+    alto: length,
+    radio: length,
+}
+
+// Lo último que se tocó, en coordenadas de la ventana. Lo que se abre nace de
+// ahí y vuelve ahí al cerrarse. `Pulsable` lo anota solo.
+export global Toque {
+    out property <Sitio> sitio;
+    // Repite un toque sobre lo que quedó debajo.
+    callback repetir(x: length, y: length);
+
+    public function en(x: length, y: length, ancho: length, alto: length, radio: length) {
+        root.sitio = { x: x, y: y, ancho: ancho, alto: alto, radio: radio };
+    }
+}
+
+// El vidrio de lo que flota: desenfoca lo de atrás y tiene un borde claro que se
+// nota más arriba. Sobre negro solo se ve el borde.
+export component Vidrio inherits Rectangle {
+    in property <length> radio: 18px;
+    // De 0 a 1, cuánto tapa lo de atrás.
+    in property <float> cuerpo: 0.8;
+    in property <float> borde: 1;
+    in property <length> desenfoque: 14px;
+
+    border-radius: root.radio;
+    border-width: 1px;
+    border-color: @linear-gradient(180deg,
+        rgba(255, 255, 255, 0.30 * root.borde) 0%,
+        rgba(255, 255, 255, 0.13 * root.borde) 22%,
+        rgba(255, 255, 255, 0.09 * root.borde) 78%,
+        rgba(255, 255, 255, 0.15 * root.borde) 100%);
+    background: @linear-gradient(180deg,
+        rgba(24, 24, 26, root.cuerpo) 0%, rgba(14, 14, 15, root.cuerpo) 100%);
+    backdrop-blur: root.desenfoque;
+}
+
+// La sombra de lo que flota. Va detrás del vidrio y no lo ensucia por dentro.
+export component Sombra inherits Rectangle {
+    in property <length> radio: 18px;
+    in property <float> fuerza: 1;
+
+    border-radius: root.radio;
+    // Slint no dibuja la sombra de algo sin fondo.
+    background: rgba(0, 0, 0, 0.01);
+    drop-shadow-offset-y: 18px;
+    drop-shadow-blur: 50px;
+    drop-shadow-color: rgba(0, 0, 0, 0.7 * root.fuerza);
+}
+
+// Algo que flota. Ocupa su sitio final; por dentro, la caja nace en lo último que
+// se tocó y crece hasta ahí con un resorte. Con `abierta` en falso vuelve, y al
+// llegar avisa con `cerrada`. Se puede interrumpir en cualquier momento.
+export component Brota inherits Rectangle {
+    in property <bool> abierta: true;
+    in property <length> radio: 18px;
+    in property <float> cuerpo: 0.8;
+    // Lo de adentro se queda junto al borde derecho mientras la caja cambia.
+    in property <bool> desde-derecha;
+    in property <bool> desde-abajo;
+    // Dentro de un PopupWindow las posiciones cuentan desde él: aquí va dónde está.
+    in property <length> origen-x;
+    in property <length> origen-y;
+    callback cerrada();
+    // De 0, en el botón, a 1, en su sitio.
+    out property <float> va: 0;
+    out property <float> se-lee: 0;
+    property <float> aparece: 0;
+    property <Sitio> de;
+    // Sin un botón conocido, nace de su propio centro.
+    property <bool> sin-de: root.de.ancho <= 0px;
+    property <length> de-x: root.sin-de ? root.width * 0.06 : root.de.x - root.origen-x - root.absolute-position.x;
+    property <length> de-y: root.sin-de ? root.height * 0.06 : root.de.y - root.origen-y - root.absolute-position.y;
+    property <length> de-ancho: root.sin-de ? root.width * 0.88 : root.de.ancho;
+    property <length> de-alto: root.sin-de ? root.height * 0.88 : root.de.alto;
+
+    init => {
+        self.de = Toque.sitio;
+        self.va = 1;
+        self.aparece = 1;
+        self.se-lee = 1;
+    }
+    changed abierta => {
+        self.va = self.abierta ? 1 : 0;
+        self.aparece = self.abierta ? 1 : 0;
+        self.se-lee = self.abierta ? 1 : 0;
+    }
+    animate va {
+        duration: root.abierta ? Movimiento.abre : Movimiento.cierra;
+        easing: root.abierta ? Movimiento.resorte : Movimiento.asienta;
+    }
+    // El fondo tapa antes de que se vea la letra, y al irse la letra se va primero:
+    // dos textos nunca se cruzan.
+    animate aparece {
+        duration: root.abierta ? Movimiento.tapa : 140ms;
+        delay: root.abierta ? 0ms : Movimiento.cierra - 140ms;
+    }
+    animate se-lee {
+        duration: root.abierta ? Movimiento.cruce : 110ms;
+        delay: root.abierta ? Movimiento.tapa : 0ms;
+        easing: ease-out;
+    }
+    Timer {
+        interval: Movimiento.cierra;
+        running: !root.abierta;
+        triggered => { root.cerrada(); }
+    }
+
+    caja := Rectangle {
+        x: root.de-x * (1 - root.va);
+        y: root.de-y * (1 - root.va);
+        width: max(1px, root.de-ancho + (root.width - root.de-ancho) * root.va);
+        height: max(1px, root.de-alto + (root.height - root.de-alto) * root.va);
+        opacity: root.aparece;
+        property <length> esquina: min(min(self.width, self.height) / 2,
+            max(0px, root.de.radio + (root.radio - root.de.radio) * root.va));
+
+        Sombra { radio: caja.esquina; fuerza: min(1, max(0, root.va)); }
+        Vidrio { radio: caja.esquina; cuerpo: root.cuerpo; }
+        // Lo que se toque es suyo, no de lo de abajo.
+        TouchArea { }
+        Rectangle {
+            clip: true;
+            border-radius: caja.esquina;
+            Rectangle {
+                x: root.desde-derecha ? parent.width - self.width : 0px;
+                y: root.desde-abajo ? parent.height - self.height : 0px;
+                width: root.width;
+                height: root.height;
+                opacity: root.se-lee;
+                @children
+            }
+        }
+        // Mientras se va no estorba: el toque llega a lo de abajo.
+        if !root.abierta: TouchArea {
+            pointer-event(evento) => {
+                if (evento.kind == PointerEventKind.down) {
+                    let x = self.absolute-position.x + self.mouse-x;
+                    let y = self.absolute-position.y + self.mouse-y;
+                    root.cerrada();
+                    Toque.repetir(x, y);
+                }
+            }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 import { Movimiento, Tema } from "tema.slint";
 import { Pulsable, Texto } from "componentes.slint";
+import { Sombra, Vidrio } from "vidrio.slint";
 
 export global DatosAviso {
     in property <string> texto;
@@ -19,22 +20,34 @@ export component Aviso inherits Rectangle {
 
     width: 38px + mensaje.width + root.ancho-accion;
     height: max(42px, mensaje.height + 22px);
-    border-width: 1px;
-    border-color: Tema.borde;
-    border-radius: 21px;
-    background: #161616;
-    drop-shadow-offset-y: 16px;
-    drop-shadow-blur: 40px;
-    drop-shadow-color: black;
-    opacity: DatosAviso.visto ? 1 : 0;
-    visible: self.opacity > 0;
-    animate opacity { duration: Movimiento.medio; easing: Movimiento.curva; }
+    // De 0, abajo y sin verse, a 1, en su sitio.
+    property <float> sube: DatosAviso.visto ? 1 : 0;
+    property <float> nota: DatosAviso.visto ? 1 : 0;
+    // Cuánto baja para verlo llegar y para verlo irse.
+    out property <length> corrido: (DatosAviso.visto ? 34px : 20px) * (1 - root.sube);
+
+    // El fondo tapa antes de que se vea la letra, y se va después.
+    property <float> se-lee: max(0, root.nota * 2 - 1);
+    opacity: min(1, root.nota * 2);
+    visible: root.nota > 0;
+    transform-scale-x: 0.92 + 0.08 * root.sube;
+    transform-scale-y: 0.92 + 0.08 * root.sube;
+    animate sube {
+        duration: DatosAviso.visto ? Movimiento.abre : Movimiento.se-va;
+        easing: DatosAviso.visto ? Movimiento.resorte : ease-in;
+    }
+    animate nota { duration: DatosAviso.visto ? Movimiento.cruce : Movimiento.se-va; }
+    animate width { duration: DatosAviso.visto && root.nota == 1 ? Movimiento.mueve : 0ms; easing: Movimiento.resorte; }
+
+    Sombra { radio: 21px; }
+    Vidrio { radio: 21px; }
 
     mensaje := Texto {
         x: 19px;
         width: min(self.preferred-width, root.cabe);
         height: self.preferred-height;
         text: DatosAviso.texto;
+        opacity: root.se-lee;
         color: Tema.texto-fuerte;
         wrap: word-wrap;
         accessible-role: text;
@@ -46,6 +59,7 @@ export component Aviso inherits Rectangle {
         height: 40px;
         preferred-width: etiqueta.preferred-width;
         visible: DatosAviso.accion != "";
+        opacity: root.se-lee;
         activo: DatosAviso.visto && DatosAviso.accion != "";
         radio: 4px;
         nombre: DatosAviso.accion;

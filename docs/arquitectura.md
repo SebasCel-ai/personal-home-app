@@ -69,9 +69,12 @@ Guardar en cada tecla trababa las notas largas. Por eso `ctx.escribir` espera 40
 
 ### Interfaz
 
-- Los componentes están en `componentes.slint`: `Primario`, `Secundario`, `Redondo`, `BotonMas`, `Chico`, `Opcion`, `Pastilla`, `Etiqueta`, `Marca`, `Campo`, `Menu`, `Panel`, `Cabecera` y `Pantalla`. Lo que se toca y no es ninguno de esos parte de `Pulsable`. Un menú va dentro del botón que lo abre; para otra ventanita se usa `Globo` dentro de un `PopupWindow`.
+- Los componentes están en `componentes.slint`: `Primario`, `Secundario`, `Redondo`, `BotonMas`, `Chico`, `Opcion`, `Pastilla`, `Etiqueta`, `Marca`, `Campo`, `Menu`, `Panel`, `Cabecera` y `Pantalla`. Lo que se toca y no es ninguno de esos parte de `Pulsable`. Un menú va dentro del botón que lo abre; para otra ventanita se usa `Globo` dentro de un `PopupWindow`. `Parte` hace que un pedazo de la pantalla entre después que otro.
 - Los íconos son los trazos del diseño, en `iconos.slint`, y se dibujan con `Icono`: Slint encoge un `Path` para que quepa su trazo e `Icono` lo compensa.
-- Las duraciones y la curva están en `Movimiento`. Ninguna pasa de 400 ms.
+- Las duraciones y los resortes están en `Movimiento`. Usa `resorte` en lo que cambia de sitio o de tamaño, y `asienta` en opacidades y altos, que no pueden pasarse. Un resorte interrumpido sigue con la velocidad que llevaba.
+- Lo que se abre va dentro de `Brota`, de `vidrio.slint`: nace de lo último que se tocó y vuelve ahí. Al cerrarlo no lo quites: pon `abierta` en falso y quítalo en `cerrada`. Mientras se va, un toque llega a lo de abajo.
+- `Vidrio` es solo para lo que flota: menús, ventanitas, avisos, lo que se arrastra y la pastilla del lateral.
+- Slint ignora `opacity` y `transform-*` en la raíz de un componente que se usa sin hijos; lo avisa al compilar. Ponlos en un elemento de adentro.
 - Las animaciones siguen aunque Windows tenga apagados sus efectos, porque el usuario las pidió. Slint las apagaría cada vez que la ventana recibe el foco; `movimiento.rs` lo repone. La tapa de los sitios bloqueados sí respeta a Windows.
 - El lateral pasa a íconos, y las pantallas a su versión angosta, por debajo de 1080 px: con menos, las tres columnas de Home no caben.
 - El pomodoro se muestra con `DatosPomodoro.abierto` y cubre la ventana entera.

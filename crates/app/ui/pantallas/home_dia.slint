@@ -12,27 +12,29 @@ component NombreBloque inherits Pulsable {
 
     nombre: "Pomodoro: " + root.dato.nombre;
     height: 18px;
-    clip: true;
     animate tinta { duration: Movimiento.rapido; }
 
-    HorizontalLayout {
-        alignment: start;
-        spacing: 4px;
-        height: 16px;
-        y: 0px;
-        Texto {
-            text: root.dato.nombre;
-            color: root.tinta;
-            font-size: 11px;
-            max-width: root.width - (root.dato.mas != "" ? 20px : 4px);
-            accessible-role: none;
-        }
-        if root.dato.mas != "": Texto {
-            text: root.dato.mas;
-            color: root.tinta;
-            font-size: 11px;
-            overflow: clip;
-            accessible-role: none;
+    Rectangle {
+        clip: true;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 4px;
+            height: 16px;
+            y: 0px;
+            Texto {
+                text: root.dato.nombre;
+                color: root.tinta;
+                font-size: 11px;
+                max-width: root.width - (root.dato.mas != "" ? 20px : 4px);
+                accessible-role: none;
+            }
+            if root.dato.mas != "": Texto {
+                text: root.dato.mas;
+                color: root.tinta;
+                font-size: 11px;
+                overflow: clip;
+                accessible-role: none;
+            }
         }
     }
 }
@@ -242,8 +244,8 @@ export component TuDia inherits Panel {
             width: 1680 * root.escala;
             height: 100%;
             animate x {
-                duration: root.con-dedo ? 0ms : Movimiento.lento;
-                easing: Movimiento.curva;
+                duration: root.con-dedo ? 0ms : Movimiento.mueve;
+                easing: Movimiento.asienta;
             }
 
             for dato in DatosHome.bloques: NombreBloque {

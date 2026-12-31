@@ -25,6 +25,8 @@ mod tareas_tablero;
 mod tareas_tablero_pruebas;
 mod tareas_tarjeta;
 
+pub use tareas_selector::repetir_toque;
+
 use nucleo::Id;
 use slint::SharedString;
 

@@ -3,10 +3,22 @@
 //! Moon se quedan: el usuario las pidió, porque explican qué cambió.
 
 use i_slint_core::{MotionPreference, with_existing_context};
+use slint::ComponentHandle;
+
+use crate::{Toque, VentanaPrincipal, pantallas::repetir_toque};
 
 pub fn conservar() {
     let _ =
         with_existing_context(|slint| slint.set_motion_preference(MotionPreference::NoPreference));
+}
+
+pub fn conectar(ventana: &VentanaPrincipal) {
+    let v = ventana.as_weak();
+    ventana.global::<Toque>().on_repetir(move |x, y| {
+        if let Some(ventana) = v.upgrade() {
+            repetir_toque(&ventana, x, y);
+        }
+    });
 }
 
 #[cfg(test)]

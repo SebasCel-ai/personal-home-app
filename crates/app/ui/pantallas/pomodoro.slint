@@ -2,6 +2,7 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
 import { Marca, Mono, Primario, Pulsable, Redondo, Texto } from "../componentes.slint";
+import { Toque } from "../vidrio.slint";
 import { BotonesVentana, ZonaVentana } from "../marco.slint";
 import { DatosPomodoro, FasePomodoro, PasoPomodoro, TareaPomodoro } from "pomodoro_datos.slint";
 import { Cuadros, Latidos, Luna, TintaLuna } from "pomodoro_luna.slint";
@@ -327,20 +328,46 @@ component Mando inherits VerticalLayout {
 }
 
 // Cubre la app entera mientras `DatosPomodoro.abierto`. Crece en círculo desde
-// la luna que se tocó.
+// la luna que se tocó y vuelve a ella al cerrarse. Se puede interrumpir: si se
+// abre mientras se va, sigue creciendo desde donde iba.
 export component PantallaPomodoro inherits Rectangle {
     property <bool> angosta: root.width < 1080px;
+    property <bool> abierto: DatosPomodoro.abierto;
     property <float> crece: 0;
+    // Lo de adentro llega cuando el círculo ya lo alcanzó.
+    property <float> llega: 0;
+    callback cerrada();
     property <length> lejos: sqrt(
         pow(max(DatosPomodoro.desde-x, root.width - DatosPomodoro.desde-x) / 1px, 2)
         + pow(max(DatosPomodoro.desde-y, root.height - DatosPomodoro.desde-y) / 1px, 2)) * 1px;
-    property <length> radio: 18px + (root.lejos - 18px) * root.crece;
+    property <length> radio: max(0px, 18px * min(1, root.crece * 8) + (root.lejos - 18px) * root.crece);
 
     init => {
         self.crece = 1;
+        self.llega = 1;
         teclas.focus();
     }
-    animate crece { duration: Movimiento.crece; easing: cubic-bezier(0.6, 0, 0.2, 1); }
+    changed abierto => {
+        self.crece = self.abierto ? 1 : 0;
+        self.llega = self.abierto ? 1 : 0;
+        if (self.abierto) {
+            teclas.focus();
+        }
+    }
+    animate crece {
+        duration: root.abierto ? Movimiento.crece : Movimiento.cierra + 60ms;
+        easing: root.abierto ? cubic-bezier(0.38, 0.49, 0, 1) : cubic-bezier(0.5, 0, 0.2, 1);
+    }
+    animate llega {
+        duration: root.abierto ? Movimiento.abre : Movimiento.se-va;
+        delay: root.abierto ? 120ms : 0ms;
+        easing: Movimiento.asienta;
+    }
+    Timer {
+        interval: Movimiento.cierra + 60ms;
+        running: !root.abierto;
+        triggered => { root.cerrada(); }
+    }
 
     // Nada de lo que tapa recibe el ratón ni el teclado.
     TouchArea { }
@@ -389,12 +416,25 @@ export component PantallaPomodoro inherits Rectangle {
                     Rectangle {
                         width: 380px;
                         height: 316px;
-                        LunaGrande { lado: 316px; }
+                        Rectangle {
+                            opacity: root.llega;
+                            transform-scale-x: 0.8 + 0.2 * root.llega;
+                            transform-scale-y: self.transform-scale-x;
+                            LunaGrande { lado: 316px; }
+                        }
                     }
                 }
                 VerticalLayout {
                     alignment: center;
-                    Mando { tope-lista: 380px; }
+                    Rectangle {
+                        width: grande.width;
+                        height: grande.preferred-height;
+                        grande := Mando {
+                            y: (1 - root.llega) * 20px;
+                            opacity: root.llega;
+                            tope-lista: 380px;
+                        }
+                    }
                 }
             }
             if root.angosta: VerticalLayout {
@@ -421,6 +461,17 @@ export component PantallaPomodoro inherits Rectangle {
                     dibujo: Iconos.cerrar;
                     tinta: Tema.texto;
                 }
+            }
+        }
+    }
+    // Mientras se va no estorba: el toque llega a la app.
+    if !root.abierto: TouchArea {
+        pointer-event(evento) => {
+            if (evento.kind == PointerEventKind.down) {
+                let x = self.mouse-x;
+                let y = self.mouse-y;
+                root.cerrada();
+                Toque.repetir(x, y);
             }
         }
     }

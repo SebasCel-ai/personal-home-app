@@ -45,7 +45,7 @@ export global Tema {
     out property <color> borde-panel: #1C1C1C;
 }
 
-// Ninguna animación pasa de 400 ms ni impide tocar. Siguen aunque Windows tenga
+// Ninguna animación impide tocar, y todas se pueden interrumpir. Siguen aunque Windows tenga
 // apagados sus efectos: ver `movimiento.rs`.
 export global Movimiento {
     // Cambio de pantalla.
@@ -59,6 +59,20 @@ export global Movimiento {
     // Cada latido de lo que quedó de ayer. Son tres y luego se queda quieto.
     out property <duration> latido: 1300ms;
     // El pomodoro que crece desde la luna.
-    out property <duration> crece: 400ms;
+    out property <duration> crece: 560ms;
     out property <easing> curva: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    // Lo que se abre desde un botón o una fila.
+    out property <duration> abre: 460ms;
+    out property <duration> cierra: 300ms;
+    // Lo que tarda el fondo de lo que flota en tapar lo de atrás.
+    out property <duration> tapa: 80ms;
+    out property <duration> cruce: 200ms;
+    out property <duration> se-va: 170ms;
+    out property <duration> mueve: 400ms;
+    out property <duration> estira: 560ms;
+    out property <duration> toque: 320ms;
+    out property <easing> resorte: spring(0.24);
+    out property <easing> asienta: spring(0);
+    out property <easing> rebote: spring(0.5);
 }

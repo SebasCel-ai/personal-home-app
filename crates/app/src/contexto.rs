@@ -100,6 +100,7 @@ impl Contexto {
         ventana
             .global::<DatosAviso>()
             .on_tocar_accion(move || c.tocar_accion());
+        movimiento::conectar(ventana);
         let c = ctx.clone();
         ventana.on_cerrando(move || {
             c.terminar_campos();
@@ -384,7 +385,12 @@ impl Contexto {
         for (_, llegada) in llegadas.iter().filter(|(suya, _)| *suya == seccion) {
             llegada(&ventana, abrir);
         }
-        ventana.global::<Navegacion>().set_seccion(seccion);
+        let navegacion = ventana.global::<Navegacion>();
+        let antes = navegacion.get_seccion();
+        if antes != seccion {
+            navegacion.set_baja(seccion as i32 > antes as i32);
+        }
+        navegacion.set_seccion(seccion);
         self.refrescar();
     }
 

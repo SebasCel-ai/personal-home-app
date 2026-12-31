@@ -1,15 +1,19 @@
 import { Tema } from "../tema.slint";
 import { Campo, Primario, Secundario } from "../componentes.slint";
+import { Brota } from "../vidrio.slint";
 import { DatosNueva, DatosSelector, DatosTareas } from "tareas_datos.slint";
 import { Fuera, GloboSelector, Selectores } from "tareas_selector.slint";
 
 // La ventanita de tarea nueva. Ocupa el sitio de la pantalla entera y se dibuja
 // arriba a la derecha. Se abre con `DatosNueva.abrir`.
 export component NuevaTarea inherits Rectangle {
+    // Ya volvió al botón de donde salió.
+    callback cerrada <=> marco.cerrada;
+    property <bool> abierta: DatosNueva.abierta;
     property <bool> con-menu: menu.abierto;
 
     // Sin nombre no hay nada que perder: tocar fuera la cierra.
-    if menu.abierto || nombre.texto == "": Fuera { }
+    if root.abierta && (menu.abierto || nombre.texto == ""): Fuera { }
 
     foco := FocusScope {
         x: parent.width - self.width - 20px;
@@ -24,49 +28,44 @@ export component NuevaTarea inherits Rectangle {
             reject
         }
 
-        Rectangle {
-            border-width: 1px;
-            border-color: Tema.borde;
-            border-radius: 18px;
-            background: #111111;
-            drop-shadow-offset-y: 30px;
-            drop-shadow-blur: 90px;
-            drop-shadow-color: black;
+        marco := Brota {
+            abierta: root.abierta;
+            desde-derecha: true;
             accessible-role: groupbox;
             accessible-label: "Crear tarea";
-            TouchArea { }
-        }
-        caja := VerticalLayout {
-            padding: 21px;
 
-            nombre := Campo {
-                height: 27.55px;
-                pista: "¿Qué hay que hacer?";
-                nombre: "Nombre de la tarea";
-                letra: 19px;
-                peso: 500;
-                tinta: Tema.texto-fuerte;
-                texto <=> DatosNueva.nombre;
-                aceptado => { DatosNueva.crear(false); }
-                cancelado => { DatosTareas.escapar(); }
-            }
-            HorizontalLayout {
-                padding-top: 16px;
-                botones := Selectores { de: "nueva"; piezas: DatosNueva.piezas; }
-            }
-            HorizontalLayout {
-                padding-top: 20px;
-                spacing: 8px;
-                alignment: end;
-                Secundario {
-                    height: 40px;
-                    radio: 20px;
-                    texto: "Agregar más";
-                    pulsado => { DatosNueva.crear(true); }
+            caja := VerticalLayout {
+                padding: 21px;
+
+                nombre := Campo {
+                    height: 27.55px;
+                    pista: "¿Qué hay que hacer?";
+                    nombre: "Nombre de la tarea";
+                    letra: 19px;
+                    peso: 500;
+                    tinta: Tema.texto-fuerte;
+                    texto <=> DatosNueva.nombre;
+                    aceptado => { DatosNueva.crear(false); }
+                    cancelado => { DatosTareas.escapar(); }
                 }
-                Primario {
-                    texto: "Crear";
-                    pulsado => { DatosNueva.crear(false); }
+                HorizontalLayout {
+                    padding-top: 16px;
+                    botones := Selectores { de: "nueva"; piezas: DatosNueva.piezas; }
+                }
+                HorizontalLayout {
+                    padding-top: 20px;
+                    spacing: 8px;
+                    alignment: end;
+                    Secundario {
+                        height: 40px;
+                        radio: 20px;
+                        texto: "Agregar más";
+                        pulsado => { DatosNueva.crear(true); }
+                    }
+                    Primario {
+                        texto: "Crear";
+                        pulsado => { DatosNueva.crear(false); }
+                    }
                 }
             }
         }
