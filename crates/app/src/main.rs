@@ -4,10 +4,13 @@ mod bloqueo;
 #[cfg(debug_assertions)]
 mod captura;
 mod contexto;
+#[cfg(debug_assertions)]
+mod cuadros;
 mod formato;
 mod lateral;
 mod marco;
 mod modelos;
+mod motor;
 mod movimiento;
 mod pantallas;
 mod papeles;
@@ -17,7 +20,10 @@ mod reloj;
 mod residente;
 mod rutas;
 
-use std::{error::Error, time::Duration};
+use std::{
+    error::Error,
+    time::{Duration, Instant},
+};
 
 use nucleo::Almacen;
 use sistema::{inicio::ESCONDIDA, unica::Unica};
@@ -32,7 +38,19 @@ slint::include_modules!();
 const PULSO: Duration = Duration::from_secs(30);
 
 fn main() -> Result<(), slint::PlatformError> {
+    let mut a_la_vista = true;
+    let termino = correr(&mut a_la_vista);
+    // Aquí ya se soltó la base y el turno de ser la única.
+    if (termino.is_err() || motor::fallo()) && motor::reemplazar(a_la_vista) {
+        return Ok(());
+    }
+    termino
+}
+
+fn correr(a_la_vista: &mut bool) -> Result<(), slint::PlatformError> {
+    let empezo = Instant::now();
     let escondida = std::env::args().any(|argumento| argumento == ESCONDIDA);
+    *a_la_vista = !escondida;
     let al_cerrar = match (en_captura(), navegador_de_prueba()) {
         (false, _) => AlCerrar::Esconder,
         (true, true) => AlCerrar::EsconderEnPrueba,
@@ -103,14 +121,21 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let pulso = Timer::default();
     let c = ctx.clone();
-    pulso.start(TimerMode::Repeated, PULSO, move || c.refrescar());
+    pulso.start(TimerMode::Repeated, PULSO, move || {
+        c.refrescar();
+        motor::anotar();
+    });
     marco::mostrar(&ventana, !escondida)?;
-    // Sigue aunque no haya ninguna ventana a la vista.
-    slint::run_event_loop_until_quit()?;
+    motor::medir(&ventana, empezo);
+    // Sigue aunque no haya ninguna ventana a la vista. Si falla el dibujo, igual
+    // hay que guardar.
+    let termino = slint::run_event_loop_until_quit();
+    *a_la_vista = ventana.window().is_visible();
+    motor::anotar();
     ventana.invoke_cerrando();
     residente::terminar();
     ctx.cerrar();
-    Ok(())
+    termino
 }
 
 /// La app está guardando una imagen de sí misma, sin mostrarse.

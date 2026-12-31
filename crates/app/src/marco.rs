@@ -40,7 +40,7 @@ use windows::Win32::{
     },
 };
 
-use crate::{Marco, VentanaPrincipal};
+use crate::{Marco, VentanaPrincipal, motor};
 
 /// Abre el menú de la ventana, fuera de lo que esté atendiendo Slint.
 const MENU: u32 = WM_APP + 0x4D;
@@ -107,7 +107,7 @@ pub fn mostrar(ventana: &VentanaPrincipal, visible: bool) -> Result<(), slint::P
         }
         if visible && let Err(error) = ventana.show() {
             eprintln!("No se pudo mostrar la ventana: {error}");
-            let _ = slint::quit_event_loop();
+            motor::fallar();
         }
     })
     .map_err(|error| slint::PlatformError::Other(error.to_string()))?;

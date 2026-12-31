@@ -11,10 +11,12 @@
 use std::{error::Error, fs::File, io::BufWriter, time::Duration};
 
 use slint::{
-    ComponentHandle, LogicalPosition, LogicalSize, Timer,
+    ComponentHandle, LogicalPosition, LogicalSize, Rgba8Pixel, SharedPixelBuffer, Timer,
     platform::{PointerEventButton, WindowEvent},
     winit_030::winit::{dpi::PhysicalPosition, platform::windows::WindowAttributesExtWindows},
 };
+
+use crate::cuadros;
 
 /// Entre un toque y otro caben la animación más larga y un poco más.
 const CUADRO: Duration = Duration::from_millis(50);
@@ -24,12 +26,13 @@ const CUADROS: u32 = 10;
 const LEJOS: PhysicalPosition<i32> = PhysicalPosition::new(-32000, -32000);
 
 pub fn pedida() -> bool {
-    std::env::var_os("MOON_CAPTURA").is_some()
+    std::env::var_os("MOON_CAPTURA").is_some() || cuadros::pedidos()
 }
 
 /// Reemplaza a `bloqueo::preparar`. Va antes de crear cualquier ventana.
 pub fn esconder() -> Result<(), slint::PlatformError> {
     slint::BackendSelector::new()
+        .renderer_name(crate::motor::elegir())
         .with_winit_window_attributes_hook(|atributos| {
             atributos
                 .with_active(false)
@@ -40,9 +43,6 @@ pub fn esconder() -> Result<(), slint::PlatformError> {
 }
 
 pub fn preparar<V: ComponentHandle + 'static>(ventana: &V) {
-    let Ok(ruta) = std::env::var("MOON_CAPTURA") else {
-        return;
-    };
     let par = |texto: &str, entre: char| -> Option<(f32, f32)> {
         let (uno, otro) = texto.split_once(entre)?;
         Some((uno.trim().parse().ok()?, otro.trim().parse().ok()?))
@@ -58,6 +58,13 @@ pub fn preparar<V: ComponentHandle + 'static>(ventana: &V) {
         })
         .collect();
     toques.reverse();
+    if cuadros::pedidos() {
+        ventana.window().set_size(LogicalSize::new(ancho, alto));
+        return cuadros::preparar(ventana, toques);
+    }
+    let Ok(ruta) = std::env::var("MOON_CAPTURA") else {
+        return;
+    };
     if ruta.is_empty() && toques.is_empty() {
         return;
     }
@@ -109,7 +116,10 @@ fn seguir<V: ComponentHandle + 'static>(
 }
 
 fn guardar(ventana: &impl ComponentHandle, ruta: &str) -> Result<(), Box<dyn Error>> {
-    let imagen = ventana.window().take_snapshot()?;
+    escribir(&ventana.window().take_snapshot()?, ruta)
+}
+
+pub fn escribir(imagen: &SharedPixelBuffer<Rgba8Pixel>, ruta: &str) -> Result<(), Box<dyn Error>> {
     let archivo = BufWriter::new(File::create(ruta)?);
     let mut png = png::Encoder::new(archivo, imagen.width(), imagen.height());
     png.set_color(png::ColorType::Rgba);

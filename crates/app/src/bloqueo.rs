@@ -4,6 +4,7 @@
 use std::{
     cell::{Cell, OnceCell, RefCell},
     rc::{Rc, Weak},
+    time::Duration,
 };
 
 use guardian::{
@@ -27,6 +28,8 @@ use aviso::Aviso;
 #[path = "bloqueo_aviso.rs"]
 mod aviso;
 
+/// Cuánto se espera al abrir la app para crear la primera tapa.
+const PRIMERA_TAPA: Duration = Duration::from_secs(2);
 /// Una tapa nace fuera de la pantalla y de ahí pasa a su sitio.
 const LEJOS: PhysicalPosition = PhysicalPosition {
     x: -32000,
@@ -74,6 +77,7 @@ struct Sigue {
 /// Va antes de crear cualquier ventana.
 pub fn preparar() -> Result<(), slint::PlatformError> {
     slint::BackendSelector::new()
+        .renderer_name(crate::motor::elegir())
         .with_winit_window_attributes_hook(|atributos| {
             if SIN_ACTIVAR.get() > 0 {
                 atributos.with_active(false)
@@ -103,6 +107,14 @@ pub fn conectar(ctx: &Contexto, principal: &VentanaPrincipal) {
     });
     ACTUAL.set(Rc::downgrade(&bloqueo));
 
+    if crate::motor::con_tarjeta() {
+        let b = Rc::downgrade(&bloqueo);
+        slint::Timer::single_shot(PRIMERA_TAPA, move || {
+            if let Some(bloqueo) = b.upgrade() {
+                bloqueo.tener_lista();
+            }
+        });
+    }
     ctx.al_refrescar(move |_, almacen, ahora| bloqueo.refrescar(almacen, ahora));
     avisar();
 }
@@ -174,6 +186,16 @@ impl Bloqueo {
         if otro_motivo {
             // Guarda ya los minutos usados y la tarea que toca queda al día.
             self.ctx.refrescar();
+        }
+    }
+
+    /// Con la tarjeta, crear una tapa tarda más que por procesador. La primera se
+    /// crea antes de que haga falta.
+    fn tener_lista(self: &Rc<Self>) {
+        if self.tapas.borrow().is_empty()
+            && let Ok(tapa) = self.crear()
+        {
+            self.tapas.borrow_mut().push(tapa);
         }
     }
 

@@ -31,7 +31,7 @@ En `app/ui` y `app/src`. Si una pantalla crece, usa archivos nuevos junto al suy
 Con varios agentes a la vez en la misma carpeta, un cambio aquí afecta a todos. Avisa antes y hazlo pequeño:
 
 - `ui/app.slint`, `tema.slint`, `iconos.slint`, `componentes.slint`, `navegacion.slint`, `aviso.slint`, `lateral.slint` y `marco.slint`. Lo que usa una sola pantalla se queda en su archivo.
-- `src/main.rs`, `contexto.rs`, `lateral.rs`, `marco.rs`, `formato.rs`, `modelos.rs`, `movimiento.rs`, `reloj.rs`, `rutas.rs`, `captura.rs`, `pantallas/mod.rs` y `pruebas/`.
+- `src/main.rs`, `contexto.rs`, `lateral.rs`, `marco.rs`, `formato.rs`, `modelos.rs`, `movimiento.rs`, `reloj.rs`, `rutas.rs`, `captura.rs`, `cuadros.rs`, `motor/`, `pantallas/mod.rs` y `pruebas/`.
 - En `nucleo`: `lib.rs`, `almacen.rs`, `deshacer.rs`, `unir.rs`, `error.rs`, `texto.rs`, `id.rs`, `momento.rs`, `anteriores/`, `tests/comun` y `tests/migracion.rs`.
 - `Cargo.toml` y `Cargo.lock`.
 
@@ -199,6 +199,8 @@ A 13 px un texto centrado queda un píxel más abajo que en el navegador; `Tema.
 
 - Las funciones reciben un `Momento` con la hora UTC y el día y la hora locales. "Hoy" es siempre `ahora.dia`. En las pruebas se construye un momento fijo; en la app sale de `reloj::ahora()`.
 - Toda tabla tiene `id` (UUID en texto), `actualizado_en` (UTC) y `borrado`. No se usa `DELETE`. Una prueba comprueba las columnas.
+Para ver una animación o medirla sin mostrar la ventana, `cargo run --profile medir -p moon` con `MOON_TIRA` o `MOON_CUADROS`: ver `cuadros.rs`. `MOON_MOTOR` elige el motor y `MOON_PERDER` hace fallar la tarjeta a los ms que diga.
+
 - Lo que tiene clave natural, como una rutina en un día, usa un UUID calculado de esa clave. Así dos equipos no crean duplicados al sincronizar. La sincronización con GCP no está hecha.
 - No hay claves foráneas: al sincronizar, una tarea puede llegar antes que su proyecto.
 - Lo que la ventana ofrece deshacer devuelve un `Deshacer`, que guarda cómo estaban las filas. Dos se unen con `uno.y(otro)`.
@@ -313,10 +315,16 @@ En release no se abre consola.
 
 ## Dibujo
 
-Slint dibuja con Skia en el procesador (`renderer-skia-software`, en el `Cargo.toml` de la raíz). Se eligió porque el grueso de las letras queda como en el diseño: con FemtoVG, el de siempre, se veían un 18 % más finas. En las pruebas del editor también arrancó antes y usó un tercio de la memoria.
+Slint dibuja con Skia en la tarjeta gráfica, por OpenGL. Si no hay una que sirva o deja de responder, dibuja con el procesador: todo funciona igual, menos fluido. Se eligió Skia porque el grueso de las letras queda como en el diseño, y las dos formas dan la misma letra. OpenGL y no wgpu, porque wgpu tardaba más de un segundo en abrir y pedía el triple de memoria.
 
-- Slint lo usa solo, por ser el único Skia activado. `renderer-software` está para las pruebas en memoria. FemtoVG no se compila.
-- Al animar algo que cubre toda la ventana, no uses `opacity` ni `clip`: sin tarjeta gráfica hay que dibujar la capa aparte y mezclarla, y medido a ventana completa no siempre llega a 60 cuadros por segundo. Mueve o agranda un fondo opaco.
+- `motor/` elige antes de crear cualquier ventana, porque después Slint ya no cambia. Si la tarjeta falla con Moon abierta, guarda, se cierra y se abre otra con `--sin-tarjeta`.
+- Crear una ventana tarda más con la tarjeta. Por eso `bloqueo.rs` deja lista una tapa a los 2 segundos de abrir.
+- Un archivo `sin-tarjeta.txt` junto a la base de datos obliga a usar el procesador.
+- `motor.txt`, en la misma carpeta, dice qué motor quedó en los últimos diez arranques, cuánto tardó el primer cuadro y cada cuánto dibujó mientras algo se movía.
+- `renderer-software` está para las pruebas en memoria: no dibuja transformaciones ni desenfoque. FemtoVG no se compila.
+- Lo que cubre toda la ventana con `opacity`, `clip` o desenfoque tarda 7 a 10 ms por cuadro en la tarjeta y 20 a 95 en el procesador. Úsalo solo en movimientos cortos.
+- Con OpenGL, `take_snapshot` dibuja la imagen con el procesador: una captura no prueba lo que pintó la tarjeta.
+- Fuera de la pantalla, Windows frena OpenGL a unos 40 ms por cuadro. Para medir sin mostrar la ventana, compara con `MOON_MOTOR=skia-software`.
 - Ningún motor de Slint suaviza las letras en color, como hace el navegador en Windows. Es la diferencia que queda con las capturas.
 - La primera compilación descarga Skia ya compilado: necesita internet.
 

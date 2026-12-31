@@ -17,6 +17,7 @@ rusqlite = { version = "0.44.0", features = ["bundled", "chrono"] }
 slint = { version = "~1.19.1", default-features = false, features = [
     "std",
     "backend-default",
+    "renderer-skia-opengl",
     "renderer-skia-software",
     "renderer-software",
     "accessibility",
@@ -34,3 +35,10 @@ windows = "0.62.2"
 # Sin símbolos de las dependencias se compila y enlaza más rápido.
 [profile.dev.package."*"]
 debug = false
+
+# Como lo que se entrega, con las herramientas de desarrollo: `cuadros.rs`.
+[profile.medir]
+inherits = "release"
+debug-assertions = true
+[profile.medir.package."*"]
+debug-assertions = false
