@@ -1,6 +1,5 @@
 //! Proyectos: nombre y descripción. Sus tareas y notas los señalan.
 
-
 use crate::{
     Almacen, Deshacer, Elemento, Error, Id, Momento, Resultado,
     almacen::Migracion,

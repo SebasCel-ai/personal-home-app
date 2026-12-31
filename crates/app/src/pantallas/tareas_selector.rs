@@ -116,6 +116,8 @@ impl Cambio {
 
 type Leer = Box<dyn Fn(&Almacen) -> Resultado<Option<Detalles>>>;
 type Poner = Rc<dyn Fn(Cambio)>;
+/// La tarea que se une con otra, si hay una abierta.
+type CualTarea = Box<dyn Fn() -> Option<Id>>;
 
 struct Duenio {
     de: &'static str,
@@ -142,7 +144,7 @@ struct Interior {
     duenios: RefCell<Vec<Duenio>>,
     abierto: RefCell<Option<Abierto>>,
     /// La tarea que se une con otra.
-    tarea: RefCell<Option<Box<dyn Fn() -> Option<Id>>>>,
+    tarea: RefCell<Option<CualTarea>>,
     /// Lo que se escribe para encontrar la otra.
     busca: RefCell<String>,
 }
