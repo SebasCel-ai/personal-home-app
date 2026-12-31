@@ -108,6 +108,8 @@ struct Interior {
     datos: RefCell<Option<Datos>>,
     /// La zona, en la ventana.
     zona: Cell<Caja>,
+    /// La semana va como agenda. Lo dice la pantalla, que es la que la dibuja.
+    agenda: Cell<bool>,
     altos: RefCell<HashMap<String, f32>>,
     filas_agenda: RefCell<Vec<f32>>,
     /// Dónde está cada barra de la agenda, en su fila.
@@ -236,7 +238,7 @@ impl Tablero {
         global.set_quieto(quieto);
         match mirada.vista {
             Vista::Tablero => self.colocar_tablero(datos, &lista, mirada),
-            Vista::Semana if zona.ancho < ANGOSTA => {
+            Vista::Semana if i.agenda.get() => {
                 self.colocar_agenda(&ventana, datos, &lista, mirada);
             }
             Vista::Semana => self.colocar_semana(&ventana, datos, &lista, mirada),
@@ -531,7 +533,7 @@ impl Tablero {
                 _ => None,
             }
         };
-        let agenda = mirada.vista == Vista::Semana && i.zona.get().ancho < ANGOSTA;
+        let agenda = mirada.vista == Vista::Semana && i.agenda.get();
         let clave = if agenda {
             Some(SIN_FECHA.into())
         } else {
@@ -544,6 +546,28 @@ impl Tablero {
         }
         i.corrido.set((i.corrido.get() - dx).max(0.0));
         self.colocar(true);
+    }
+
+    /// Pasa a las tareas que siguen en un día de la semana, y de las últimas a
+    /// las primeras.
+    fn ver_mas(&self, clave: &str) {
+        let i = &*self.0;
+        let se_ve = {
+            let plano = i.plano.borrow();
+            let suyo = |t: &&Tramo| matches!(t.sitio, Sitio::Dia(dia) if dia.to_string() == clave);
+            plano.tramos.iter().find(suyo).map(|t| t.fondo - t.tope)
+        };
+        let Some(se_ve) = se_ve else {
+            return;
+        };
+        let en = || i.desplazos.borrow().get(clave).copied().unwrap_or(0.0);
+        let antes = en();
+        i.desplazos.borrow_mut().insert(clave.into(), antes + se_ve);
+        self.colocar(false);
+        if en() == antes {
+            i.desplazos.borrow_mut().insert(clave.into(), 0.0);
+            self.colocar(false);
+        }
     }
 
     fn agregar(&self, columna: &str, titulo: &str) -> bool {
@@ -598,6 +622,7 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) -> Tablero {
         }),
         datos: RefCell::default(),
         zona: Cell::default(),
+        agenda: Cell::default(),
         altos: RefCell::default(),
         filas_agenda: RefCell::default(),
         barras_agenda: RefCell::default(),
@@ -674,10 +699,11 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) -> Tablero {
     menus.on_alternar_sin_fecha(move || t.mirar(|m| m.filtros.sin_fecha = !m.filtros.sin_fecha));
 
     let t = tablero.clone();
-    datos.on_medir(move |x, y, ancho, alto| {
+    datos.on_medir(move |x, y, ancho, alto, agenda| {
         let zona = Caja { x, y, ancho, alto };
         let antes = t.0.zona.replace(zona);
-        if (antes.ancho, antes.alto) != (ancho, alto) {
+        let cambia = t.0.agenda.replace(agenda) != agenda;
+        if cambia || (antes.ancho, antes.alto) != (ancho, alto) {
             let yo = t.clone();
             Timer::single_shot(Duration::ZERO, move || yo.colocar(true));
         }
@@ -710,6 +736,8 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) -> Tablero {
     });
     let t = tablero.clone();
     datos.on_rueda(move |x, y, dx, dy| t.rueda(x, y, dx, dy));
+    let t = tablero.clone();
+    datos.on_ver_mas(move |columna| t.ver_mas(&columna));
     let c = ctx.clone();
     datos.on_marcar(move |id| {
         if let Ok(id) = id.parse() {
@@ -783,6 +811,15 @@ fn mes_corto(dia: NaiveDate) -> String {
         .take(3)
         .collect::<String>()
         .to_lowercase()
+}
+
+/// "+2", o nada.
+fn cuantas_mas(faltan: usize) -> SharedString {
+    if faltan > 0 {
+        format!("+{faltan}").into()
+    } else {
+        SharedString::default()
+    }
 }
 
 /// "Hoy" o "M 29"

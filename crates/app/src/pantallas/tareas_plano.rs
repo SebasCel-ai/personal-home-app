@@ -71,6 +71,37 @@ impl Tramo {
         })
     }
 
+    /// Para que en la semana ninguna tarjeta quede cortada: lo desplazado se
+    /// ajusta a la primera que se ve, y abajo queda sitio para decir cuántas no.
+    /// `desplazo` recibe lo más que se puede desplazar. Devuelve lo desplazado y
+    /// cuántas no se ven.
+    pub fn enteras(&mut self, altos: &[f32], desplazo: impl FnOnce(f32) -> f32) -> (f32, usize) {
+        if self.desborda() <= 0.0 {
+            return (desplazo(0.0), 0);
+        }
+        let hasta = self.fondo - FALTAN;
+        let arriba = self.tope + self.aire;
+        let corre: Vec<_> = self.filas(altos).map(|y| y - arriba).collect();
+        let fin = |primera: usize, n: usize| arriba + corre[n] - corre[primera] + altos[n];
+        let caben = |primera: usize| {
+            let enteras = (primera..altos.len()).take_while(|n| fin(primera, *n) <= hasta);
+            enteras.count().max(1)
+        };
+        let ultima = (0..altos.len())
+            .find(|n| n + caben(*n) >= altos.len())
+            .unwrap_or(0);
+        let pide = desplazo(corre[ultima]);
+        let primera = (1..=ultima)
+            .rev()
+            .find(|n| corre[*n] - altos[n - 1] / 2.0 <= pide)
+            .unwrap_or(0);
+        let se_ven = caben(primera);
+        self.fondo = (fin(primera, primera + se_ven - 1) + self.aire)
+            .min(hasta)
+            .max(self.tope);
+        (corre[primera], altos.len() - se_ven)
+    }
+
     fn llenar(&mut self, altos: &[f32], hasta: f32) {
         let huecos = altos.len().saturating_sub(1) as f32 * self.entre;
         self.contenido = altos.iter().sum::<f32>() + huecos + 2.0 * self.aire;
@@ -122,6 +153,9 @@ pub fn sobra(tramos: &[Tramo], ancho: f32, corrido: f32) -> f32 {
     let fin = tramos.last().map_or(0.0, |t| t.caja.x + t.caja.ancho);
     (fin + corrido - ancho).max(0.0)
 }
+
+/// Lo que ocupa, en un día de la semana, el botón que dice cuántas no se ven.
+pub const FALTAN: f32 = 29.0;
 
 pub const SIN_FECHA: f32 = 178.0;
 /// Dónde empiezan los días de la semana.
@@ -220,6 +254,13 @@ impl Mes {
         }
     }
 
+    /// Cuántas líneas caben en un día.
+    pub fn lineas(self) -> usize {
+        let (_, alto) = self.celda();
+        // La última no necesita aire debajo.
+        (((alto - 1.0 - 28.0 + 3.0) / 24.0) as usize).clamp(1, 4)
+    }
+
     /// Una tarea de un solo día. No llega a la raya de la derecha.
     pub fn tarea(self, semana: usize, dia: usize, fila: usize) -> Caja {
         let barra = self.barra(semana, dia, dia, fila);
@@ -284,6 +325,56 @@ mod pruebas {
         let tramo = &tablero(300.0, 300.0, false, 0.0, &columnas)[0];
         assert_eq!(tramo.fondo, 251.0);
         assert_eq!(tramo.desborda(), 530.0 - (251.0 - 42.0));
+    }
+
+    #[test]
+    fn en_la_semana_ninguna_tarjeta_queda_cortada() {
+        let altos = [60.0, 80.0, 60.0, 60.0, 100.0, 60.0];
+        let armar = || {
+            semana(
+                1000.0,
+                400.0,
+                0,
+                &[],
+                &[(dia("2026-12-28"), None, altos.into())],
+            )
+        };
+        for pide in [0.0_f32, 20.0, 70.0, 150.0, 1000.0] {
+            let tramo = &mut armar()[1];
+            let (corrido, faltan) = tramo.enteras(&altos, |tope| pide.min(tope));
+            let cajas: Vec<_> = tramo
+                .filas(&altos)
+                .map(|y| y - corrido)
+                .zip(altos)
+                .collect();
+            let enteras = cajas
+                .iter()
+                .filter(|(y, alto)| *y >= tramo.tope && y + alto <= tramo.fondo)
+                .count();
+            let tocan = cajas
+                .iter()
+                .filter(|(y, alto)| y + alto > tramo.tope && *y < tramo.fondo)
+                .count();
+            assert_eq!((enteras, faltan), (tocan, 6 - enteras), "con {pide}");
+            assert!(enteras > 1 && tramo.fondo <= 400.0 - 46.0 - FALTAN);
+        }
+        // Desplazada del todo se ve la última.
+        let tramo = &mut armar()[1];
+        let (corrido, _) = tramo.enteras(&altos, |tope| tope);
+        let ultima = tramo.filas(&altos).last().unwrap() - corrido;
+        assert!(ultima + 60.0 <= tramo.fondo);
+
+        // Si caben todas no cambia nada.
+        let mut tramos = semana(
+            1000.0,
+            800.0,
+            0,
+            &[],
+            &[(dia("2026-12-28"), None, altos.into())],
+        );
+        let antes = tramos[1].clone();
+        assert_eq!(tramos[1].enteras(&altos, |tope| tope), (0.0, 0));
+        assert_eq!(tramos[1], antes);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { Mono, Panel, Pulsable, Texto } from "../componentes.slint";
 import { DatosTablero, DatosTareas, DiaTareas, ColumnaTareas, RutinaTareas } from "tareas_datos.slint";
-import { Agregar, BarraTarea, TarjetaTarea } from "tareas_tarjeta.slint";
+import { Agregar, BarraTarea, Faltan, TarjetaTarea } from "tareas_tarjeta.slint";
 
 component PuntoRutina inherits Rectangle {
     in property <bool> hecha;
@@ -99,10 +99,18 @@ component ColumnaDia inherits Rectangle {
             }
         }
     }
+    if root.columna.mas != "": Faltan {
+        x: 5px;
+        y: root.columna.mas-y;
+        height: 24px;
+        texto: root.columna.mas;
+        nombre: root.columna.mas + " en " + root.columna.largo + ": ver las que siguen";
+        pulsado => { DatosTablero.ver-mas(root.columna.clave); }
+    }
     Agregar {
-        x: 4px;
+        x: 5px;
         y: root.columna.agregar-y;
-        width: parent.width - 9px;
+        width: parent.width - 11px;
         columna: root.columna.clave;
         nombre: "Agregar en " + root.columna.largo;
         animate y { duration: DatosTablero.quieto ? 0ms : Movimiento.medio; easing: Movimiento.curva; }
@@ -224,6 +232,8 @@ component FilaAgenda inherits Rectangle {
                 height: 26px;
                 preferred-width: 90px;
                 min-width: 90px;
+                // Ancho solo mientras se escribe.
+                max-width: self.escribiendo ? caja.width : 90px;
                 horizontal-stretch: 1;
                 columna: root.dia.dia;
                 nombre: "Agregar en " + root.dia.largo;
@@ -284,13 +294,13 @@ component CeldaMes inherits Rectangle {
             }
         }
     }
-    if root.dia.mas != "": Mono {
-        x: 11px;
+    if root.dia.mas != "": Faltan {
+        x: 5px;
         y: root.dia.mas-y;
-        height: 16px;
-        text: root.dia.mas;
-        color: Tema.texto-medio;
-        font-size: 11px;
+        height: 21px;
+        texto: root.dia.mas;
+        nombre: root.dia.mas + " en " + root.dia.largo + ": ver la semana";
+        pulsado => { DatosTablero.ver-semana(root.dia.dia); }
     }
 }
 

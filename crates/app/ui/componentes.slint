@@ -392,8 +392,6 @@ export component Pastilla inherits Boton {
     in property <bool> vacia;
     // Su menú está abierto.
     in property <bool> abierta;
-    // Abre un menú, y lo dice con una flecha.
-    in property <bool> con-flecha;
     // En una caja de 15 × 13, como los de carpeta y proyecto.
     in property <string> icono;
     // Los puntos de la fricción.
@@ -437,16 +435,6 @@ export component Pastilla inherits Boton {
                 font-size: 12px;
                 overflow: clip;
                 accessible-role: none;
-            }
-        }
-        if root.con-flecha: VerticalLayout {
-            alignment: center;
-            Icono {
-                width: 8px;
-                caja-ancho: 8;
-                grosor: 1.5;
-                dibujo: Iconos.abajo;
-                tinta: root.letra;
             }
         }
     }
@@ -649,6 +637,49 @@ export component Campo inherits Rectangle {
         vertical-alignment: center;
         overflow: elide;
         accessible-role: none;
+    }
+}
+
+// Un botón que se vuelve campo al tocarlo, para agregar algo ahí mismo.
+export component Suma inherits Rectangle {
+    in property <string> pista;
+    in property <string> nombre;
+    in property <length> letra: Tema.cuerpo;
+    in property <length> aire: 12px;
+    in-out property <string> texto <=> campo.texto;
+    // Ya no es un botón: tiene algo escrito, o el teclado.
+    out property <bool> escribiendo: campo.enfocado || campo.texto != "";
+    callback cambiado(texto: string);
+    callback aceptado(texto: string);
+    callback cancelado();
+    forward-focus: campo;
+
+    height: 36px;
+    border-radius: 8px;
+    border-width: campo.enfocado ? 2px : 1px;
+    border-color: campo.enfocado ? Tema.foco : root.escribiendo ? Tema.borde-campo
+        : toque.has-hover ? Tema.borde-encima : Tema.borde-boton;
+    background: root.escribiendo ? Tema.campo : toque.pressed ? Tema.boton-apretado
+        : toque.has-hover ? Tema.boton-encima : Tema.boton;
+    animate background, border-color { duration: Movimiento.rapido; }
+
+    campo := Campo {
+        x: root.aire;
+        y: (parent.height - self.height) / 2 - Tema.sube;
+        width: parent.width - 2 * root.aire;
+        height: 100%;
+        pista: root.pista;
+        nombre: root.nombre;
+        letra: root.letra;
+        tinta-pista: self.enfocado ? Tema.pista : toque.has-hover ? Tema.texto-fuerte : Tema.tinta-boton;
+        cambiado(texto) => { root.cambiado(texto); }
+        aceptado(texto) => { root.aceptado(texto); }
+        cancelado => { root.cancelado(); }
+    }
+    toque := TouchArea {
+        enabled: !campo.enfocado;
+        mouse-cursor: pointer;
+        clicked => { campo.focus(); }
     }
 }
 
@@ -883,6 +914,34 @@ export component Consejo inherits Rectangle {
             font-size: 12px;
         }
     }
+}
+
+// La papelera. Va separada de lo demás, y con su verbo si cabe.
+export component Borrar inherits Boton {
+    in property <bool> con-verbo: true;
+
+    height: 28px;
+    width: root.con-verbo ? verbo.preferred-width + 41px : 28px;
+    radio: 14px;
+    border-radius: 14px;
+    Icono {
+        x: root.con-verbo ? 11px : 7px;
+        width: 14px;
+        caja-ancho: 14;
+        grosor: 1.3;
+        dibujo: Iconos.borrar;
+        tinta: root.tinta;
+    }
+    verbo := Texto {
+        visible: root.con-verbo;
+        x: 30px;
+        y: (parent.height - self.height) / 2 - Tema.sube;
+        text: "Borrar";
+        color: root.tinta;
+        font-size: 12px;
+        accessible-role: none;
+    }
+    if !root.con-verbo: Tooltip { Consejo { texto: "Borrar"; } }
 }
 
 // Una pantalla: sus márgenes y la entrada, muy corta. `separa` es el espacio

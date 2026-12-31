@@ -28,7 +28,7 @@ impl Tablero {
             })
             .collect();
         let altos_libres = self.altos(&libres);
-        let tramos = plano::semana(
+        let mut tramos = plano::semana(
             zona.ancho,
             zona.alto,
             filas(&barras),
@@ -51,9 +51,11 @@ impl Tablero {
             ..ColumnaTareas::default()
         }];
         for (n, dia) in dias.iter().enumerate() {
-            let tramo = &tramos[n + 1];
+            let tramo = &mut tramos[n + 1];
             let clave = dia.to_string();
-            let desplazo = self.desplazo(&clave, tramo.desborda());
+            let altos = &medidas[n].2;
+            let (desplazo, faltan) = tramo.enteras(altos, |tope| self.desplazo(&clave, tope));
+            let del_boton = if faltan > 0 { plano::FALTAN } else { 0.0 };
             let carga = lista.carga(*dia);
             columnas.push(ColumnaTareas {
                 clave: clave.into(),
@@ -67,7 +69,9 @@ impl Tablero {
                 x: tramo.caja.x,
                 ancho: tramo.caja.ancho,
                 // Dentro del borde del panel.
-                agregar_y: tramo.fondo + 3.0 - 1.0,
+                agregar_y: tramo.fondo + 3.0 - 1.0 + del_boton,
+                mas: cuantas_mas(faltan),
+                mas_y: tramo.fondo + 3.0 - 1.0,
                 hoy: *dia == datos.hoy,
                 pasado: *dia < datos.hoy,
                 carga: carga as i32,
@@ -75,7 +79,7 @@ impl Tablero {
                 rutinas: self.rutinas(datos, *dia, n),
                 ..ColumnaTareas::default()
             });
-            let sitios = tramo.filas(&medidas[n].2);
+            let sitios = tramo.filas(altos);
             for (tarea, y) in tareas[n].iter().zip(sitios) {
                 let tarjeta = self.tarjeta(datos, lista, tarea, Some(*dia));
                 tarjetas.push((n + 1, en_tramo(tarjeta, tramo, y - desplazo)));
@@ -229,9 +233,9 @@ impl Tablero {
                 let caja = mes.barra(semana, desde, hasta, barra.fila);
                 colocadas.push(self.barra(datos, clave, barra.tarea, true, caja));
             }
-            // Caben cuatro líneas por día. Si no, la última dice cuántas faltan.
+            // Caben hasta cuatro líneas por día. Si no, la última dice cuántas faltan.
             let ocupadas = filas(&barras);
-            let libres = 4_usize.saturating_sub(ocupadas);
+            let libres = mes.lineas().saturating_sub(ocupadas);
             for n in 0..7 {
                 let dia = lunes + Days::new(n as u64);
                 let tareas = lista.del_dia(dia, proyecto);
@@ -261,11 +265,7 @@ impl Tablero {
                     pasado: dia < datos.hoy,
                     rutinas: self.rutinas(datos, dia, numero),
                     tareas: ModelRc::from(i.tareas[0].clone()),
-                    mas: if mas > 0 {
-                        format!("+{mas}").into()
-                    } else {
-                        SharedString::default()
-                    },
+                    mas: cuantas_mas(mas),
                     mas_y: 28.0 + (ocupadas + se_ven) as f32 * 24.0,
                 });
             }

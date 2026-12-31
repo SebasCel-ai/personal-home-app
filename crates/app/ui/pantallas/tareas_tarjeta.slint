@@ -1,14 +1,16 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono } from "../iconos.slint";
-import { Etiqueta, Latido, Marca, Mono, Texto } from "../componentes.slint";
+import { Toque } from "../vidrio.slint";
+import { Boton, Etiqueta, Latido, Marca, Mono, Suma, Texto } from "../componentes.slint";
 import { BarraTareas, DatosTablero, DatosTareas, TarjetaTareas } from "tareas_datos.slint";
-import { Escribe, PuntosFriccion } from "tareas_selector.slint";
+import { PuntosFriccion } from "tareas_selector.slint";
 
 // Lo que se puede arrastrar. Moverse un poco al tocar no lo arrastra.
 export component Tomable inherits TouchArea {
     in property <string> clave;
     in property <length> ancho: self.width;
     in property <length> alto: self.height;
+    in property <length> radio: 12px;
     callback tocado();
     property <bool> movido;
     property <bool> llevando;
@@ -40,6 +42,8 @@ export component Tomable inherits TouchArea {
     }
     clicked => {
         if (!root.movido) {
+            // De aquí nace la ficha.
+            Toque.en(self.absolute-position.x, self.absolute-position.y, self.width, self.height, root.radio);
             root.tocado();
         }
     }
@@ -290,6 +294,22 @@ export component CuerpoBarra inherits Rectangle {
     }
 }
 
+// Cuántas tareas no caben, como "+8". Lleva a donde se ven.
+export component Faltan inherits Boton {
+    in property <string> texto;
+
+    width: letras.preferred-width + 18px;
+    radio: self.height / 2;
+    border-radius: self.height / 2;
+    letras := Mono {
+        height: 100%;
+        text: root.texto;
+        color: root.tinta;
+        font-size: 11px;
+        accessible-role: none;
+    }
+}
+
 // Una tarea en una línea: se toca o se arrastra entera.
 export component BarraTarea inherits CuerpoBarra {
     encima: zona.has-hover;
@@ -327,15 +347,17 @@ export component BarraTarea inherits CuerpoBarra {
     }
     zona := Tomable {
         clave: root.barra.clave;
+        radio: 6px;
         tocado => { DatosTareas.abrir(root.barra.id); }
     }
 }
 
-// Lo que se escribe para crear una tarea ahí mismo.
-export component Agregar inherits Escribe {
+// Crea una tarea ahí mismo.
+export component Agregar inherits Suma {
     in property <string> columna;
 
     pista: "+ Agregar";
+    cancelado => { DatosTareas.escapar(); }
     init => { self.texto = DatosTablero.escrito(root.columna); }
     cambiado(texto) => { DatosTablero.escribir(root.columna, texto); }
     aceptado(texto) => {

@@ -1,9 +1,9 @@
 import { Movimiento, Tema } from "../tema.slint";
+import { Icono, Iconos } from "../iconos.slint";
 import { Boton, BotonMas, Chico, Grupo, Menu, Mono, Opcion, OpcionMenu, Panel, Pantalla, Pulsable, Texto, Titulo } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { ColumnaTareas, DatosTablero, DatosTareas } from "tareas_datos.slint";
 import { Flecha } from "tareas_selector.slint";
-import { Orden } from "tareas_ficha.slint";
 import { Agregar, FantasmaTarea, TarjetaTarea } from "tareas_tarjeta.slint";
 import { AgendaTareas, MesTareas, SemanaTareas } from "tareas_calendario.slint";
 
@@ -25,17 +25,45 @@ component VistasTareas inherits VerticalLayout {
     }
 }
 
-component MenuOrden inherits Orden {
+component MenuOrden inherits Boton {
+    in property <string> texto;
     in property <string> que;
     in property <[OpcionMenu]> opciones;
     in property <bool> desde-derecha;
     callback elegida(id: string);
 
-    menu: true;
+    abierto: lista.abierto;
     nombre: root.que + ": " + root.texto;
+    height: 26px;
+    preferred-width: fila.preferred-width;
+    horizontal-stretch: 0;
+    radio: 13px;
+    border-radius: 13px;
     accessible-expandable: true;
     accessible-expanded: lista.abierto;
     pulsado => { lista.abrir(); }
+    fila := HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 7px;
+        Texto {
+            text: root.texto;
+            color: root.tinta;
+            font-size: 12px;
+            overflow: elide;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            alignment: center;
+            Icono {
+                width: 8px;
+                caja-ancho: 8;
+                grosor: 1.5;
+                dibujo: Iconos.abajo;
+                tinta: root.tinta;
+            }
+        }
+    }
     lista := Menu {
         nombre: root.que;
         opciones: root.opciones;
@@ -60,6 +88,8 @@ component Llave inherits Pulsable {
         x: 0px;
         width: 28px;
         height: 16px;
+        border-width: 1px;
+        border-color: root.puesta ? Tema.texto-claro : root.encima ? Tema.texto-suave : Tema.borde-encima;
         border-radius: 8px;
         background: root.puesta ? Tema.texto-claro : Tema.boton;
         animate background { duration: Movimiento.rapido; }
@@ -112,6 +142,7 @@ component AjustesVista inherits HorizontalLayout {
         VerticalLayout {
             alignment: center;
             Chico {
+                cuerpo: true;
                 nombre: "Anterior";
                 pulsado => { DatosTareas.pasar(false); }
                 Flecha { tinta: parent.tinta; }
@@ -132,6 +163,7 @@ component AjustesVista inherits HorizontalLayout {
         VerticalLayout {
             alignment: center;
             Chico {
+                cuerpo: true;
                 nombre: "Siguiente";
                 pulsado => { DatosTareas.pasar(true); }
                 Flecha { adelante: true; tinta: parent.tinta; }
@@ -226,9 +258,9 @@ component ColumnaTablero inherits Panel {
         }
     }
     Agregar {
-        x: 11px;
+        x: 12px;
         y: root.columna.agregar-y;
-        width: parent.width - 22px;
+        width: parent.width - 24px;
         columna: root.columna.clave;
         nombre: "Agregar en " + root.columna.nombre;
         animate y { duration: DatosTablero.quieto ? 0ms : Movimiento.medio; easing: Movimiento.curva; }
@@ -287,8 +319,9 @@ export component PantallaTareas inherits Pantalla {
     zona := TouchArea {
         property <length> sitio-x: self.absolute-position.x;
         property <length> sitio-y: self.absolute-position.y;
+        property <bool> agenda: root.angosta;
         function medir() {
-            DatosTablero.medir(self.sitio-x, self.sitio-y, self.width, self.height);
+            DatosTablero.medir(self.sitio-x, self.sitio-y, self.width, self.height, self.agenda);
         }
 
         vertical-stretch: 1;
@@ -298,6 +331,7 @@ export component PantallaTareas inherits Pantalla {
         changed sitio-y => { self.medir(); }
         changed width => { self.medir(); }
         changed height => { self.medir(); }
+        changed agenda => { self.medir(); }
         scroll-event(evento) => {
             DatosTablero.rueda(self.mouse-x, self.mouse-y,
                 evento.modifiers.shift ? evento.delta-y : evento.delta-x,

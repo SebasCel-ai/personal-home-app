@@ -243,6 +243,9 @@ export struct ColumnaTareas {
     pasado: bool,
     carga: int,
     rutinas-y: length,
+    // Las que no se ven, como "+2", y dónde va.
+    mas: string,
+    mas-y: length,
     rutinas: [RutinaTareas],
 }
 
@@ -300,12 +303,14 @@ export global DatosTablero {
     in property <FantasmaTareas> fantasma;
 
     // Dónde quedó la zona, en la ventana.
-    callback medir(x: length, y: length, ancho: length, alto: length);
+    callback medir(x: length, y: length, ancho: length, alto: length, agenda: bool);
     callback medida(id: string, alto: length);
     callback medida-fila(fila: int, alto: length);
     // En la agenda, dónde quedó una tarea en su fila.
     callback medida-barra(clave: string, x: length, y: length, ancho: length, alto: length);
     callback rueda(x: length, y: length, dx: length, dy: length);
+    // En la semana, las tareas de un día que siguen. De las últimas vuelve a las primeras.
+    callback ver-mas(columna: string);
     callback marcar(id: string);
     callback abrir-proyecto(columna: string);
     callback ver-semana(dia: string);
