@@ -17,6 +17,7 @@ use crate::{
 
 /// La cabecera del pie de subtareas, plegado, a 1280.
 const PIE: (f32, f32) = (640.0, 795.0);
+const AMPLIAR: (f32, f32) = (1169.0, 123.0);
 
 /// La mitad de la primera fila del árbol, a 1280.
 const FILA: (f32, f32) = (330.0, 148.0);
@@ -426,7 +427,7 @@ fn borrar_deja_la_hoja_vacia_y_se_deshace() {
         nota(a, "Una", None);
         nota(a, "Otra", None);
     });
-    tocar(&app, (1174.0, 123.0));
+    tocar(&app, (1132.0, 123.0));
     assert_eq!(lista(&app), ["Otra"]);
     assert_eq!(datos(&app).get_abierta(), "");
     assert_eq!(aviso(&app), "Se borró");
@@ -1014,4 +1015,94 @@ fn el_pie_con_muchas_no_pasa_de_su_tope_y_abre_la_nota_de_una() {
     datos(&app).invoke_abrir_nota_de(suya);
     assert_eq!(datos(&app).get_titulo(), "paso 0");
     assert!(una(&app, "paso 0").en_notas);
+}
+
+/// Una nota larga, con el cursor y lo elegido en medio.
+fn con_larga(ancho: u32) -> App {
+    let app = abrir(ancho, |a| {
+        let id = nota(a, "Larga", None);
+        let linea = "Una línea que se corta en otra parte cuando la hoja es más ancha, y así \
+                     cambia cuánto mide todo lo que hay encima de donde se está leyendo hoy.\n";
+        a.guardar_texto(id, &linea.repeat(60), &reloj::ahora())
+            .unwrap();
+        nota(a, "Otra", None);
+    });
+    tocar(&app, (300.0, 147.0));
+    datos(&app).invoke_abrir(una(&app, "Larga").id.to_string().into());
+    app.pasar(Duration::from_millis(400));
+    app
+}
+
+#[test]
+fn ampliar_y_volver_conserva_el_cursor_lo_elegido_y_el_lugar() {
+    for ancho in [1280, 640] {
+        // Solo cabe una ventana en cada hilo.
+        std::thread::spawn(move || ampliar_y_volver(ancho))
+            .join()
+            .unwrap();
+    }
+}
+
+fn ampliar_y_volver(ancho: u32) {
+    {
+        let app = con_larga(ancho);
+        let x = if ancho == 640 { 300.0 } else { 700.0 };
+        let position = LogicalPosition::new(x, 500.0);
+        app.evento(WindowEvent::PointerScrolled {
+            position,
+            delta_x: 0.0,
+            delta_y: -900.0,
+        });
+        tocar(&app, (x, 500.0));
+        let mayus = slint::SharedString::from(Key::Shift);
+        app.evento(WindowEvent::KeyPressed {
+            text: mayus.clone(),
+        });
+        for _ in 0..5 {
+            app.tecla(Key::RightArrow);
+        }
+        app.evento(WindowEvent::KeyReleased { text: mayus });
+        let antes = datos(&app).get_desplazo();
+        assert!(antes < -800.0);
+        let elegido = || {
+            app.ventana
+                .global::<crate::Editores>()
+                .invoke_seleccionado(FICHA as i32)
+        };
+        let letras = elegido();
+        assert_eq!(letras.chars().count(), 5);
+
+        // Con su botón y de vuelta con Escape, sin salir del texto.
+        let boton = if ancho == 640 {
+            (535.0, 123.0)
+        } else {
+            AMPLIAR
+        };
+        tocar(&app, boton);
+        app.pasar(Duration::from_millis(400));
+        assert!(datos(&app).get_ampliada(), "{ancho}");
+        app.guardar(&format!("notas-ampliada-{ancho}"));
+        assert_eq!(elegido(), letras);
+        app.tecla(Key::Escape);
+        app.pasar(Duration::from_millis(400));
+        assert!(!datos(&app).get_ampliada());
+        assert_eq!(datos(&app).get_desplazo(), antes);
+        assert_eq!(elegido(), letras);
+        escribir(&app, "XYZ");
+        app.ventana.invoke_cerrando();
+        assert!(una(&app, "Larga").texto.contains("XYZ"));
+
+        // Con lo de otra parte se vuelve a la lista.
+        datos(&app).invoke_alternar_ampliada();
+        app.ctx.ir(Seccion::Home, None);
+        app.ctx.ir(Seccion::Notas, None);
+        assert!(!datos(&app).get_ampliada());
+        datos(&app).invoke_alternar_ampliada();
+        app.pasar(Duration::from_millis(400));
+        con_control(&app, "k");
+        assert!(!datos(&app).get_ampliada());
+        escribir(&app, "otra");
+        app.tecla(Key::Return);
+        assert_eq!(datos(&app).get_titulo(), "Otra");
+    }
 }

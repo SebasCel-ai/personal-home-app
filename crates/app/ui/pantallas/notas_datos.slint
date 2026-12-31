@@ -108,6 +108,14 @@ export global DatosNotas {
     callback buscar();
     callback abrir-primera();
 
+    // Solo se ve la nota, sin la lista.
+    in property <bool> ampliada;
+    callback alternar-ampliada();
+    // Cuánto se desplazó el texto: 0 o menos.
+    in-out property <length> desplazo;
+    // Dónde debe quedar cuando sus renglones cambian de ancho.
+    callback acomodar(visible: length, total: length) -> length;
+
     // La nota abierta.
     in-out property <string> titulo;
     in property <bool> es-tarea;

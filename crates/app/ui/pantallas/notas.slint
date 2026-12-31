@@ -7,6 +7,7 @@ import { HojaNota } from "notas_hoja.slint";
 export component PantallaNotas inherits Rectangle {
     in property <bool> angosta;
     property <PideNotas> pide: DatosNotas.pide;
+    property <bool> sola: DatosNotas.ampliada && DatosNotas.abierta != "";
 
     init => {
         if (self.pide == PideNotas.nada) {
@@ -28,9 +29,20 @@ export component PantallaNotas inherits Rectangle {
         teclas := FocusScope {
             focus-on-click: false;
             focus-on-tab-navigation: false;
+            // Antes que el texto, para volver sin salir de él.
+            capture-key-pressed(evento) => {
+                if (evento.text == Key.Escape && root.sola) {
+                    DatosNotas.escapar();
+                    return accept;
+                }
+                reject
+            }
             key-pressed(evento) => {
                 if (evento.modifiers.control && !evento.modifiers.alt && !evento.modifiers.shift
                     && (evento.text == "k" || evento.text == "K")) {
+                    if (root.sola) {
+                        DatosNotas.alternar-ampliada();
+                    }
                     if (root.angosta) {
                         DatosNotas.viendo-lista = true;
                     }
@@ -48,7 +60,7 @@ export component PantallaNotas inherits Rectangle {
             ZonaVentana { tocada => { DatosNotas.pide = PideNotas.pantalla; } }
             Pantalla {
                 angosta: root.angosta;
-                Cabecera {
+                if !(root.angosta && root.sola): Cabecera {
                     titulo: "Notas";
                     Rectangle { }
                     VerticalLayout {
@@ -60,12 +72,12 @@ export component PantallaNotas inherits Rectangle {
                     }
                 }
                 Rectangle {
-                    if !root.angosta || DatosNotas.viendo-lista || DatosNotas.abierta == "": ListaNotas {
+                    if !root.sola && (!root.angosta || DatosNotas.viendo-lista || DatosNotas.abierta == ""): ListaNotas {
                         x: 0px;
                         width: root.angosta ? parent.width : 250px;
                     }
-                    if DatosNotas.abierta != "" && !(root.angosta && DatosNotas.viendo-lista): HojaNota {
-                        x: root.angosta ? 0px : 260px;
+                    if DatosNotas.abierta != "" && (root.sola || !(root.angosta && DatosNotas.viendo-lista)): HojaNota {
+                        x: root.angosta || root.sola ? 0px : 260px;
                         width: parent.width - self.x;
                         angosta: root.angosta;
                     }

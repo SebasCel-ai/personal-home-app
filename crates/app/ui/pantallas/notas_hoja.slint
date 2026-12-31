@@ -7,12 +7,14 @@ import { DatosSelector } from "tareas_datos.slint";
 import { GloboSelector } from "tareas_selector.slint";
 import { DatosNotas, PideNotas, PiezaNotas } from "notas_datos.slint";
 import { DibujosNotas } from "notas_lista.slint";
+import { ZonaVentana } from "../marco.slint";
 import { PieSubtareas } from "notas_subtareas.slint";
+import { RedondoConCuerpo, Superficies } from "notas_superficies.slint";
 
 // El ícono que dice si la nota es también una tarea.
 component Prende inherits Pulsable {
     in property <bool> encendido;
-    property <color> tinta: root.encendido ? #C3CEFF : root.encima ? Tema.texto-claro : #6A6A6A;
+    property <color> tinta: root.encendido ? #C3CEFF : Superficies.tinta-boton;
     property <float> tamano: root.apretado ? 0.93 : 1;
 
     nombre: "Es una tarea";
@@ -28,8 +30,9 @@ component Prende inherits Pulsable {
         height: self.width;
         border-radius: self.width / 2;
         border-width: 1px;
-        border-color: root.encendido ? #4C63C8 : root.encima ? #5A5A5A : #262626;
-        background: root.encendido ? Tema.fondo-acento : transparent;
+        border-color: root.encendido ? #4C63C8 : root.encima ? Superficies.borde-encima : Superficies.borde-boton;
+        background: root.encendido ? Tema.fondo-acento : root.apretado ? Superficies.boton-apretado
+            : root.encima ? Superficies.boton-encima : Superficies.boton;
         drop-shadow-blur: 16px;
         drop-shadow-color: root.encendido ? rgba(108, 140, 255, 0.38) : transparent;
         animate background, border-color, drop-shadow-color { duration: Movimiento.medio; }
@@ -274,7 +277,11 @@ export component HojaNota inherits Panel {
 
     init => { root.atender(); }
     changed pide => { root.atender(); }
-    changed abierta => { zona.content-y = 0px; }
+    // Los renglones se cortan en otra parte: se sigue viendo el mismo.
+    changed columna => {
+        Editores.medidas(1, hoja.enfocado, root.columna, 0px, 0px, hoja.visible-desde, hoja.visible-alto);
+        zona.content-y = DatosNotas.acomodar(zona.visible-height, zona.content-height);
+    }
     changed con-menu => {
         if (!self.con-menu) {
             DatosNotas.pide = PideNotas.pantalla;
@@ -299,6 +306,11 @@ export component HojaNota inherits Panel {
     encima := TouchArea {
         clicked => { DatosNotas.pide = PideNotas.pantalla; }
 
+        // Sin la cabecera de la pantalla, la ventana se mueve desde aquí.
+        if root.angosta && DatosNotas.ampliada: ZonaVentana {
+            height: 40px;
+            tocada => { DatosNotas.pide = PideNotas.pantalla; }
+        }
         cabeza := TouchArea {
             x: root.desde;
             y: 27px;
@@ -310,7 +322,7 @@ export component HojaNota inherits Panel {
 
             HorizontalLayout {
                 spacing: 8px;
-                if root.angosta: Rectangle {
+                if root.angosta && !DatosNotas.ampliada: Rectangle {
                     width: 16px;
                     Chico {
                         x: -8px;
@@ -360,6 +372,22 @@ export component HojaNota inherits Panel {
                             tinta: parent.tinta;
                         }
                         Tooltip { Consejo { texto: "Borrar"; } }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    RedondoConCuerpo {
+                        nombre: DatosNotas.ampliada ? "Volver a ver la lista" : "Ampliar la nota";
+                        pulsado => { DatosNotas.alternar-ampliada(); }
+                        Icono {
+                            width: 14px;
+                            caja-ancho: 14;
+                            grosor: 1.4;
+                            dibujo: DatosNotas.ampliada ? "M12 5.5H8.5V2M8.5 5.5l4-4M2 8.5h3.5V12M5.5 8.5l-4 4"
+                                : "M8.5 2H12v3.5M12 2L8 6M5.5 12H2V8.5M2 12l4-4";
+                            tinta: Superficies.tinta-boton;
+                        }
+                        Tooltip { Consejo { texto: DatosNotas.ampliada ? "Volver a ver la lista" : "Ampliar"; } }
                     }
                 }
                 if !DatosNotas.es-subtarea: VerticalLayout {
@@ -430,6 +458,7 @@ export component HojaNota inherits Panel {
             horizontal-scrollbar-policy: always-off;
             content-width: self.visible-width;
             content-height: hoja.y + hoja.height + 26px;
+            content-y <=> DatosNotas.desplazo;
             // Si se veía el final, se sigue viendo al abrir el pie.
             property <length> alto-visto;
             init => { self.alto-visto = self.visible-height; }

@@ -43,6 +43,17 @@ const ESPERA_BUSCAR: Duration = Duration::from_millis(120);
 /// Lo que viaja al arrastrar una nota.
 struct Llevada(SharedString);
 
+/// Un punto del texto que no depende de su ancho.
+#[derive(Clone, Copy)]
+struct Renglon {
+    linea: usize,
+    /// Qué parte de la línea quedó arriba, de 0 a 1.
+    parte: f32,
+}
+
+/// Lo que hay antes de la primera línea al desplazar, como en `notas_hoja.slint`.
+const SOBRE_EL_TEXTO: f32 = 8.0;
+
 /// Dónde se suelta.
 enum Destino {
     Carpeta(Id),
@@ -63,6 +74,10 @@ struct Interior {
     /// Las carpetas y los proyectos que muestran lo de adentro. Nada antes de la
     /// primera visita.
     carpetas: RefCell<Option<HashSet<Id>>>,
+    /// Qué se veía arriba al ampliar la nota o al volver.
+    renglon: Cell<Option<Renglon>>,
+    /// Al ampliar: cuánto estaba desplazada y cuánto quedó.
+    antes_de_ampliar: Cell<Option<(f32, f32)>>,
     /// Las notas con el pie de subtareas abierto.
     pies: RefCell<HashSet<Id>>,
     nombrando: Cell<Option<Nombrando>>,
@@ -118,8 +133,76 @@ impl Notas {
         self.0.titulo.take();
         self.0.escribiendo.set(false);
         if self.0.abierta.replace(id) != id {
-            self.con_datos(|datos| datos.set_subtarea_nueva(SharedString::default()));
+            self.0.antes_de_ampliar.take();
+            self.con_datos(|datos| {
+                datos.set_subtarea_nueva(SharedString::default());
+                datos.set_desplazo(0.0);
+                if id.is_none() {
+                    datos.set_ampliada(false);
+                }
+            });
         }
+    }
+
+    // Solo la nota
+
+    /// Muestra u oculta la lista. La nota sigue en el mismo renglón, con su
+    /// cursor y lo elegido.
+    fn alternar_ampliada(&self) {
+        let i = &*self.0;
+        self.con_datos(|datos| {
+            let desplazo = datos.get_desplazo();
+            i.renglon
+                .set(Some(self.renglon_en(-desplazo - SOBRE_EL_TEXTO)));
+            let ampliada = !datos.get_ampliada();
+            if ampliada {
+                i.antes_de_ampliar.set(Some((desplazo, desplazo)));
+            }
+            datos.set_ampliada(ampliada);
+        });
+    }
+
+    fn renglon_en(&self, y: f32) -> Renglon {
+        let hojas = self.0.papeles.hojas();
+        let total = hojas.texto(papeles::FICHA).split('\n').count();
+        let mut linea = 0;
+        let (mut desde, mut alto) = hojas.lugar(papeles::FICHA, 0);
+        while linea + 1 < total && desde + alto <= y {
+            linea += 1;
+            (desde, alto) = hojas.lugar(papeles::FICHA, linea);
+        }
+        Renglon {
+            linea,
+            parte: (y - desde) / alto.max(1.0),
+        }
+    }
+
+    /// Cuánto desplazar la nota con sus renglones ya cortados en otra parte.
+    fn acomodar(&self, visible: f32, total: f32) -> f32 {
+        let i = &*self.0;
+        let mut quedo = 0.0;
+        self.con_datos(|datos| {
+            quedo = datos.get_desplazo();
+            let Some(renglon) = i.renglon.take() else {
+                return;
+            };
+            let ampliada = datos.get_ampliada();
+            let vuelve = i.antes_de_ampliar.get().filter(|_| !ampliada);
+            quedo = match vuelve {
+                // No se movió: vuelve justo a donde estaba.
+                Some((antes, puesto)) if puesto == quedo => antes,
+                _ => {
+                    let (desde, alto) = i.papeles.hojas().lugar(papeles::FICHA, renglon.linea);
+                    let y = desde + renglon.parte * alto + SOBRE_EL_TEXTO;
+                    if quedo == 0.0 { 0.0 } else { -y }
+                }
+            };
+            quedo = quedo.max(visible - total).min(0.0);
+            let antes = i.antes_de_ampliar.get().filter(|_| ampliada);
+            i.antes_de_ampliar
+                .set(antes.map(|(antes, _)| (antes, quedo)));
+        });
+        quedo
     }
 
     // Lo que se ve
@@ -695,8 +778,10 @@ impl Notas {
             con_menu |= datos.get_menu_carpeta();
             datos.set_menu_carpeta(false);
         });
-        if !con_menu {
-            self.0.volviendo.take();
+        let mut ampliada = false;
+        self.con_datos(|datos| ampliada = datos.get_ampliada());
+        if !con_menu && self.0.volviendo.take().is_none() && ampliada {
+            self.alternar_ampliada();
         }
         self.0.ctx.refrescar();
     }
@@ -725,6 +810,8 @@ pub fn conectar(
         papeles: papeles.clone(),
         abierta: Cell::default(),
         carpetas: RefCell::default(),
+        renglon: Cell::default(),
+        antes_de_ampliar: Cell::default(),
         pies: RefCell::default(),
         nombrando: Cell::default(),
         titulo: RefCell::default(),
@@ -755,7 +842,10 @@ pub fn conectar(
         Seccion::Ajustes,
     ] {
         let n = notas.clone();
-        ctx.al_llegar(seccion, move |_, _| n.agregar_subtarea());
+        ctx.al_llegar(seccion, move |_, _| {
+            n.agregar_subtarea();
+            n.con_datos(|datos| datos.set_ampliada(false));
+        });
     }
     let n = notas.clone();
     ctx.al_cerrar(move || {
@@ -834,6 +924,8 @@ pub fn conectar(
         }
     });
     let n = notas.clone();
+    datos.on_acomodar(move |visible, total| n.acomodar(visible, total));
+    let n = notas.clone();
     datos.on_titular(move |titulo| n.titular(&titulo));
     let n = notas.clone();
     datos.on_crear_y_elegir_carpeta(move |nombre| n.crear_y_elegir(&nombre));
@@ -862,6 +954,7 @@ pub fn conectar(
         on_abrir_madre => abrir_madre,
         on_agregar_subtarea => agregar_subtarea,
         on_alternar_pie => alternar_pie,
+        on_alternar_ampliada => alternar_ampliada,
     );
 }
 
