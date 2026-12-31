@@ -194,6 +194,8 @@ cargo run -p moon
 
 Los toques sí cambian la base: usa una copia para cada captura. En release estas variables no hacen nada, salvo `MOON_DB`.
 
+Para ver una animación o medirla sin mostrar la ventana, `cargo run --profile medir -p moon` con `MOON_TIRA` o `MOON_CUADROS`: ver `cuadros.rs`. `MOON_MOTOR` elige el motor y `MOON_PERDER` hace fallar la tarjeta a los ms que diga.
+
 Con `MOON_CAPTURA` la ventana no se ve, no toma el foco ni sale en la barra de tareas. El bloqueo no arranca, para no tapar el navegador de nadie. Si la base no abre, la app termina con el error en la consola.
 
 A 13 px un texto centrado queda un píxel más abajo que en el navegador; `Tema.sube` lo corrige, a 100 y a 125 %.
@@ -202,8 +204,6 @@ A 13 px un texto centrado queda un píxel más abajo que en el navegador; `Tema.
 
 - Las funciones reciben un `Momento` con la hora UTC y el día y la hora locales. "Hoy" es siempre `ahora.dia`. En las pruebas se construye un momento fijo; en la app sale de `reloj::ahora()`.
 - Toda tabla tiene `id` (UUID en texto), `actualizado_en` (UTC) y `borrado`. No se usa `DELETE`. Una prueba comprueba las columnas.
-Para ver una animación o medirla sin mostrar la ventana, `cargo run --profile medir -p moon` con `MOON_TIRA` o `MOON_CUADROS`: ver `cuadros.rs`. `MOON_MOTOR` elige el motor y `MOON_PERDER` hace fallar la tarjeta a los ms que diga.
-
 - Lo que tiene clave natural, como una rutina en un día, usa un UUID calculado de esa clave. Así dos equipos no crean duplicados al sincronizar. La sincronización con GCP no está hecha.
 - No hay claves foráneas: al sincronizar, una tarea puede llegar antes que su proyecto.
 - Lo que la ventana ofrece deshacer devuelve un `Deshacer`, que guarda cómo estaban las filas. Dos se unen con `uno.y(otro)`.
