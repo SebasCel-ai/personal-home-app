@@ -32,6 +32,13 @@ pub struct Arrastradas {
 fn leer(fila: &Row<'_>) -> rusqlite::Result<Elemento> {
     let (inicio, fin): (Option<NaiveDate>, Option<NaiveDate>) =
         (fila.get("inicio")?, fila.get("fin")?);
+    // Una unida no está en ningún texto, aunque recuerde en cuál estuvo.
+    let unida: bool = fila.get("unida")?;
+    let (hoja, casilla) = if unida {
+        (None, None)
+    } else {
+        (fila.get("hoja")?, fila.get("casilla")?)
+    };
     Ok(Elemento {
         id: fila.get("id")?,
         titulo: fila.get("titulo")?,
@@ -39,7 +46,7 @@ fn leer(fila: &Row<'_>) -> rusqlite::Result<Elemento> {
         es_nota: fila.get("es_nota")?,
         en_notas: fila.get("en_notas")?,
         padre: fila.get("padre")?,
-        hoja: fila.get("hoja")?,
+        hoja,
         proyecto: fila.get("proyecto")?,
         carpeta: fila.get("carpeta")?,
         estado: fila.get("estado")?,
@@ -53,7 +60,7 @@ fn leer(fila: &Row<'_>) -> rusqlite::Result<Elemento> {
         hecha_dia: fila.get("hecha_dia")?,
         tomada_en: fila.get("tomada_en")?,
         orden: fila.get("orden")?,
-        casilla: fila.get("casilla")?,
+        casilla,
         subtitulo: fila.get("subtitulo")?,
         creada_en: fila.get("creada_en")?,
     })
@@ -80,8 +87,8 @@ pub(super) fn uno(conexion: &Connection, id: Id) -> Resultado<Elemento> {
         .ok_or(Error::NoExiste)
 }
 
-/// Las subtareas de una tarea, en el orden de su texto.
-fn hijas(conexion: &Connection, madre: Id) -> Resultado<Vec<Elemento>> {
+/// Las subtareas de una tarea, en el orden de su texto, y después las unidas.
+pub(super) fn hijas(conexion: &Connection, madre: Id) -> Resultado<Vec<Elemento>> {
     let mut hijas = varios(conexion, "padre = ?1", [madre])?;
     hijas.sort_by_key(|e| e.lugar_en(madre));
     Ok(hijas)
@@ -89,7 +96,7 @@ fn hijas(conexion: &Connection, madre: Id) -> Resultado<Vec<Elemento>> {
 
 /// Las subtareas que tienen su casilla en ese texto, en su orden.
 pub(super) fn de_la_hoja(conexion: &Connection, hoja: Id) -> Resultado<Vec<Elemento>> {
-    let mut suyas = varios(conexion, "hoja = ?1", [hoja])?;
+    let mut suyas = varios(conexion, "hoja = ?1 AND unida = 0", [hoja])?;
     suyas.sort_by_key(|e| e.lugar_en(hoja));
     Ok(suyas)
 }
@@ -109,7 +116,7 @@ pub(super) fn madres(conexion: &Connection, tarea: &Elemento) -> Resultado<Vec<E
 }
 
 /// Sus subtareas y las de ellas, cada una con cuántos niveles está por debajo.
-fn descendientes(conexion: &Connection, id: Id) -> Resultado<Vec<(usize, Elemento)>> {
+pub(super) fn descendientes(conexion: &Connection, id: Id) -> Resultado<Vec<(usize, Elemento)>> {
     let mut todas = Vec::new();
     let mut nivel = vec![id];
     for abajo in 1..NIVELES {
@@ -124,11 +131,24 @@ fn descendientes(conexion: &Connection, id: Id) -> Resultado<Vec<(usize, Element
 }
 
 /// En qué texto se escribe una subtarea nueva: donde están sus hermanas o, si no
-/// hay, donde está su tarea.
+/// hay, donde está su tarea. Las unidas no cuentan: no están en ninguno.
 fn hoja_para(conexion: &Connection, madre: &Elemento) -> Resultado<Id> {
-    let ultima = hijas(conexion, madre.id)?.pop();
-    let suya = ultima.and_then(|hija| hija.hoja).or(madre.hoja);
-    Ok(suya.unwrap_or(madre.id))
+    let hijas = hijas(conexion, madre.id)?;
+    let suya = hijas.iter().rev().find_map(|hija| hija.hoja);
+    Ok(suya.or(madre.hoja).unwrap_or(madre.id))
+}
+
+/// Dice de qué tarea es parte, o que de ninguna. No toca nada más.
+fn unir(l: &mut Libreta, id: Id, madre: Option<Id>) -> Resultado<()> {
+    let (sin_hoja, sin_casilla): (Option<Id>, Option<usize>) = (None, None);
+    let valores: [(&str, &dyn ToSql); 5] = [
+        ("padre", &madre),
+        ("unida", &madre.is_some()),
+        ("hoja", &sin_hoja),
+        ("casilla", &sin_casilla),
+        ("subtitulo", &""),
+    ];
+    cambiar(l, id, &valores)
 }
 
 pub(super) fn cambiar(l: &mut Libreta, id: Id, valores: &[(&str, &dyn ToSql)]) -> Resultado<()> {
@@ -520,46 +540,24 @@ impl Almacen {
         })
     }
 
-    /// Mete una tarea dentro de otra, como subtarea. Lleva las suyas, si caben.
+    /// Une una tarea a otra, con sus subtareas si caben. Solo dice que es parte
+    /// de ella: ningún texto cambia, ni su título, su estado, su proyecto o su
+    /// fecha. Si estaba en el texto de otra, sale de ahí.
     pub fn meter(&mut self, id: Id, en: Id, ahora: &Momento) -> Resultado<Deshacer> {
         self.solo(ahora, |l| {
             let (tarea, madre) = (uno(l.conexion, id)?, uno(l.conexion, en)?);
             let arriba = madres(l.conexion, &madre)?;
             let suyas = descendientes(l.conexion, id)?;
             cabe_dentro(&tarea, &suyas, &madre, &arriba)?;
-            if tarea.estado == Estado::Proceso {
-                poner_estado(l, id, Estado::Pendiente)?;
-            }
             sincronia::arrancar(l, &tarea)?;
-            // El título de una subtarea es el de su casilla.
-            let titulo = super::casillas::titulo_limpio(&tarea.titulo);
-            let hoja = hoja_para(l.conexion, &madre)?;
-            let sin_casilla: Option<usize> = None;
-            cambiar(
-                l,
-                id,
-                &[
-                    ("titulo", &titulo),
-                    ("padre", &en),
-                    ("hoja", &hoja),
-                    ("proyecto", &tarea.proyecto.or(madre.proyecto)),
-                    ("casilla", &sin_casilla),
-                    ("subtitulo", &""),
-                ],
-            )?;
-            if tarea.proyecto.is_none() && madre.proyecto.is_some() {
-                for (_, suya) in suyas.iter().filter(|(_, e)| e.proyecto.is_none()) {
-                    cambiar(l, suya.id, &[("proyecto", &madre.proyecto)])?;
-                }
-            }
-            sincronia::reflejar(l, hoja)?;
+            unir(l, id, Some(en))?;
             // En otro nivel, sus casillas pueden volverse subtareas.
             sincronia::leer_casillas(l, id)
         })
     }
 
-    /// Saca una subtarea: queda como una tarea más, con sus subtareas y lo que
-    /// tenía escrito debajo.
+    /// Saca una subtarea: queda como una tarea más, con sus subtareas. Si estaba
+    /// en un texto, sale de ahí con lo que tenía escrito debajo.
     pub fn sacar(&mut self, id: Id, ahora: &Momento) -> Resultado<Deshacer> {
         self.solo(ahora, |l| {
             let tarea = uno(l.conexion, id)?;
@@ -567,17 +565,7 @@ impl Almacen {
                 return Ok(());
             }
             sincronia::arrancar(l, &tarea)?;
-            let (nadie, sin_casilla): (Option<Id>, Option<usize>) = (None, None);
-            cambiar(
-                l,
-                id,
-                &[
-                    ("padre", &nadie),
-                    ("hoja", &nadie),
-                    ("casilla", &sin_casilla),
-                    ("subtitulo", &""),
-                ],
-            )?;
+            unir(l, id, None)?;
             sincronia::leer_casillas(l, id)?;
             // Las suyas también suben un nivel: ahora pueden llevar otras.
             for hija in hijas(l.conexion, id)? {
@@ -611,8 +599,9 @@ impl Almacen {
         })
     }
 
-    /// Deja una tarea solo como nota. Guarda su fecha, su fricción y sus
-    /// subtareas por si vuelve a ser una tarea.
+    /// Deja una tarea solo como nota. Guarda su fecha, su fricción y las
+    /// subtareas de su texto por si vuelve a ser una tarea. Las unidas no están
+    /// en el texto y no se verían en ninguna parte: quedan por su cuenta.
     pub fn volver_nota(&mut self, id: Id, ahora: &Momento) -> Resultado<Deshacer> {
         self.solo(ahora, |l| {
             let tarea = uno(l.conexion, id)?;
@@ -621,6 +610,10 @@ impl Almacen {
                     "“{}” es una subtarea: sácala antes",
                     tarea.titulo
                 )));
+            }
+            let unidas = descendientes(l.conexion, id)?;
+            for (_, unida) in unidas.iter().filter(|(_, e)| e.hoja.is_none()) {
+                unir(l, unida.id, None)?;
             }
             let suyas = descendientes(l.conexion, id)?.into_iter().map(|(_, e)| e);
             for suya in std::iter::once(tarea).chain(suyas) {

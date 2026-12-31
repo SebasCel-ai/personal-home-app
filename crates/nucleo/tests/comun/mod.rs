@@ -54,6 +54,10 @@ pub fn cuadra(a: &Almacen, madre: Id) {
     let familia = reglas::Familia::de(&elementos);
     let mut hojas = vec![madre];
     hojas.extend(reglas::arbol(&elementos, madre).iter().map(|(_, e)| e.id));
+    for (_, e) in reglas::arbol(&elementos, madre) {
+        assert!(familia.nivel(e) < 3, "un cuarto nivel: {}", e.titulo);
+        assert!(e.hoja.is_some() || e.casilla.is_none());
+    }
     for hoja in hojas {
         let escrito = texto(a, hoja);
         let mut suyas: Vec<_> = elementos.iter().filter(|e| e.hoja == Some(hoja)).collect();

@@ -216,17 +216,57 @@ fn borrar_y_sacar_quitan_su_linea_y_se_deshacen() {
 }
 
 #[test]
-fn meter_escribe_la_linea_y_hereda_el_proyecto() {
+fn unir_solo_dice_de_que_tarea_es_parte() {
     let mut a = almacen();
     let uni = a.crear_proyecto("Universidad", &hoy()).unwrap().0;
-    let madre = tarea(&mut a, "Parcial");
+    let casa = a.crear_carpeta("Casa", None, &hoy()).unwrap().0;
+    let escrito = "- [ ] Leer\n  - [ ] Capítulo 1\n\nEs el martes.  \n";
+    let madre = con_texto(&mut a, "Parcial", escrito);
     a.poner_proyecto(madre, Some(uni), &hoy()).unwrap();
-    let suelta = tarea(&mut a, "Repasar");
+    let suelta = con_texto(
+        &mut a,
+        "**Repasar** todo",
+        "Con *Leo*.\n- [ ] Guía\n- [x] Quiz",
+    );
+    a.poner_carpeta(suelta, Some(casa), &hoy()).unwrap();
+    a.poner_friccion(suelta, Some(Friccion::Dificil), &hoy())
+        .unwrap();
+    a.poner_fecha(suelta, Fecha::Entrega(dia(2)), &hoy())
+        .unwrap();
+    a.poner_hora(suelta, Some(hora(9, 30)), &hoy()).unwrap();
     a.tomar(suelta, &hoy()).unwrap();
+    let antes = a.elementos().unwrap();
+
+    let unida = a.meter(suelta, madre, &hoy()).unwrap();
+    let mut esperado = antes.clone();
+    let suya = esperado.iter_mut().find(|e| e.id == suelta).unwrap();
+    suya.padre = Some(madre);
+    assert_eq!(a.elementos().unwrap(), esperado, "nada más cambia");
+    assert_eq!(a.en_proceso(&hoy()).unwrap().len(), 1);
+    // Primero las del texto, en su orden, y luego las unidas.
+    assert_eq!(titulos(&a, madre), ["Leer", "**Repasar** todo"]);
+    cuadra(&a, madre);
+    a.crear_subtarea(madre, "Dormir", &hoy()).unwrap();
+    assert_eq!(titulos(&a, madre), ["Leer", "Dormir", "**Repasar** todo"]);
+    assert!(texto(&a, madre).contains("Capítulo 1\n- [ ] Dormir\n"));
+    a.borrar(buscar(&a, "Dormir"), &hoy()).unwrap();
+
+    // Sacarla quita solo eso, y cada una se deshace.
+    let sacada = a.sacar(suelta, &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap(), antes);
+    a.deshacer(&sacada, &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap(), esperado);
+    a.deshacer(&unida, &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap(), antes);
+
+    // Marcar la de arriba la termina, y su nombre no pasa a ningún texto.
     a.meter(suelta, madre, &hoy()).unwrap();
-    let hija = &hijas(&a, madre)[0];
-    assert_eq!((hija.proyecto, hija.estado), (Some(uni), Estado::Pendiente));
-    assert_eq!(texto(&a, madre), "- [ ] Repasar");
+    a.renombrar(suelta, "Repasar", &hoy()).unwrap();
+    let (cuantas, _) = a.cambiar_estado(madre, Estado::Hecha, &hoy()).unwrap();
+    assert_eq!(cuantas, 4);
+    assert!(!texto(&a, madre).contains("Repasar"));
+    a.cambiar_estado(madre, Estado::Pendiente, &hoy()).unwrap();
+    cuadra(&a, madre);
 
     let error = |r: nucleo::Resultado<nucleo::Deshacer>| r.unwrap_err().to_string();
     let otra = tarea(&mut a, "Otra");
@@ -238,6 +278,12 @@ fn meter_escribe_la_linea_y_hereda_el_proyecto() {
         error(a.meter(madre, suelta, &hoy())),
         "“Repasar” ya está dentro de “Parcial”"
     );
+    // Solo como nota no lleva a nadie: la unida queda por su cuenta.
+    let cambio = a.volver_nota(madre, &hoy()).unwrap();
+    assert_eq!(a.elemento(suelta).unwrap().padre, None);
+    assert_eq!(titulos(&a, madre), ["Leer"]);
+    a.deshacer(&cambio, &hoy()).unwrap();
+    assert_eq!(titulos(&a, madre), ["Leer", "Repasar"]);
     a.cambiar_estado(madre, Estado::Hecha, &hoy()).unwrap();
     assert_eq!(
         error(a.meter(otra, madre, &hoy())),
@@ -297,7 +343,7 @@ fn una_tarea_con_subtareas_va_dentro_de_otra() {
     let parches = con_texto(&mut a, "Parches", escrito);
     let antes = a.elementos().unwrap();
     let cambio = a.meter(parches, version, &hoy()).unwrap();
-    assert_eq!(texto(&a, version), "La primera.\n\n- [ ] Parches");
+    assert_eq!(texto(&a, version), "La primera.", "el de arriba tampoco");
     assert_eq!(texto(&a, parches), escrito, "su texto no cambia");
     let todas = [
         (0, "Parches".into()),
@@ -306,7 +352,8 @@ fn una_tarea_con_subtareas_va_dentro_de_otra() {
     ];
     assert_eq!(arbol(&a, version), todas);
     let elementos = a.elementos().unwrap();
-    assert!(elementos.iter().all(|e| e.proyecto == Some(casa)));
+    let con_proyecto = elementos.iter().filter(|e| e.proyecto == Some(casa));
+    assert_eq!(con_proyecto.count(), 1);
     cuadra(&a, version);
 
     // Marcar una de abajo cambia el texto de Parches y no el de la versión.
@@ -436,7 +483,8 @@ fn sacar_se_lleva_lo_que_cuelga_y_volver_a_meter_lo_conserva() {
 
     // Vuelve a entrar con todo, y las suyas siguen en su propio texto.
     a.meter(maleta, id, &hoy()).unwrap();
-    assert_eq!(texto(&a, id), "- [ ] Uno\n- [ ] Dos\n- [x] Maleta");
+    assert_eq!(texto(&a, id), "- [ ] Uno\n- [ ] Dos");
+    assert_eq!(titulos(&a, id), ["Uno", "Dos", "Maleta"]);
     assert_eq!(titulos(&a, maleta), ["Ropa", "Cables"]);
     cuadra(&a, id);
     a.sacar(maleta, &hoy()).unwrap();
@@ -455,14 +503,19 @@ fn sacar_se_lleva_lo_que_cuelga_y_volver_a_meter_lo_conserva() {
 #[test]
 fn quitar_y_devolver_la_linea_de_una_con_subtareas_no_pierde_ninguna() {
     let mut a = almacen();
-    let id = con_texto(&mut a, "Versión", "- [ ] Otra");
-    let parches = con_texto(&mut a, "Parches", "- [ ] Unir\n- [x] Cursor");
-    a.meter(parches, id, &hoy()).unwrap();
+    let id = con_texto(&mut a, "Versión", "- [ ] Otra\n- [ ] Parches");
+    let parches = buscar(&a, "Parches");
+    a.guardar_texto(parches, "- [ ] Unir\n- [x] Cursor", &hoy())
+        .unwrap();
     let unir = buscar(&a, "Unir");
     a.poner_fecha(unir, Fecha::Entrega(dia(1)), &hoy()).unwrap();
     let con = texto(&a, id);
     a.guardar_texto(id, "- [ ] Otra", &hoy()).unwrap();
-    assert_eq!(a.elementos().unwrap().len(), 2, "se van con ella");
+    assert_eq!(a.elementos().unwrap().len(), 5, "queda unida");
+    assert_eq!(titulos(&a, id), ["Otra", "Parches"]);
+    assert_eq!(titulos(&a, parches), ["Unir", "Cursor"]);
+    assert_eq!(texto(&a, id), "- [ ] Otra");
+    cuadra(&a, id);
     // Vuelve aunque ahora cuelgue de otra: trae las suyas y no cabe más adentro.
     a.guardar_texto(id, &con.replace("- [ ] P", "  - [ ] P"), &hoy())
         .unwrap();
@@ -475,6 +528,7 @@ fn quitar_y_devolver_la_linea_de_una_con_subtareas_no_pierde_ninguna() {
 
     // Borrar el nombre para escribir otro tampoco.
     a.guardar_texto(id, "- [ ] Otra\n- [ ] ", &hoy()).unwrap();
+    assert_eq!(titulos(&a, id), ["Otra", "Parches"]);
     a.guardar_texto(id, "- [ ] Otra\n- [ ] Arreglos", &hoy())
         .unwrap();
     assert_eq!(a.elemento(parches).unwrap().titulo, "Arreglos");
@@ -491,7 +545,8 @@ fn borrar_una_con_subtareas_y_volver_nota_llegan_hasta_abajo() {
     a.meter(parches, id, &hoy()).unwrap();
     let antes = a.elementos().unwrap();
     let cambio = a.borrar(buscar(&a, "Maleta"), &hoy()).unwrap();
-    assert_eq!(texto(&a, id), "- [ ] Dos\n- [ ] Parches");
+    assert_eq!(texto(&a, id), "- [ ] Dos");
+    assert_eq!(titulos(&a, id), ["Dos", "Parches"]);
     cuadra(&a, id);
     a.deshacer(&cambio, &hoy()).unwrap();
     assert_eq!(a.elementos().unwrap(), antes);
@@ -500,13 +555,21 @@ fn borrar_una_con_subtareas_y_volver_nota_llegan_hasta_abajo() {
     a.deshacer(&cambio, &hoy()).unwrap();
     assert_eq!(a.elementos().unwrap(), antes);
 
-    a.tomar(buscar(&a, "Unir"), &hoy()).unwrap();
+    // Lo de su texto deja de estar en proceso; lo de la unida sigue.
+    let unir = buscar(&a, "Unir");
+    a.tomar(buscar(&a, "Ropa"), &hoy()).unwrap();
+    a.tomar(unir, &hoy()).unwrap();
     a.volver_nota(id, &hoy()).unwrap();
-    assert!(a.en_proceso(&hoy()).unwrap().is_empty());
+    let siguen = a.en_proceso(&hoy()).unwrap();
+    assert!(siguen.len() == 1 && siguen[0].id == unir);
+    // La unida no se esconde con ella: sigue por su cuenta, con lo suyo.
     let elementos = a.elementos().unwrap();
-    assert_eq!(reglas::tareas(&elementos).count(), 0);
+    let quedan: Vec<_> = reglas::tareas(&elementos)
+        .map(|e| e.titulo.as_str())
+        .collect();
+    assert_eq!(quedan, ["Parches", "Unir"]);
     a.volver_tarea(id, Detalles::default(), &hoy()).unwrap();
-    assert_eq!(arbol(&a, id).len(), 5);
+    assert_eq!(arbol(&a, id).len(), 3);
     cuadra(&a, id);
 }
 
@@ -577,6 +640,11 @@ fn siempre_cuadra() {
                         _ => lineas[i].push('x'),
                     }
                     a.guardar_texto(hoja, &lineas.join("\n"), &hoy()).unwrap();
+                    // Ninguna con nota propia se va por cambiar otro texto.
+                    let otras = suyas.iter().map(|(_, e)| e).filter(|e| e.id != hoja);
+                    for suya in otras.filter(|e| e.tiene_nota()) {
+                        assert_eq!(texto(&a, suya.id), suya.texto);
+                    }
                 }
             }
             cuadra(&a, id);
@@ -879,4 +947,55 @@ fn desmarcar_en_el_texto_llega_a_otra_nota_y_se_deshace_sin_perder_lo_escrito() 
     a.escribir_texto(id, &escrito, &hoy()).unwrap();
     assert!(texto(&a, id).starts_with("- [ ] Cocina\n  - [ ] platos\n- [x] Sala"));
     cuadra(&a, id);
+}
+
+#[test]
+fn borrar_una_linea_nunca_borra_una_nota_ni_lo_que_tiene_subtareas() {
+    let mut a = almacen();
+    let escrito =
+        "- [ ] Con nota\n- [ ] Madre\n  - [ ] Honda\n- [ ] Simple\n  - [ ] Suya\n- [ ] Con unida";
+    let id = con_texto(&mut a, "MVP", escrito);
+    let con_nota = buscar(&a, "Con nota");
+    let (madre, honda) = (buscar(&a, "Madre"), buscar(&a, "Honda"));
+    a.guardar_texto(con_nota, "Un párrafo.", &hoy()).unwrap();
+    a.guardar_texto(honda, "Otro.", &hoy()).unwrap();
+    a.tomar(con_nota, &hoy()).unwrap();
+    let aparte = tarea(&mut a, "Aparte");
+    let con_unida = buscar(&a, "Con unida");
+    a.meter(aparte, con_unida, &hoy()).unwrap();
+
+    a.guardar_texto(id, "Ya nada.", &hoy()).unwrap();
+    // Se van solo las que eran una casilla y nada más, también con las suyas.
+    let quedan = [
+        (0, "Con nota".to_owned()),
+        (0, "Madre".into()),
+        (1, "Honda".into()),
+        (0, "Con unida".into()),
+        (1, "Aparte".into()),
+    ];
+    let mut hay = arbol(&a, id);
+    hay.sort();
+    let mut debe = quedan.to_vec();
+    debe.sort();
+    assert_eq!(hay, debe);
+    assert_eq!(texto(&a, con_nota), "Un párrafo.");
+    assert_eq!(a.elemento(con_nota).unwrap().estado, Estado::Proceso);
+    assert_eq!(a.elemento(honda).unwrap().padre, Some(madre));
+    cuadra(&a, id);
+
+    // Pegarla en otra parte es la misma, como estaba.
+    a.guardar_texto(id, "- [ ] Con nota\n\nYa nada.", &hoy())
+        .unwrap();
+    assert_eq!(arbol(&a, id).len(), 5);
+    let suya = a.elemento(con_nota).unwrap();
+    assert_eq!((suya.hoja, suya.estado), (Some(id), Estado::Proceso));
+    cuadra(&a, id);
+
+    // Si su madre baja de nivel a la vez, sube con sus subtareas a donde quepa.
+    let otra = con_texto(&mut a, "Otra", "- [ ] A\n- [ ] B\n  - [ ] C");
+    let c = buscar(&a, "C");
+    a.guardar_texto(c, "Suyo.", &hoy()).unwrap();
+    a.guardar_texto(otra, "- [ ] A\n  - [ ] B", &hoy()).unwrap();
+    assert_eq!(a.elemento(c).unwrap().padre, Some(otra));
+    cuadra(&a, otra);
 }

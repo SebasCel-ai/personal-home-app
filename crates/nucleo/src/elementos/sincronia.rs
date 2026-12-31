@@ -14,21 +14,26 @@
 //! alguien borra esa subtarea, y [`arrancar`], cuando se la llevan a otra parte.
 //! Una línea que se borra escribiendo no borra su subtarea del todo: queda
 //! *suelta*, y vuelve con su fecha y su texto si la línea vuelve.
+//!
+//! Una subtarea *unida* no tiene línea: solo se sabe de qué tarea es parte. Así
+//! nace al unir dos tareas, y así queda la que pierde su línea si tiene nota
+//! propia o subtareas que siguen: borrar una línea nunca se las lleva.
+
+use std::collections::HashMap;
 
 use rusqlite::{Connection, ToSql};
 
 use super::{
     Elemento, Estado, NIVELES,
     casillas::{Casilla, casillas, emparejar, fin_de_lo_que_cuelga},
-    datos::{cambiar, de_la_hoja, insertar, madres, uno, varios},
+    datos::{cambiar, de_la_hoja, descendientes, hijas, insertar, madres, uno, varios},
 };
 use crate::{Id, Momento, Resultado, deshacer::Libreta};
 
-/// Una subtarea que se quedó sin su línea.
+/// Una subtarea que se quedó sin su línea, unida o no.
 struct Suelta {
     id: Id,
     titulo: String,
-    texto: String,
     /// La casilla sigue ahí, sin texto.
     casilla: Option<usize>,
 }
@@ -36,15 +41,15 @@ struct Suelta {
 fn sueltas(conexion: &Connection, hoja: Id) -> Resultado<Vec<Suelta>> {
     let sueltas = conexion
         .prepare_cached(
-            "SELECT id, titulo, texto, casilla FROM elementos
-             WHERE hoja = ?1 AND borrado = 1 AND soltada = 1 ORDER BY actualizado_en DESC, id",
+            "SELECT id, titulo, casilla FROM elementos
+             WHERE hoja = ?1 AND ((borrado = 1 AND soltada = 1) OR (borrado = 0 AND unida = 1))
+             ORDER BY actualizado_en DESC, id",
         )?
         .query_map([hoja], |fila| {
             Ok(Suelta {
                 id: fila.get(0)?,
                 titulo: fila.get(1)?,
-                texto: fila.get(2)?,
-                casilla: fila.get(3)?,
+                casilla: fila.get(2)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -89,6 +94,20 @@ fn soltar(
     Ok(())
 }
 
+/// Tiene algo que no está en esa hoja y se perdería con su línea: una nota
+/// propia, o subtareas que siguen sin contar las que también la perdieron.
+fn se_queda(conexion: &Connection, tarea: &Elemento, perdidas: &[Id]) -> Resultado<bool> {
+    if tarea.tiene_nota() {
+        return Ok(true);
+    }
+    for hija in hijas(conexion, tarea.id)? {
+        if !perdidas.contains(&hija.id) || se_queda(conexion, &hija, perdidas)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// La casilla de la que cuelga, sin contar las que no tienen texto.
 fn cuelga_de(cajas: &[Casilla], sitio: usize) -> Option<usize> {
     let mut arriba = cajas[sitio].dentro_de;
@@ -123,6 +142,8 @@ pub(super) fn leer_casillas(l: &mut Libreta, id: Id) -> Resultado<()> {
         return Ok(());
     }
     let mut sueltas = sueltas(l.conexion, id)?;
+    let unidas = varios(l.conexion, "hoja = ?1 AND unida = 1", [id])?;
+    let unida = |id: Id| unidas.iter().find(|e| e.id == id);
 
     // Cómo estaba el texto: las vivas y las que tienen su línea vacía.
     let mut antes: Vec<(usize, Casilla, Id, Option<&Elemento>)> = vivas
@@ -135,7 +156,7 @@ pub(super) fn leer_casillas(l: &mut Libreta, id: Id) -> Resultado<()> {
     antes.extend(
         sueltas
             .iter()
-            .filter_map(|s| Some((s.casilla?, como_casilla("", "", false), s.id, None))),
+            .filter_map(|s| Some((s.casilla?, como_casilla("", "", false), s.id, unida(s.id)))),
     );
     antes.sort_by_key(|(sitio, ..)| *sitio);
     let de_antes: Vec<Casilla> = antes
@@ -150,6 +171,7 @@ pub(super) fn leer_casillas(l: &mut Libreta, id: Id) -> Resultado<()> {
     }
 
     let mut quedan = vec![false; antes.len()];
+    let mut vacias: HashMap<usize, usize> = HashMap::new();
     let mut puestas: Vec<Option<Puesta>> = Vec::with_capacity(ahora.len());
     let mut por_leer = Vec::new();
     for (sitio, (casilla, pareja)) in ahora
@@ -162,8 +184,9 @@ pub(super) fn leer_casillas(l: &mut Libreta, id: Id) -> Resultado<()> {
         }
         let vieja = pareja.map(|i| (antes[i].2, antes[i].3));
         if casilla.titulo.is_empty() {
-            if let Some((id, viva)) = vieja {
-                soltar(l, id, viva.map(|e| e.estado), Some(sitio))?;
+            if let Some(i) = pareja {
+                quedan[i] = false;
+                vacias.insert(i, sitio);
             }
             puestas.push(None);
             continue;
@@ -172,18 +195,24 @@ pub(super) fn leer_casillas(l: &mut Libreta, id: Id) -> Resultado<()> {
             let i = sueltas
                 .iter()
                 .position(|s| s.casilla.is_none() && s.titulo == casilla.titulo)?;
-            Some((sueltas[i].id, None))
+            let suya = sueltas.remove(i).id;
+            Some((suya, unida(suya)))
         });
         let trae = match vieja {
-            Some((id, Some(_))) => !de_la_hoja(l.conexion, id)?.is_empty(),
-            Some((id, None)) => {
-                let i = sueltas.iter().position(|s| s.id == id);
-                i.is_some_and(|i| tiene_casillas(&sueltas.remove(i).texto))
-                    && !self::sueltas(l.conexion, id)?.is_empty()
+            Some((suya, Some(_))) => {
+                let suyas = hijas(l.conexion, suya)?;
+                suyas.iter().any(|hija| hija.hoja != Some(id))
+            }
+            Some((suya, None)) => {
+                tiene_casillas(&l.conexion.query_row(
+                    "SELECT texto FROM elementos WHERE id = ?1",
+                    [suya],
+                    |fila| fila.get::<_, String>(0),
+                )?) && !self::sueltas(l.conexion, suya)?.is_empty()
             }
             None => false,
         };
-        // Con subtareas en su propio texto no cabe más adentro.
+        // Con subtareas en su propio texto, o unidas, no cabe más adentro.
         let arriba = cuelga_de(&ahora, sitio).filter(|_| !trae);
         let (nivel, de) = match arriba.and_then(|cual| Some((cual, puestas[cual]?))) {
             Some((cual, puesta)) if puesta.nivel < caben => (puesta.nivel + 1, Some(cual)),
@@ -202,12 +231,45 @@ pub(super) fn leer_casillas(l: &mut Libreta, id: Id) -> Resultado<()> {
             de,
         }));
     }
-    for (_, _, id, viva) in antes
-        .iter()
-        .zip(quedan)
-        .filter_map(|(vieja, queda)| (!queda).then_some(vieja))
-    {
-        soltar(l, *id, viva.map(|e| e.estado), None)?;
+    // Las que ya no están en el texto, primero las de más arriba.
+    let mut niveles: HashMap<Id, usize> =
+        puestas.iter().flatten().map(|p| (p.id, p.nivel)).collect();
+    let perdidas: Vec<usize> = (0..antes.len()).filter(|i| !quedan[*i]).collect();
+    let ids: Vec<Id> = perdidas.iter().map(|i| antes[*i].2).collect();
+    for i in perdidas {
+        let (_, _, suya, viva) = antes[i];
+        let vacia = vacias.get(&i).copied();
+        if unida(suya).is_some() {
+            l.escribir("elementos", suya, &[("casilla", &vacia)])?;
+            continue;
+        }
+        let viva = match viva {
+            Some(viva) if se_queda(l.conexion, viva, &ids)? => viva,
+            _ => {
+                soltar(l, suya, viva.map(|e| e.estado), vacia)?;
+                continue;
+            }
+        };
+        // Con las que trae tiene que caber donde estaba; si no, sube.
+        let abajo = descendientes(l.conexion, suya)?;
+        let abajo = abajo.iter().map(|(nivel, _)| *nivel).max().unwrap_or(0);
+        let arriba = viva
+            .padre
+            .and_then(|madre| Some((madre, *niveles.get(&madre)?)));
+        let (madre, nivel) = arriba
+            .filter(|(_, nivel)| nivel + 1 + abajo <= caben)
+            .unwrap_or((id, 0));
+        niveles.insert(suya, nivel + 1);
+        l.escribir(
+            "elementos",
+            suya,
+            &[
+                ("padre", &madre),
+                ("unida", &true),
+                ("casilla", &vacia),
+                ("subtitulo", &""),
+            ],
+        )?;
     }
     // Las que volvieron o cambiaron de nivel: las casillas de su propio texto
     // pueden ser subtareas otra vez.
@@ -251,6 +313,7 @@ fn poner(
     if let Some(e) = viva
         && e.titulo == casilla.titulo
         && e.subtitulo == subtitulo
+        && e.hoja == Some(hoja.id)
         && e.casilla == Some(sitio)
         && e.estado == estado
         && e.padre == Some(madre)
@@ -277,7 +340,11 @@ fn poner(
         todos.push(("proyecto", &proyecto));
         return insertar(l, &casilla.titulo, &todos[1..]);
     };
-    todos.extend([("borrado", &false as &dyn ToSql), ("soltada", &false)]);
+    todos.extend([
+        ("borrado", &false as &dyn ToSql),
+        ("soltada", &false),
+        ("unida", &false),
+    ]);
     l.escribir("elementos", id, &todos)?;
     Ok(id)
 }

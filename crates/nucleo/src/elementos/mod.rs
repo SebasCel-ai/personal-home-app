@@ -33,6 +33,10 @@ pub(crate) const MIGRACIONES: &[Migracion] = &[
         "elementos/0002_tres_niveles",
         include_str!("0002_tres_niveles.sql"),
     ),
+    Migracion::sql(
+        "elementos/0003_unidas",
+        include_str!("0003_unidas.sql"),
+    ),
 ];
 
 /// Tarea, subtarea y subtarea de esta.

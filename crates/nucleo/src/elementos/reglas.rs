@@ -9,10 +9,14 @@ use crate::Id;
 
 impl Elemento {
     /// Para poner en orden las subtareas de `madre`: primero las que están en el
-    /// texto de más arriba y luego las del suyo.
-    pub(super) fn lugar_en(&self, madre: Id) -> (bool, usize, i64) {
-        let en_el_suyo = self.hoja == Some(madre);
-        (en_el_suyo, self.casilla.unwrap_or(usize::MAX), self.orden)
+    /// texto de más arriba, luego las del suyo y al final las unidas.
+    pub(super) fn lugar_en(&self, madre: Id) -> (u8, usize, i64) {
+        let donde = match self.hoja {
+            Some(hoja) if hoja != madre => 0,
+            Some(_) => 1,
+            None => 2,
+        };
+        (donde, self.casilla.unwrap_or(usize::MAX), self.orden)
     }
 
     /// Tiene algo propio que leer, aunque nadie lo haya abierto en Notas.

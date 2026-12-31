@@ -72,8 +72,13 @@ pub fn ramas(elementos: &[Elemento], de: Id) -> Vec<Rama<'_>> {
     reglas::arbol(elementos, de)
         .into_iter()
         .map(|(nivel, tarea)| {
-            let empieza = if nivel == 0 && tarea.subtitulo != anterior {
-                anterior = &tarea.subtitulo;
+            // Las unidas van al final y no son de ningún subtítulo.
+            let suyo = match tarea.hoja {
+                None if !anterior.is_empty() => "Unidas",
+                _ => tarea.subtitulo.as_str(),
+            };
+            let empieza = if nivel == 0 && suyo != anterior {
+                anterior = suyo;
                 anterior
             } else {
                 ""
