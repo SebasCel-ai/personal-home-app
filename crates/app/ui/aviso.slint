@@ -39,7 +39,7 @@ export component Aviso inherits Rectangle {
     animate nota { duration: DatosAviso.visto ? Movimiento.cruce : Movimiento.se-va; }
     animate width { duration: DatosAviso.visto && root.nota == 1 ? Movimiento.mueve : 0ms; easing: Movimiento.resorte; }
 
-    Sombra { radio: 21px; }
+    Sombra { radio: 21px; fija: true; }
     Vidrio { radio: 21px; }
 
     mensaje := Texto {

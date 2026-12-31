@@ -21,6 +21,32 @@ export global Toque {
     }
 }
 
+// De qué tarjeta salió lo que está abierto. La tarjeta se va con él, dice dónde
+// quedó su sitio si cambia, y reaparece cuando vuelve.
+export global Origen {
+    out property <string> cual;
+    out property <Sitio> sitio;
+    // Ya viene de regreso.
+    out property <bool> vuelve;
+
+    public function sale(cual: string, x: length, y: length, ancho: length, alto: length, radio: length) {
+        Toque.en(x, y, ancho, alto, radio);
+        root.sitio = Toque.sitio;
+        root.vuelve = false;
+        root.cual = cual;
+    }
+    public function mueve(x: length, y: length, ancho: length, alto: length) {
+        root.sitio = { x: x, y: y, ancho: ancho, alto: alto, radio: root.sitio.radio };
+    }
+    public function regresa(ya: bool) {
+        root.vuelve = ya;
+    }
+    public function llega() {
+        root.vuelve = false;
+        root.cual = "";
+    }
+}
+
 // Los tiempos de lo que se abre y se cierra. En una caja que crece cada orilla
 // lleva su resorte: la que va adelante sale primero y la otra la sigue. Por eso se
 // estira por el camino y se encoge al llegar.
@@ -47,17 +73,35 @@ export component Vidrio inherits Rectangle {
     background: root.fondo;
 }
 
-// La sombra de lo que flota. Va detrás del vidrio y no lo ensucia por dentro.
+// La sombra de lo que flota. Desenfocarla cuesta, y Slint lo haría otra vez en
+// cada cuadro si cambia de tamaño: por eso es una imagen que solo se estira.
 export component Sombra inherits Rectangle {
     in property <length> radio: 18px;
     in property <float> fuerza: 1;
+    // No cambia de tamaño: se puede desenfocar de verdad, una sola vez.
+    in property <bool> fija;
+    // Más angosta que esto, las esquinas de la imagen se montarían.
+    property <length> menor: min(root.width, root.height);
 
-    border-radius: root.radio;
-    // Slint no dibuja la sombra de algo sin fondo.
-    background: rgba(0, 0, 0, 0.01);
-    drop-shadow-offset-y: 18px;
-    drop-shadow-blur: 50px;
-    drop-shadow-color: rgba(0, 0, 0, 0.7 * root.fuerza);
+    if root.fija: Rectangle {
+        border-radius: root.radio;
+        // Slint no dibuja la sombra de algo sin fondo.
+        background: rgba(0, 0, 0, 0.01);
+        drop-shadow-offset-y: 18px;
+        drop-shadow-blur: 50px;
+        drop-shadow-color: rgba(0, 0, 0, 0.7);
+        opacity: root.fuerza;
+    }
+    if !root.fija: Image {
+        x: -50px;
+        y: -32px;
+        width: root.width + 100px;
+        height: root.height + 100px;
+        source: root.menor >= 136px ? @image-url("../iconos/sombra.png", nine-slice(118))
+            : @image-url("../iconos/sombra.png");
+        image-fit: fill;
+        opacity: 0.7 * root.fuerza * min(1, root.menor / 80px);
+    }
 }
 
 // Algo que flota. Ocupa su sitio final; por dentro, la caja nace en lo último que
@@ -68,6 +112,9 @@ export component Brota inherits Rectangle {
     in property <length> radio: 18px;
     in property <color> fondo: Tema.elevado;
     in property <color> filo: Tema.borde-elevado;
+    // Salió de una tarjeta que ya no está en su sitio: nace opaca, y vuelve a donde
+    // la tarjeta quedó.
+    in property <bool> de-origen;
     // Lo de adentro se queda junto al borde derecho mientras la caja cambia.
     in property <bool> desde-derecha;
     in property <bool> desde-abajo;
@@ -116,7 +163,13 @@ export component Brota inherits Rectangle {
         self.de = Toque.sitio;
         self.ir(1);
     }
-    changed abierta => { self.ir(self.abierta ? 1 : 0); }
+    changed abierta => {
+        if (self.de-origen) {
+            if (!self.abierta) { self.de = Origen.sitio; }
+            Origen.regresa(!self.abierta);
+        }
+        self.ir(self.abierta ? 1 : 0);
+    }
     animate va {
         duration: root.abierta ? Movimiento.abre : Movimiento.cierra;
         easing: root.abierta ? Movimiento.resorte : Movimiento.asienta;
@@ -161,7 +214,7 @@ export component Brota inherits Rectangle {
             + (root.width - root.de-x - root.de-ancho) * root.sin-salir(root.derecha) - self.x);
         height: max(1px, root.de-y + root.de-alto
             + (root.height - root.de-y - root.de-alto) * root.sin-salir(root.abajo) - self.y);
-        opacity: root.aparece;
+        opacity: root.de-origen && root.abierta ? 1 : root.aparece;
         property <length> esquina: min(min(self.width, self.height) / 2,
             max(0px, root.de.radio + (root.radio - root.de.radio) * root.va));
 

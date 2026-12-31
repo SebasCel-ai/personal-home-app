@@ -136,12 +136,16 @@ export component Fantasma inherits Rectangle {
         height: Arrastre.origen.alto + (Arrastre.destino.alto - Arrastre.origen.alto) * root.avance;
         // Se levanta al tomarla y se posa al llegar.
         property <float> alza: 0;
+        // Se inclina hacia donde va, y se endereza al parar.
+        property <length> detras: Arrastre.origen.x;
+        animate detras { duration: 180ms; easing: ease-out; }
+        transform-rotation: Arrastre.lleva == "" ? 0deg : max(-4, min(4, (Arrastre.origen.x - self.detras) / 14px)) * 1deg;
         init => { self.alza = 1; }
         animate alza { duration: Movimiento.toque; easing: Movimiento.resorte; }
         transform-scale-x: 1 + 0.03 * self.alza * (1 - root.avance);
         transform-scale-y: self.transform-scale-x;
 
-        Sombra { radio: 12px; fuerza: 1 - root.avance; }
+        Sombra { radio: 12px; fuerza: 1 - root.avance; fija: !Arrastre.aterriza; }
         Vidrio { radio: 12px; fondo: Tema.zona; filo: Tema.borde-encima; }
         if Arrastre.roja: Rectangle {
             border-radius: 12px;
