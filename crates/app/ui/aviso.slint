@@ -1,5 +1,5 @@
 import { Movimiento, Tema } from "tema.slint";
-import { Pulsable, Texto } from "componentes.slint";
+import { Boton, Texto } from "componentes.slint";
 import { Sombra, Vidrio } from "vidrio.slint";
 
 export global DatosAviso {
@@ -15,7 +15,7 @@ export component Aviso inherits Rectangle {
     // Lo más ancho que puede ser.
     in property <length> tope;
 
-    property <length> ancho-accion: DatosAviso.accion != "" ? accion.preferred-width + 14px : 0px;
+    property <length> ancho-accion: DatosAviso.accion != "" ? accion.preferred-width + 1px : 0px;
     property <length> cabe: root.tope - 38px - root.ancho-accion;
 
     width: 38px + mensaje.width + root.ancho-accion;
@@ -53,22 +53,24 @@ export component Aviso inherits Rectangle {
         accessible-role: text;
         accessible-live-region: polite;
     }
-    accion := Pulsable {
-        x: root.width - self.width - 19px;
+    accion := Boton {
+        x: root.width - self.width - 8px;
         width: self.preferred-width;
-        height: 40px;
-        preferred-width: etiqueta.preferred-width;
+        height: 28px;
+        preferred-width: etiqueta.preferred-width + 24px;
         visible: DatosAviso.accion != "";
         opacity: root.se-lee;
         activo: DatosAviso.visto && DatosAviso.accion != "";
-        radio: 4px;
+        radio: 14px;
+        border-radius: 14px;
         nombre: DatosAviso.accion;
         pulsado => { DatosAviso.tocar-accion(); }
 
         etiqueta := Texto {
+            y: (parent.height - self.height) / 2 - Tema.sube;
             text: DatosAviso.accion;
-            color: Tema.luz;
-            font-weight: 600;
+            color: accion.tinta;
+            font-weight: 500;
         }
     }
 }

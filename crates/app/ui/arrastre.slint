@@ -142,7 +142,7 @@ export component Fantasma inherits Rectangle {
         transform-scale-y: self.transform-scale-x;
 
         Sombra { radio: 12px; fuerza: 1 - root.avance; }
-        Vidrio { radio: 12px; cuerpo: 0.72 + 0.28 * root.avance; }
+        Vidrio { radio: 12px; fondo: Tema.zona; filo: Tema.borde-encima; }
         if Arrastre.roja: Rectangle {
             border-radius: 12px;
             border-width: 1px;
@@ -155,7 +155,7 @@ export component Fantasma inherits Rectangle {
             height: 18px;
             border-radius: 9px;
             border-width: Math.floor(1.5px / 1phx) * 1phx;
-            border-color: #6A6A6A;
+            border-color: Tema.aro;
         }
         Texto {
             x: 41px;

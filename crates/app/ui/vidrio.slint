@@ -21,25 +21,30 @@ export global Toque {
     }
 }
 
-// El vidrio de lo que flota: desenfoca lo de atrás y tiene un borde claro que se
-// nota más arriba. Sobre negro solo se ve el borde.
+// Los tiempos de lo que se abre y se cierra. En una caja que crece cada orilla
+// lleva su resorte: la que va adelante sale primero y la otra la sigue. Por eso se
+// estira por el camino y se encoge al llegar.
+export global Fluido {
+    out property <duration> adelante: 430ms;
+    out property <duration> atras: 620ms;
+    out property <easing> suelta: spring(0.3);
+    out property <easing> sigue: spring(0.2);
+    out property <duration> vuelve-adelante: 260ms;
+    out property <duration> vuelve-atras: 360ms;
+    out property <easing> recoge: spring(0);
+}
+
+// El fondo de lo que flota, con un filo más claro arriba. Es opaco: nada de atrás
+// se ve debajo de una letra.
 export component Vidrio inherits Rectangle {
     in property <length> radio: 18px;
-    // De 0 a 1, cuánto tapa lo de atrás.
-    in property <float> cuerpo: 0.8;
-    in property <float> borde: 1;
-    in property <length> desenfoque: 14px;
+    in property <color> fondo: Tema.elevado;
+    in property <color> filo: Tema.borde-elevado;
 
     border-radius: root.radio;
     border-width: 1px;
-    border-color: @linear-gradient(180deg,
-        rgba(255, 255, 255, 0.30 * root.borde) 0%,
-        rgba(255, 255, 255, 0.13 * root.borde) 22%,
-        rgba(255, 255, 255, 0.09 * root.borde) 78%,
-        rgba(255, 255, 255, 0.15 * root.borde) 100%);
-    background: @linear-gradient(180deg,
-        rgba(24, 24, 26, root.cuerpo) 0%, rgba(14, 14, 15, root.cuerpo) 100%);
-    backdrop-blur: root.desenfoque;
+    border-color: @linear-gradient(180deg, root.filo.brighter(0.5) 0%, root.filo 22%, root.filo 100%);
+    background: root.fondo;
 }
 
 // La sombra de lo que flota. Va detrás del vidrio y no lo ensucia por dentro.
@@ -61,10 +66,14 @@ export component Sombra inherits Rectangle {
 export component Brota inherits Rectangle {
     in property <bool> abierta: true;
     in property <length> radio: 18px;
-    in property <float> cuerpo: 0.8;
+    in property <color> fondo: Tema.elevado;
+    in property <color> filo: Tema.borde-elevado;
     // Lo de adentro se queda junto al borde derecho mientras la caja cambia.
     in property <bool> desde-derecha;
     in property <bool> desde-abajo;
+    // Junto al borde de la ventana: rebota hacia adentro y nunca se sale.
+    in property <bool> en-la-orilla;
+    pure function sin-salir(a: float) -> float { root.en-la-orilla ? min(1, a) : a }
     // Dentro de un PopupWindow las posiciones cuentan desde él: aquí va dónde está.
     in property <length> origen-x;
     in property <length> origen-y;
@@ -81,26 +90,58 @@ export component Brota inherits Rectangle {
     property <length> de-ancho: root.sin-de ? root.width * 0.88 : root.de.ancho;
     property <length> de-alto: root.sin-de ? root.height * 0.88 : root.de.alto;
 
+    // Las cuatro orillas, cada una de 0 a 1.
+    property <float> izquierda: 0;
+    property <float> derecha: 0;
+    property <float> arriba: 0;
+    property <float> abajo: 0;
+    // En cada eje va adelante la que más camino tiene.
+    property <bool> primero-izquierda: abs(root.de-x / 1px) > abs((root.width - root.de-x - root.de-ancho) / 1px);
+    property <bool> primero-arriba: abs(root.de-y / 1px) > abs((root.height - root.de-y - root.de-alto) / 1px);
+    property <duration> adelante: root.abierta ? Fluido.adelante : Fluido.vuelve-atras;
+    property <duration> atras: root.abierta ? Fluido.atras : Fluido.vuelve-adelante;
+    property <easing> suelta: root.abierta ? Fluido.suelta : Fluido.recoge;
+    property <easing> sigue: root.abierta ? Fluido.sigue : Fluido.recoge;
+
+    function ir(a: float) {
+        self.va = a;
+        self.izquierda = a;
+        self.derecha = a;
+        self.arriba = a;
+        self.abajo = a;
+        self.aparece = a;
+        self.se-lee = a;
+    }
     init => {
         self.de = Toque.sitio;
-        self.va = 1;
-        self.aparece = 1;
-        self.se-lee = 1;
+        self.ir(1);
     }
-    changed abierta => {
-        self.va = self.abierta ? 1 : 0;
-        self.aparece = self.abierta ? 1 : 0;
-        self.se-lee = self.abierta ? 1 : 0;
-    }
+    changed abierta => { self.ir(self.abierta ? 1 : 0); }
     animate va {
         duration: root.abierta ? Movimiento.abre : Movimiento.cierra;
         easing: root.abierta ? Movimiento.resorte : Movimiento.asienta;
+    }
+    animate izquierda {
+        duration: root.primero-izquierda ? root.adelante : root.atras;
+        easing: root.primero-izquierda ? root.suelta : root.sigue;
+    }
+    animate derecha {
+        duration: root.primero-izquierda ? root.atras : root.adelante;
+        easing: root.primero-izquierda ? root.sigue : root.suelta;
+    }
+    animate arriba {
+        duration: root.primero-arriba ? root.adelante : root.atras;
+        easing: root.primero-arriba ? root.suelta : root.sigue;
+    }
+    animate abajo {
+        duration: root.primero-arriba ? root.atras : root.adelante;
+        easing: root.primero-arriba ? root.sigue : root.suelta;
     }
     // El fondo tapa antes de que se vea la letra, y al irse la letra se va primero:
     // dos textos nunca se cruzan.
     animate aparece {
         duration: root.abierta ? Movimiento.tapa : 140ms;
-        delay: root.abierta ? 0ms : Movimiento.cierra - 140ms;
+        delay: root.abierta ? 0ms : Fluido.vuelve-atras - 160ms;
     }
     animate se-lee {
         duration: root.abierta ? Movimiento.cruce : 110ms;
@@ -108,22 +149,24 @@ export component Brota inherits Rectangle {
         easing: ease-out;
     }
     Timer {
-        interval: Movimiento.cierra;
+        interval: Fluido.vuelve-atras;
         running: !root.abierta;
         triggered => { root.cerrada(); }
     }
 
     caja := Rectangle {
-        x: root.de-x * (1 - root.va);
-        y: root.de-y * (1 - root.va);
-        width: max(1px, root.de-ancho + (root.width - root.de-ancho) * root.va);
-        height: max(1px, root.de-alto + (root.height - root.de-alto) * root.va);
+        x: root.de-x * (1 - root.izquierda);
+        y: root.de-y * (1 - root.sin-salir(root.arriba));
+        width: max(1px, root.de-x + root.de-ancho
+            + (root.width - root.de-x - root.de-ancho) * root.sin-salir(root.derecha) - self.x);
+        height: max(1px, root.de-y + root.de-alto
+            + (root.height - root.de-y - root.de-alto) * root.sin-salir(root.abajo) - self.y);
         opacity: root.aparece;
         property <length> esquina: min(min(self.width, self.height) / 2,
             max(0px, root.de.radio + (root.radio - root.de.radio) * root.va));
 
         Sombra { radio: caja.esquina; fuerza: min(1, max(0, root.va)); }
-        Vidrio { radio: caja.esquina; cuerpo: root.cuerpo; }
+        Vidrio { radio: caja.esquina; fondo: root.fondo; filo: root.filo; }
         // Lo que se toque es suyo, no de lo de abajo.
         TouchArea { }
         Rectangle {
