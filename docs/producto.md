@@ -50,4 +50,14 @@ El lateral se abre a lo ancho o se cierra en íconos, con su botón o Ctrl+B, y 
 - Con la ventana escondida nada se anima, para no gastar batería. El pomodoro sigue contando.
 
 ## Diseño
-Negro puro, luna azul y poco texto. Geist para leer, JetBrains Mono para números y Geist Pixel solo para el nombre. Colores, letras y duraciones en `crates/app/ui/tema.slint`. Nada es adorno: los puntos son tiempo, avance o fricción, y las animaciones explican un cambio, nunca impiden tocar y siguen aunque Windows tenga apagadas las suyas. Texto en español, claro y breve.
+Negro puro, luna azul y poco texto. Geist para leer, JetBrains Mono para números y Geist Pixel solo para el nombre. Colores, letras y duraciones en `crates/app/ui/tema.slint`.
+
+- Cada superficie se distingue de la que tiene debajo por su fondo: lienzo, panel, zona, campo, ventana y menú. En Tareas, una columna es un panel y una tarjeta, una zona.
+- Lo que se toca tiene cuerpo: fondo, borde y otro tono al pasar, al apretar y con el teclado. No lo llevan los títulos, las cuentas, las fechas, las filas ni las celdas. Un ícono que se repite en cada fila lo toma al llegar a él.
+- Una sola cosa blanca principal por pantalla. Lo elegido también es blanco, dentro de su grupo.
+- Lo que borra va separado, con papelera y verbo, sin rojo. El rojo es solo de lo que quedó de ayer.
+- Las opciones que se excluyen comparten un fondo. «+ Agregar», «+ Subtarea» y los parecidos son botones que se vuelven campo al tocarlos.
+- La trama de cuadritos significa solo «esto está en curso»: en Home dice cuánto va la tarea elegida, y en el pomodoro cuánto tiempo ha pasado. El texto nunca va sobre sus tonos claros.
+- Todo texto se lee con un contraste de 4,5:1.
+
+Nada es adorno: los puntos son tiempo, avance o fricción, y las animaciones explican un cambio, nunca impiden tocar y siguen aunque Windows tenga apagadas las suyas. Texto en español, claro y breve.

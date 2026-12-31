@@ -69,7 +69,9 @@ Guardar en cada tecla trababa las notas largas. Por eso `ctx.escribir` espera 40
 
 ### Interfaz
 
-- Los componentes están en `componentes.slint`: `Primario`, `Secundario`, `Redondo`, `BotonMas`, `Chico`, `Opcion`, `Pastilla`, `Etiqueta`, `Marca`, `Campo`, `Menu`, `Panel`, `Cabecera` y `Pantalla`. Lo que se toca y no es ninguno de esos parte de `Pulsable`. Un menú va dentro del botón que lo abre; para otra ventanita se usa `Globo` dentro de un `PopupWindow`. `Parte` hace que un pedazo de la pantalla entre después que otro.
+- Los componentes están en `componentes.slint`: `Primario`, `Secundario`, `ConIcono`, `Redondo`, `BotonMas`, `Chico`, `Borrar`, `Grupo`, `Opcion`, `Pastilla`, `Etiqueta`, `Marca`, `Campo`, `Suma`, `Menu`, `Panel`, `Cabecera` y `Pantalla`. Un botón distinto parte de `Boton`, que ya trae su cuerpo y su `tinta`; lo que se toca sin ser botón, como una fila, de `Pulsable`. Con `cuerpo: false`, un botón solo tiene fondo al llegar a él: es para los íconos que se repiten en cada fila.
+- Los colores salen de `Tema`, por lo que son y no por su tono: `panel`, `zona`, `campo`, `ventana` o `elevado`, cada uno con su borde. Solo un dibujo, como la luna, tiene los suyos. `pruebas/contraste.rs` mide todas las tintas sobre todas las superficies: un color nuevo se agrega ahí.
+- `Suma` es un botón que se vuelve campo: «+ Agregar» o «+ Otro sitio». Un menú va dentro del botón que lo abre; para otra ventanita se usa `Globo` dentro de un `PopupWindow`. `Parte` hace que un pedazo de la pantalla entre después que otro.
 - Los íconos son los trazos del diseño, en `iconos.slint`, y se dibujan con `Icono`: Slint encoge un `Path` para que quepa su trazo e `Icono` lo compensa.
 - Las duraciones y los resortes están en `Movimiento`. Usa `resorte` en lo que cambia de sitio o de tamaño, y `asienta` en opacidades y altos, que no pueden pasarse. Un resorte interrumpido sigue con la velocidad que llevaba.
 - Lo que se abre va dentro de `Brota`, de `vidrio.slint`: nace de lo último que se tocó y vuelve ahí. Cada orilla lleva su resorte, con los tiempos de `Fluido`: la que tiene más camino sale primero y la otra la sigue. Al cerrarlo no lo quites: pon `abierta` en falso y quítalo en `cerrada`. Mientras se va, un toque llega a lo de abajo.
@@ -111,6 +113,8 @@ Una rutina del lateral sobre el centro de una tarjeta la resalta y, al soltarla,
 
 El centro de una tarjeta o de una barra recibe lo que se suelta como subtarea. En la agenda es Slint quien mide cada barra y lo avisa con `DatosTablero.medida-barra`.
 
+En la semana, `Tramo::enteras` corre las tarjetas para que ninguna quede cortada y cuenta las que faltan; «+4» baja a verlas. En el mes, «+8» lleva a esa semana. Si la semana va en columnas o como agenda lo decide la pantalla y se lo dice a Rust en `medir`.
+
 La llave «Sin fecha» agrega al tablero una columna con las que no la tienen (`Destino::SinFecha`). Al pasar de ahí a otra columna, una tarea toma la fecha de los días que se miran.
 
 ### Home y sus animaciones
@@ -118,6 +122,8 @@ La llave «Sin fecha» agrega al tablero una columna con las que no la tienen (`
 `home.rs` lee los datos y reparte: `home_dia.rs` dice qué tarea sale en qué día, `home_franja.rs` arma «Tu día», `home_lista.rs` conserva las filas que se están yendo y `home_acciones.rs` atiende los botones y lo que se suelta.
 
 Cada fila guarda su lugar en `lugar` y se mueve sola hacia él, así las demás abren espacio. La que se termina espera llena, se cierra y solo entonces sale del modelo. Los tiempos de `home_lista.rs` siguen a los de `Movimiento`: si se cortan antes, las filas saltan.
+
+La trama de lo que está en curso es `EnCurso`, de `trama.slint`. La dibuja `trama.rs` como imagen, con una matriz de Bayer de 8 × 8 y cuadros de 3 px lógicos, y solo cuando cambian el tamaño o el nivel. `claras` es la franja de abajo sin texto: en el resto solo pone los dos tonos oscuros, y una prueba mide que ahí se lea todo.
 
 Para arrastrar algo, envuélvelo en `Llevable`, de `arrastre.slint`, y recíbelo con una `DropArea` que llame a `Arrastre.mover`, `abrir` y `soltar`. El `Fantasma` de `app.slint` dibuja lo que se lleva y su viaje. Slint entrega lo soltado a la `DropArea` de más arriba aunque la haya rechazado: ninguna puede tapar a otra que deba recibir.
 
@@ -161,7 +167,6 @@ Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
 - El aviso de abajo sale encima del pie: `DatosNotas.alto-pie` dice cuánto ocupa, y `app.slint` lo suma.
 - Marcar en el pie o en el texto es lo mismo: `escribir_texto`, en `nucleo`, también marca o desmarca lo que hay debajo. Deshacerlo no quita lo escrito.
 - Al ampliar, la hoja es la misma y solo cambia de ancho: así conserva el cursor y lo elegido. `Notas::acomodar` deja arriba el mismo renglón, o el sitio exacto si no se movió.
-- Los colores de la zona y de los botones con cuerpo están en `notas_superficies.slint`.
 - Una casilla marcada en el texto refresca al momento, sin la espera de lo que se escribe.
 
 ### Proyectos
