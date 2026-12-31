@@ -134,7 +134,9 @@ DatosNueva.abrir({ nombre: "Pagar el agua", proyecto: id, desde: "", hasta: "202
 
 Los días van como `2026-12-28`. Con uno solo es una entrega; con los dos, un rango. `DatosNueva.abierta` dice si está abierta y `DatosNueva.cerrar()` la cierra. Crear, avisar y abrir la ficha con «Agregar más» ya está resuelto.
 
-La ficha no muestra el texto. «Abrir nota» lo abre en Notas, y lo que se agrega como subtarea sigue creando su línea.
+La ficha no muestra el texto. «Abrir nota» lo abre en Notas, y lo que se agrega como subtarea sigue creando su línea. Al abrirla, `tareas_ficha.rs` guarda una `Vuelta`: la sección, lo que había detrás y cuánto estaba desplazada la ficha. «Volver a la ficha» la usa, y llegar a cualquier otra parte la olvida.
+
+Para cambiar un estado se usa `tareas_tarjeta::cambiar_estado`, que avisa si cambiaron también las subtareas.
 
 Para unir tareas están los campos `madre` y `hija` del mismo selector, con búsqueda. `tareas_unir.rs` dice cuáles se ofrecen y en qué orden; `tareas_tarjeta::meter` y `sacar` hacen el cambio y avisan con deshacer.
 
@@ -151,8 +153,11 @@ Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
 
 - `DatosNotas.pide` dice quién debe recibir el teclado. Lo atiende quien exista o quien se dibuje después, como el título de una nota recién creada.
 - El nombre de una carpeta vive en `DatosNotas.nombre`: tocar cualquier otra cosa también lo guarda.
-- Las carpetas y los proyectos abiertos y la nota que se lee se recuerdan mientras la app está abierta.
-- `notas_subtareas.rs` arma la lista de abajo de una nota que es tarea. Marcar en ella o en el texto es lo mismo: `escribir_texto`, en `nucleo`, termina también lo que hay debajo de lo que se marcó.
+- Las carpetas y los proyectos abiertos, la nota que se lee y los pies abiertos se recuerdan mientras la app está abierta.
+- `notas_subtareas.rs` arma el pie de una nota que es tarea. Está fuera de lo que se desplaza y mide como mucho el 40 % de la hoja. Sus filas miden lo mismo en Rust y en Slint.
+- Marcar en el pie o en el texto es lo mismo: `escribir_texto`, en `nucleo`, también marca o desmarca lo que hay debajo. Deshacerlo no quita lo escrito.
+- Al ampliar, la hoja es la misma y solo cambia de ancho: así conserva el cursor y lo elegido. `Notas::acomodar` deja arriba el mismo renglón, o el sitio exacto si no se movió.
+- Los colores de la zona y de los botones con cuerpo están en `notas_superficies.slint`.
 - Una casilla marcada en el texto refresca al momento, sin la espera de lo que se escribe.
 
 ### Proyectos
@@ -230,7 +235,9 @@ En `elementos/casillas.rs` y `elementos/sincronia.rs`. El texto no lleva marcas 
 - Al guardar el texto manda el texto: cada casilla se empareja con su subtarea, primero por nombre y sitio, luego por nombre y luego por sitio. Las que sobran se crean y las que faltan se quitan. Si una casilla vuelve, su subtarea vuelve con lo que tenía.
 - Son tres niveles, `NIVELES`. `padre` es la tarea que contiene a otra y `hoja`, la tarea en cuyo texto está su casilla. Son distintas cuando la casilla va con sangría dentro de otra. `reglas::Familia` y `reglas::arbol` recorren los niveles.
 - En el último nivel las casillas son solo casillas. Las que cuelgan más adentro quedan como hermanas.
-- `meter` lleva la tarea con sus subtareas, que siguen en su propio texto, y rechaza un ciclo o un cuarto nivel. `sacar` se lleva a su texto lo que colgaba de su línea.
+- Una subtarea unida (`unida = 1`) tiene `padre` pero no está en ningún texto: en `Elemento`, `hoja` y `casilla` van vacías. En la base, `hoja` recuerda en qué texto estuvo, por si su línea vuelve.
+- `meter` une: solo cambia `padre`. Lleva sus subtareas y rechaza un ciclo o un cuarto nivel. Si la tarea estaba en el texto de otra, sale de ahí con lo que colgaba de su línea, igual que en `sacar`.
+- Una subtarea que pierde su línea queda unida si tiene nota propia, o subtareas que no se fueron con ella.
 - Al cambiar una subtarea se corrige solo su línea.
 - Una nota no tiene subtareas. Al volverse tarea, sus casillas se convierten en ellas.
 
