@@ -47,16 +47,20 @@ export component EnProceso inherits Rectangle {
     property <int> ocupadas: DatosHome.ocupadas;
     property <length> alto-filas: max(0px, DatosHome.ocupadas * 40px + 10px);
 
+    // La ventana es baja: el alto hace más falta abajo.
+    in property <bool> baja;
     // Debajo de las filas, donde la trama se ve entera.
-    property <length> libre: 28px;
+    property <length> libre: root.baja ? 0px : 12px;
 
     height: 62px + min(130px, root.alto-filas) + root.libre;
     animate height { duration: Movimiento.mueve; easing: Movimiento.asienta; }
 
-    // Al empezar una, la trama sube desde abajo.
+    // Al empezar una, la trama sube desde abajo. Al terminarla, se apaga.
     function mirar() {
         if (DatosHome.vistas >= 0 && self.ocupadas > DatosHome.vistas) {
             trama.subir();
+        } else if (self.ocupadas < DatosHome.vistas) {
+            trama.apagar();
         }
         DatosHome.vistas = self.ocupadas;
     }
@@ -65,7 +69,8 @@ export component EnProceso inherits Rectangle {
 
     trama := EnCurso {
         radio: 14px;
-        claras: root.libre + 10px;
+        // Desde donde termina el texto de la última fila.
+        claras: root.libre + 21px;
         // Con subtareas dice cuánto va; sin ellas se queda abajo.
         nivel: DatosHome.pasos == 0 ? 0.25 : max(0.12, DatosHome.pasos-hechos / DatosHome.pasos);
     }

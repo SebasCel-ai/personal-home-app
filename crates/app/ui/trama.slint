@@ -11,20 +11,25 @@ export global Trama {
 export component EnCurso inherits Rectangle {
     // Hasta dónde llega, de 0 a 1.
     in property <float> nivel;
-    // Abajo, la parte donde no hay texto: ahí llega a lo más claro, y se llena
-    // más mientras más sube.
+    // Abajo, la parte donde no hay texto: ahí llega a lo más claro.
     in property <length> claras;
     in property <length> radio;
     in property <duration> dura: Movimiento.marea;
-    // Se fue: se apaga de abajo hacia arriba.
-    in property <bool> apagada;
 
     // Vuelve a subir desde abajo.
     public function subir() {
+        root.apagada = false;
         root.abajo = true;
         espera.running = true;
     }
 
+    // Terminó: se apaga de abajo hacia arriba. Si sigue otra, sube de nuevo.
+    public function apagar() {
+        root.apagada = true;
+        apagado.running = true;
+    }
+
+    property <bool> apagada;
     property <bool> abajo;
     property <float> sube: root.abajo ? 0 : root.nivel;
     property <float> apaga: root.apagada ? 1 : 0;
@@ -42,6 +47,14 @@ export component EnCurso inherits Rectangle {
             root.abajo = false;
         }
     }
+    apagado := Timer {
+        interval: Movimiento.apaga;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.subir();
+        }
+    }
     Image {
         // En un pixel entero: si no, unos cuadros salen más anchos que otros.
         x: round(root.absolute-position.x / 1phx) * 1phx - root.absolute-position.x;
@@ -51,7 +64,7 @@ export component EnCurso inherits Rectangle {
         image-rendering: pixelated;
         source: Trama.dibujar(
             ceil(root.width / 1phx), ceil(root.height / 1phx), root.cuadro,
-            round(root.sube * root.filas), floor(root.claras * (0.35 + 0.65 * min(1, root.sube)) / 1phx / root.cuadro),
+            round(root.sube * root.filas), floor(root.claras / 1phx / root.cuadro),
             round(root.apaga * root.filas), root.radio / 1phx);
     }
 }

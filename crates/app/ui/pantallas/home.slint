@@ -463,9 +463,28 @@ component Pestanas inherits Rectangle {
 
 export component PantallaHome inherits Pantalla {
     property <bool> hay: DatosHome.ocupadas > 0;
+    // El bloque se queda mientras su trama se apaga.
+    property <bool> bloque;
+    property <bool> baja: root.height < 700px;
     property <string> pestana: DatosHome.pestana == "nota" && !root.hay ? "hacer" : DatosHome.pestana;
     // La semana y el campo no caben en una sola fila.
     property <bool> partida: root.angosta || root.width < 960px;
+
+    init => { self.bloque = self.hay; }
+    changed hay => {
+        despedida.running = !self.hay;
+        if (self.hay) {
+            self.bloque = true;
+        }
+    }
+    despedida := Timer {
+        interval: Movimiento.apaga;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.bloque = false;
+        }
+    }
 
     if !root.partida: HorizontalLayout {
         height: 44px;
@@ -513,9 +532,9 @@ export component PantallaHome inherits Pantalla {
                 }
                 VerticalLayout {
                     spacing: 14px;
-                    if root.hay: EnProceso { }
+                    if root.bloque: EnProceso { baja: root.baja; }
                     if root.hay: NotaElegida { vertical-stretch: 1; }
-                    if !root.hay: Pregunta { }
+                    if !root.bloque: Pregunta { }
                     if !root.hay: LunaVacia { vertical-stretch: 1; }
                 }
             }
@@ -540,8 +559,11 @@ export component PantallaHome inherits Pantalla {
                         llega(id) => { DatosHome.tomar(id); }
                     }
                     VerticalLayout {
-                        if root.hay: EnProceso { angosta: true; }
-                        if !root.hay: Pregunta { angosta: true; }
+                        if root.bloque: EnProceso {
+                            angosta: true;
+                            baja: root.baja;
+                        }
+                        if !root.bloque: Pregunta { angosta: true; }
                     }
                 }
             Pestanas {

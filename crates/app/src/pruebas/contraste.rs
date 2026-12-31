@@ -139,8 +139,8 @@ fn cada_tinta_se_lee_sobre_su_fondo() {
             }
         }
     }
-    for pareja in tonos(paleta.get_parejas()).chunks_exact(2) {
-        mirar(&pareja[0], &pareja[1], 4.5);
+    for [tinta, fondo] in tonos(paleta.get_parejas()).as_chunks().0 {
+        mirar(tinta, fondo, 4.5);
     }
     let foco = Tono {
         nombre: "foco".into(),

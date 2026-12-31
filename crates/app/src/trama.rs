@@ -13,9 +13,8 @@ const TONOS: [[u8; 3]; 5] = [
     [0x6C, 0x8C, 0xFF],
     [0xC9, 0xD4, 0xFF],
 ];
-/// Qué parte de lo claro tarda en llegar al tercer tono, y qué parte al cuarto.
-const TERCERO: f32 = 0.5;
-const CUARTO: f32 = 0.85;
+/// Cuántos tonos sube la parte clara, a pasos iguales. Al último apenas llega.
+const SUBEN: f32 = 2.6;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Medidas {
@@ -48,14 +47,8 @@ impl Medidas {
         }
         let claras = self.claras.min(self.sube);
         if fila < claras {
-            let va = (claras - fila) as f32 / claras as f32;
-            return if va < TERCERO {
-                1.0 + va / TERCERO
-            } else if va < CUARTO {
-                2.0 + (va - TERCERO) / (CUARTO - TERCERO)
-            } else {
-                3.0 + (va - CUARTO) / (1.0 - CUARTO) * 0.5
-            };
+            // Desde la mitad de la fila: así ninguna queda llena de un solo tono.
+            return 1.0 + SUBEN * ((claras - fila) as f32 - 0.5) / claras as f32;
         }
         (self.sube - fila) as f32 / (self.sube - claras) as f32
     }

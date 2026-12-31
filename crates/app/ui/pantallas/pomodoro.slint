@@ -6,6 +6,7 @@ import { Toque } from "../vidrio.slint";
 import { BotonesVentana, ZonaVentana } from "../marco.slint";
 import { DatosPomodoro, FasePomodoro, PasoPomodoro, TareaPomodoro } from "pomodoro_datos.slint";
 import { Cuadros, Latidos, Luna, TintaLuna } from "pomodoro_luna.slint";
+import { EnCurso } from "../trama.slint";
 
 component Otro inherits Boton {
     in property <string> texto;
@@ -333,6 +334,8 @@ export component PantallaPomodoro inherits Rectangle {
     // Lo de adentro llega cuando el círculo ya lo alcanzó.
     property <float> llega: 0;
     callback cerrada();
+    // Lo que ocupa todo lo que lleva texto. Va centrado.
+    property <length> alto-mando;
     property <length> lejos: sqrt(
         pow(max(DatosPomodoro.desde-x, root.width - DatosPomodoro.desde-x) / 1px, 2)
         + pow(max(DatosPomodoro.desde-y, root.height - DatosPomodoro.desde-y) / 1px, 2)) * 1px;
@@ -382,9 +385,15 @@ export component PantallaPomodoro inherits Rectangle {
             y: -parent.y;
             width: root.width;
             height: root.height;
-            background: @radial-gradient(
-                ellipse self.width * 0.7 self.height * 0.9 at self.width * 0.28 self.height * 0.5,
-                #0E1430 0%, #050611 46%, #000000 78%);
+
+            // Sube con el tiempo que ha pasado, y en el descanso baja.
+            EnCurso {
+                property <float> va: DatosPomodoro.fase == FasePomodoro.quieto ? 0
+                    : max(0.04, DatosPomodoro.por-ciento / 100);
+                nivel: self.va;
+                // Como mucho, lo que queda libre debajo del último botón.
+                claras: max(18px, (root.height - root.alto-mando) / 2 - 24px) * (0.4 + 0.6 * self.va);
+            }
 
             teclas := FocusScope {
                 key-pressed(evento) => {
@@ -429,6 +438,10 @@ export component PantallaPomodoro inherits Rectangle {
                             y: (1 - root.llega) * 20px;
                             opacity: root.llega;
                             tope-lista: 380px;
+                            init => { root.alto-mando = max(316px, self.preferred-height); }
+                            changed preferred-height => {
+                                root.alto-mando = max(316px, self.preferred-height);
+                            }
                         }
                     }
                 }
@@ -442,7 +455,12 @@ export component PantallaPomodoro inherits Rectangle {
                 }
                 HorizontalLayout {
                     alignment: center;
-                    Mando { tope-lista: 300px; }
+                    Mando {
+                        tope-lista: 300px;
+                        // Encima lleva la luna.
+                        init => { root.alto-mando = 224px + self.preferred-height; }
+                        changed preferred-height => { root.alto-mando = 224px + self.preferred-height; }
+                    }
                 }
             }
             if DatosPomodoro.fase != FasePomodoro.corre: Redondo {
