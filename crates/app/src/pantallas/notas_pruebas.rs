@@ -1136,7 +1136,7 @@ fn donde_sale(sin: &[slint::Rgb8Pixel], app: &App, ancho: usize) -> (usize, usiz
         .map(|(i, _)| i / ancho)
         .filter(|linea| *linea > 844 / 2);
     let primera = lineas.next().expect("no salió el aviso");
-    (primera, lineas.last().unwrap_or(primera))
+    (primera, lineas.next_back().unwrap_or(primera))
 }
 
 fn el_aviso_no_tapa_el_pie(ancho: u32) {
