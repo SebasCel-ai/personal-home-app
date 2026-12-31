@@ -35,6 +35,8 @@ export component VentanaPrincipal inherits Window {
     property <bool> angosta: root.width < 1080px;
     // La ventana ya tomó su tamaño: desde aquí, lo que cambie de ancho se mueve.
     property <bool> asentada;
+    // Lo que queda para la pantalla cuando el lateral termina de moverse.
+    property <length> ancho-final: root.width - (lateral.abierto ? 222px : 64px);
     // Cuánto está abierto el lateral que se ve.
     property <float> va: root.angosta ? root.va-encima : lateral.va;
     property <float> va-encima;
@@ -93,7 +95,10 @@ export component VentanaPrincipal inherits Window {
         if Navegacion.seccion == Seccion.home: PantallaHome { angosta: root.angosta; }
         if Navegacion.seccion == Seccion.tareas: PantallaTareas { angosta: root.angosta; }
         if Navegacion.seccion == Seccion.proyectos: PantallaProyectos { angosta: root.angosta; }
-        if Navegacion.seccion == Seccion.notas: PantallaNotas { angosta: root.angosta; }
+        if Navegacion.seccion == Seccion.notas: PantallaNotas {
+            angosta: root.angosta;
+            ancho-final: root.ancho-final;
+        }
         if Navegacion.seccion == Seccion.rutinas: PantallaRutinas { angosta: root.angosta; }
         if Navegacion.seccion == Seccion.ajustes: PantallaAjustes { angosta: root.angosta; }
     }

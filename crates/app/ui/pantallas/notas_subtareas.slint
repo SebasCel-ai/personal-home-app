@@ -101,7 +101,7 @@ export component PieSubtareas inherits Rectangle {
     property <length> cabe: max(0px, min(root.cuerpo, root.tope - 40px));
     property <float> abre: root.abierto ? 1 : 0;
     property <int> cuantas: DatosNotas.subtareas.length;
-    animate abre { duration: Movimiento.medio; easing: Movimiento.curva; }
+    animate abre { duration: Movimiento.mueve; easing: Movimiento.resorte; }
 
     property <length> ocupa: !root.visible ? 0px : root.abierto ? 40px + root.cabe : 40px;
     init => { DatosNotas.alto-pie = root.ocupa; }
@@ -114,7 +114,7 @@ export component PieSubtareas inherits Rectangle {
         }
     }
 
-    height: 40px + root.cabe * root.abre;
+    height: 40px + root.cabe * max(0, root.abre);
     border-radius: 12px;
     border-width: 1px;
     border-color: Superficies.borde-zona;

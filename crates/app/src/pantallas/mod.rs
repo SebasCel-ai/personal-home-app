@@ -3,6 +3,7 @@
 mod ajustes;
 mod home;
 mod notas;
+mod notas_filas;
 mod notas_lista;
 #[cfg(test)]
 mod notas_pruebas;

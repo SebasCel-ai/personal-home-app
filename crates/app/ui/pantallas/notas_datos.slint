@@ -19,6 +19,8 @@ export struct FilaNotas {
     // Una carpeta o un proyecto: cuántas notas tiene y si se ve lo de adentro.
     cuenta: string,
     abierta: bool,
+    // Llegó con otras: cuántas van antes que ella, contándola.
+    entra: int,
 }
 
 // Una subtarea de la nota abierta, como en la ficha.
@@ -76,6 +78,9 @@ export global DatosNotas {
     in property <length> alto-arbol;
     in property <[FilaNotas]> sueltas;
     in property <length> alto-sueltas;
+    // Las que se acaban de ir: se dibujan un momento más, donde estaban.
+    in property <[FilaNotas]> arbol-ido;
+    in property <[FilaNotas]> sueltas-idas;
     // En una ventana angosta se ve la lista o la nota.
     in-out property <bool> viendo-lista;
     callback abrir(id: string);

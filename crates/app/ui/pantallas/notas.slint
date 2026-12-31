@@ -3,11 +3,20 @@ import { ZonaVentana } from "../marco.slint";
 import { DatosNotas, PideNotas } from "notas_datos.slint";
 import { FantasmaNota, ListaNotas, PasaNota } from "notas_lista.slint";
 import { HojaNota } from "notas_hoja.slint";
+import { Movimiento } from "../tema.slint";
 
 export component PantallaNotas inherits Rectangle {
     in property <bool> angosta;
+    // Lo que va a medir cuando el lateral termine de moverse.
+    in property <length> ancho-final: self.width;
     property <PideNotas> pide: DatosNotas.pide;
     property <bool> sola: DatosNotas.ampliada && DatosNotas.abierta != "";
+    // De 0, con la lista al lado, a 1, solo la nota.
+    property <float> ensancha: root.sola ? 1 : 0;
+    animate ensancha { duration: root.angosta ? 0ms : Movimiento.mueve; easing: Movimiento.asienta; }
+    // En angosto se ve una o la otra: de 0, la lista, a 1, la nota.
+    property <float> pasa: DatosNotas.abierta != "" && (root.sola || !DatosNotas.viendo-lista) ? 1 : 0;
+    animate pasa { duration: Movimiento.mueve; easing: Movimiento.asienta; }
 
     init => {
         if (self.pide == PideNotas.nada) {
@@ -72,13 +81,15 @@ export component PantallaNotas inherits Rectangle {
                     }
                 }
                 Rectangle {
-                    if !root.sola && (!root.angosta || DatosNotas.viendo-lista || DatosNotas.abierta == ""): ListaNotas {
-                        x: 0px;
+                    if root.angosta ? root.pasa < 1 : root.ensancha < 1: ListaNotas {
+                        x: root.angosta ? -0.3 * parent.width * root.pasa : -270px * root.ensancha;
                         width: root.angosta ? parent.width : 250px;
+                        opacity: 1 - (root.angosta ? root.pasa : root.ensancha);
                     }
-                    if DatosNotas.abierta != "" && (root.sola || !(root.angosta && DatosNotas.viendo-lista)): HojaNota {
-                        x: root.angosta || root.sola ? 0px : 260px;
-                        width: parent.width - self.x;
+                    if DatosNotas.abierta != "" && (!root.angosta || root.pasa > 0): HojaNota {
+                        x: root.angosta ? (parent.width + 20px) * (1 - root.pasa) : 260px * (1 - root.ensancha);
+                        ancho-final: root.ancho-final - 40px - (root.angosta || root.sola ? 0px : 260px);
+                        width: root.angosta ? parent.width : parent.width - self.x;
                         angosta: root.angosta;
                     }
                 }

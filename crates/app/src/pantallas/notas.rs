@@ -17,6 +17,7 @@ use slint::{
 };
 
 use super::{
+    notas_filas::Filas,
     notas_lista::{Lista, Nombrando, donde_sale, nombre_de},
     notas_subtareas::{self, corto},
     tareas_selector::{self, Cambio, Campo, Selectores, nombre_proyecto, piezas},
@@ -24,7 +25,7 @@ use super::{
     texto,
 };
 use crate::{
-    DatosNotas, FilaNotas, HalladaNotas, Navegacion, OpcionMenu, PideNotas, PiezaNotas, Seccion,
+    DatosNotas, HalladaNotas, Navegacion, OpcionMenu, PideNotas, PiezaNotas, Seccion,
     SubtareaNotas, TituloNotas, VentanaPrincipal,
     contexto::{Contexto, Escrito},
     formato,
@@ -93,8 +94,8 @@ struct Interior {
 
 #[derive(Default)]
 struct Modelos {
-    arbol: Rc<VecModel<FilaNotas>>,
-    sueltas: Rc<VecModel<FilaNotas>>,
+    arbol: Filas,
+    sueltas: Filas,
     halladas: Rc<VecModel<HalladaNotas>>,
     carpetas: Rc<VecModel<OpcionMenu>>,
     piezas: Rc<VecModel<PiezaNotas>>,
@@ -259,8 +260,8 @@ impl Notas {
             elegida,
         }
         .filas();
-        igualar(&self.0.modelos.arbol, arbol.filas);
-        igualar(&self.0.modelos.sueltas, sueltas.filas);
+        self.0.modelos.arbol.poner(arbol.filas);
+        self.0.modelos.sueltas.poner(sueltas.filas);
         datos.set_alto_arbol(arbol.alto);
         datos.set_alto_sueltas(sueltas.alto);
     }
@@ -462,12 +463,8 @@ impl Notas {
             ctx.escribir(id, Escrito::Titulo, nuevo.into(), renombrar);
             // La lista lo muestra ya, sin esperar a que se guarde.
             let id = texto(Some(id));
-            for modelo in [&self.0.modelos.arbol, &self.0.modelos.sueltas] {
-                let lugar = modelo.iter().position(|fila| fila.id == id);
-                if let Some(mut fila) = lugar.and_then(|lugar| modelo.row_data(lugar)) {
-                    fila.nombre = nombre_de(nuevo.trim()).into();
-                    modelo.set_row_data(lugar.unwrap_or_default(), fila);
-                }
+            for filas in [&self.0.modelos.arbol, &self.0.modelos.sueltas] {
+                filas.nombrar(&id, nombre_de(nuevo.trim()));
             }
         });
     }
@@ -822,8 +819,10 @@ pub fn conectar(
     }));
     let datos = ventana.global::<DatosNotas>();
     let modelos = &notas.0.modelos;
-    datos.set_arbol(ModelRc::from(modelos.arbol.clone()));
-    datos.set_sueltas(ModelRc::from(modelos.sueltas.clone()));
+    datos.set_arbol(modelos.arbol.modelo());
+    datos.set_sueltas(modelos.sueltas.modelo());
+    datos.set_arbol_ido(modelos.arbol.idas());
+    datos.set_sueltas_idas(modelos.sueltas.idas());
     datos.set_halladas(ModelRc::from(modelos.halladas.clone()));
     datos.set_carpetas(ModelRc::from(modelos.carpetas.clone()));
     datos.set_piezas(ModelRc::from(modelos.piezas.clone()));

@@ -357,6 +357,14 @@ component FilaNombre inherits Rectangle {
 
 component Hallada inherits Pulsable {
     in property <HalladaNotas> hallada;
+    in property <int> orden;
+    property <float> llega: 0;
+    init => { self.llega = 1; }
+    animate llega {
+        duration: Movimiento.toque;
+        delay: min(root.orden, 10) * 20ms;
+        easing: Movimiento.resorte;
+    }
 
     nombre: root.hallada.nombre;
     radio: 8px;
@@ -365,6 +373,8 @@ component Hallada inherits Pulsable {
     pulsado => { DatosNotas.abrir(root.hallada.id); }
 
     VerticalLayout {
+        opacity: min(1, root.llega);
+        y: 14px * (1 - root.llega);
         padding: 8px;
         padding-left: 12px;
         padding-right: 12px;
@@ -383,6 +393,47 @@ component Hallada inherits Pulsable {
             wrap: word-wrap;
             accessible-role: none;
         }
+    }
+}
+
+// Una fila en su sitio. Se corre cuando se abre o se cierra algo más arriba, y si
+// llega con otras entra después que la anterior.
+component SitioFila inherits Rectangle {
+    in property <FilaNotas> fila;
+    in property <bool> suelta;
+    // Ya no está en la lista: se apaga donde estaba.
+    in property <bool> ida;
+    in property <bool> a-la-vista;
+    property <float> llega: 0;
+    property <float> puesta: root.ida || root.fila.entra == 0 ? 1 : root.llega;
+    property <float> se-apaga: 0;
+
+    y: root.fila.y;
+    height: root.fila.que == QueFilaNotas.nota ? 32px : 34px;
+    animate y { duration: Movimiento.mueve; easing: Movimiento.resorte; }
+    // Tapa lo que pasa por debajo: dos nombres nunca se cruzan.
+    background: root.ida ? transparent : Tema.panel;
+    clip: root.puesta < 1;
+    animate se-apaga { duration: Movimiento.se-va; easing: ease-out; }
+
+    init => {
+        self.llega = 1;
+        self.se-apaga = 1;
+    }
+    animate llega {
+        duration: Movimiento.toque;
+        delay: max(0, root.fila.entra - 1) * 20ms;
+        easing: Movimiento.resorte;
+    }
+
+    if root.a-la-vista: Rectangle {
+        y: -14px * (1 - root.puesta);
+        height: parent.height;
+        opacity: root.ida ? 1 - root.se-apaga : min(1, root.puesta);
+        Ramas { nivel: root.fila.nivel; }
+        if root.fila.que == QueFilaNotas.carpeta || root.fila.que == QueFilaNotas.proyecto: FilaCarpeta { fila: root.fila; }
+        if root.fila.que == QueFilaNotas.nota: FilaNota { fila: root.fila; suelta: root.suelta; }
+        if root.fila.que == QueFilaNotas.nombre: FilaNombre { nivel: root.fila.nivel; }
     }
 }
 
@@ -480,7 +531,7 @@ export component ListaNotas inherits Panel {
             width: parent.width - 20px;
             alignment: start;
             visible: rollo.buscando;
-            for hallada in DatosNotas.halladas: Hallada { hallada: hallada; }
+            for hallada[i] in DatosNotas.halladas: Hallada { hallada: hallada; orden: i; }
             if DatosNotas.halladas.length == 0: HorizontalLayout {
                 padding: 10px;
                 padding-left: 12px;
@@ -501,20 +552,20 @@ export component ListaNotas inherits Panel {
             y: 54px;
             width: parent.width - 20px;
             height: DatosNotas.alto-arbol;
+            animate height { duration: Movimiento.mueve; easing: Movimiento.resorte; }
             visible: !rollo.buscando;
-            for fila in DatosNotas.arbol: Rectangle {
-                y: fila.y;
-                height: fila.que == QueFilaNotas.nota ? 32px : 34px;
-                if fila.que == QueFilaNotas.nombre || (fila.y > arbol.desde && fila.y < arbol.hasta): Rectangle {
-                    Ramas { nivel: fila.nivel; }
-                    if fila.que == QueFilaNotas.carpeta || fila.que == QueFilaNotas.proyecto: FilaCarpeta { fila: fila; }
-                    if fila.que == QueFilaNotas.nota: FilaNota { fila: fila; }
-                    if fila.que == QueFilaNotas.nombre: FilaNombre { nivel: fila.nivel; }
-                }
+            for fila in DatosNotas.arbol-ido: SitioFila {
+                fila: fila;
+                ida: true;
+                a-la-vista: fila.y > arbol.desde && fila.y < arbol.hasta;
+            }
+            for fila in DatosNotas.arbol: SitioFila {
+                fila: fila;
+                a-la-vista: fila.que == QueFilaNotas.nombre || (fila.y > arbol.desde && fila.y < arbol.hasta);
             }
         }
         sueltas := PasaNota {
-            property <length> desde: -rollo.content-y - self.y - 100px;
+            property <length> desde: -rollo.content-y - arbol.y - DatosNotas.alto-arbol - 100px;
             property <length> hasta: self.desde + rollo.visible-height + 200px;
 
             x: 10px;
@@ -525,10 +576,16 @@ export component ListaNotas inherits Panel {
             visible: !rollo.buscando;
             recibe: true;
             llega(id) => { DatosNotas.mover(id, ""); }
-            for fila in DatosNotas.sueltas: Rectangle {
-                y: fila.y;
-                height: 32px;
-                if fila.y > sueltas.desde && fila.y < sueltas.hasta: FilaNota { fila: fila; suelta: true; }
+            for fila in DatosNotas.sueltas-idas: SitioFila {
+                fila: fila;
+                ida: true;
+                suelta: true;
+                a-la-vista: fila.y > sueltas.desde && fila.y < sueltas.hasta;
+            }
+            for fila in DatosNotas.sueltas: SitioFila {
+                fila: fila;
+                a-la-vista: fila.y > sueltas.desde && fila.y < sueltas.hasta;
+                suelta: true;
             }
         }
     }

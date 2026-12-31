@@ -218,9 +218,13 @@ component Indice inherits Rectangle {
     height: min(root.tope, root.alto + 18px);
     width: root.abierto ? columna.preferred-width + 14px : 20px;
     border-width: root.abierto ? 1px : 0px;
-    border-color: #2C2C2C;
+    border-color: Superficies.borde-zona;
     border-radius: 12px;
-    background: root.abierto ? #111111 : transparent;
+    background: root.abierto ? Superficies.zona : transparent;
+    animate height, width { duration: Movimiento.mueve; easing: Movimiento.resorte; }
+    animate alto-fila { duration: Movimiento.mueve; easing: Movimiento.asienta; }
+    animate background { duration: Movimiento.rapido; }
+    clip: true;
     accessible-role: groupbox;
     accessible-label: "Índice de la nota";
 
@@ -269,10 +273,24 @@ component Indice inherits Rectangle {
 
 export component HojaNota inherits Panel {
     in property <bool> angosta;
+    // Mientras cambia de ancho, el texto se corta ya como va a quedar y solo se
+    // corre: cortarlo en cada cuadro lo haría temblar.
+    in property <length> ancho-final: self.width;
     // Lo que se escribe, centrado y no más ancho de lo que se lee bien.
     property <length> lado: root.angosta ? 26px : 32px;
-    property <length> columna: min(840px, root.width - 2px - 2 * root.lado);
-    property <length> desde: (root.width - root.columna) / 2;
+    property <length> columna: min(840px, root.ancho-final - 2px - 2 * root.lado);
+    property <length> desde: (root.ancho-final - root.columna) / 2;
+    animate desde {
+        duration: abs((root.width - root.ancho-final) / 1px) > 1 ? Movimiento.mueve : 0ms;
+        easing: Movimiento.asienta;
+    }
+    // Al pasar a otra nota, lo de adentro entra desde la derecha. El texto ya es el
+    // nuevo y se puede escribir en él desde el primer cuadro.
+    property <float> pasa: 0;
+    property <float> meta: 0;
+    property <float> falta: min(1, max(0, root.meta - root.pasa));
+    property <length> izquierda: root.desde + 22px * root.falta;
+    animate pasa { duration: Movimiento.lento; easing: Movimiento.curva; }
     property <PideNotas> pide: DatosNotas.pide;
     property <string> abierta: DatosNotas.abierta;
     property <bool> con-menu: DatosNotas.menu-carpeta || de-nota.abierto || de-tarea.abierto || DatosNotas.volviendo;
@@ -309,6 +327,10 @@ export component HojaNota inherits Panel {
     }
 
     init => { root.atender(); }
+    changed abierta => {
+        self.meta += 1;
+        self.pasa = self.meta;
+    }
     changed pide => { root.atender(); }
     // Los renglones se cortan en otra parte: se sigue viendo el mismo.
     changed columna => {
@@ -345,7 +367,8 @@ export component HojaNota inherits Panel {
             tocada => { DatosNotas.pide = PideNotas.pantalla; }
         }
         cabeza := TouchArea {
-            x: root.desde;
+            x: root.izquierda;
+            opacity: 1 - root.falta;
             y: 27px;
             width: root.columna;
             // En el diseño mide 39,15 y el navegador lleva cada ícono a un pixel
@@ -434,7 +457,8 @@ export component HojaNota inherits Panel {
         }
 
         pastillas := FlexboxLayout {
-            x: root.desde;
+            x: root.izquierda;
+            opacity: 1 - root.falta;
             y: 76px;
             width: root.columna;
             height: self.preferred-height;
@@ -511,7 +535,8 @@ export component HojaNota inherits Panel {
             }
             hoja := Editor {
                 cual: 1;
-                x: root.desde - zona.x;
+                x: root.izquierda - zona.x;
+                opacity: 1 - root.falta;
                 y: 8px;
                 width: root.columna;
                 height: max(self.preferred-height, zona.visible-height - 34px);

@@ -273,3 +273,41 @@ fn ctrl_b_abre_y_cierra_el_lateral_menos_al_escribir_una_nota() {
     ctrl_b();
     assert!(!datos.get_cerrado());
 }
+
+#[test]
+fn una_carpeta_se_abre_fila_por_fila_y_se_cierra_sin_dejar_nada() {
+    let app = App::abrir(1280, |almacen| {
+        let ahora = reloj::ahora();
+        let (casa, _) = almacen.crear_carpeta("Casa", None, &ahora).unwrap();
+        for i in 0..4 {
+            let nombre = format!("Nota {i}");
+            almacen
+                .crear_nota(&nombre, Some(casa), None, &ahora)
+                .unwrap();
+        }
+    });
+    app.ventana.global::<Navegacion>().invoke_ir(Seccion::Notas);
+    app.pasar(Duration::from_secs(1));
+    let notas = app.ventana.global::<crate::DatosNotas>();
+    let filas = || notas.get_arbol().iter().collect::<Vec<_>>();
+    let casa = filas()[0].id.clone();
+    // Llega abierta: es la de la nota que se lee.
+    notas.invoke_alternar_carpeta(casa.clone());
+    app.pasar(Duration::from_secs(1));
+    assert_eq!(filas().len(), 1);
+    notas.invoke_alternar_carpeta(casa.clone());
+    let entran: Vec<_> = filas().iter().map(|f| f.entra).collect();
+    assert_eq!(entran, [0, 1, 2, 3, 4]);
+    app.pasar(Duration::from_secs(1));
+
+    // Al cerrarla, las de adentro solo se siguen dibujando un momento.
+    let idas = || notas.get_arbol_ido().row_count();
+    notas.invoke_alternar_carpeta(casa.clone());
+    assert_eq!((filas().len(), idas()), (1, 4));
+    // Se arrepiente antes de que terminen de irse.
+    app.pasar(Duration::from_millis(50));
+    notas.invoke_alternar_carpeta(casa);
+    assert_eq!(filas().len(), 5);
+    app.pasar(Duration::from_secs(1));
+    assert_eq!((filas().len(), idas()), (5, 0));
+}
