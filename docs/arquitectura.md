@@ -72,11 +72,14 @@ Guardar en cada tecla trababa las notas largas. Por eso `ctx.escribir` espera 40
 - Los componentes están en `componentes.slint`: `Primario`, `Secundario`, `Redondo`, `BotonMas`, `Chico`, `Opcion`, `Pastilla`, `Etiqueta`, `Marca`, `Campo`, `Menu`, `Panel`, `Cabecera` y `Pantalla`. Lo que se toca y no es ninguno de esos parte de `Pulsable`. Un menú va dentro del botón que lo abre; para otra ventanita se usa `Globo` dentro de un `PopupWindow`. `Parte` hace que un pedazo de la pantalla entre después que otro.
 - Los íconos son los trazos del diseño, en `iconos.slint`, y se dibujan con `Icono`: Slint encoge un `Path` para que quepa su trazo e `Icono` lo compensa.
 - Las duraciones y los resortes están en `Movimiento`. Usa `resorte` en lo que cambia de sitio o de tamaño, y `asienta` en opacidades y altos, que no pueden pasarse. Un resorte interrumpido sigue con la velocidad que llevaba.
-- Lo que se abre va dentro de `Brota`, de `vidrio.slint`: nace de lo último que se tocó y vuelve ahí. Al cerrarlo no lo quites: pon `abierta` en falso y quítalo en `cerrada`. Mientras se va, un toque llega a lo de abajo.
-- `Vidrio` es solo para lo que flota: menús, ventanitas, avisos, lo que se arrastra y la pastilla del lateral.
+- Lo que se abre va dentro de `Brota`, de `vidrio.slint`: nace de lo último que se tocó y vuelve ahí. Cada orilla lleva su resorte, con los tiempos de `Fluido`: la que tiene más camino sale primero y la otra la sigue. Al cerrarlo no lo quites: pon `abierta` en falso y quítalo en `cerrada`. Mientras se va, un toque llega a lo de abajo.
+- `Vidrio` es solo para lo que flota: menús, ventanitas, avisos, lo que se arrastra y la pastilla del lateral. Es opaco: su color va en `fondo` y `filo`.
 - Slint ignora `opacity` y `transform-*` en la raíz de un componente que se usa sin hijos; lo avisa al compilar. Ponlos en un elemento de adentro.
 - Las animaciones siguen aunque Windows tenga apagados sus efectos, porque el usuario las pidió. Slint las apagaría cada vez que la ventana recibe el foco; `movimiento.rs` lo repone. La tapa de los sitios bloqueados sí respeta a Windows.
-- El lateral pasa a íconos, y las pantallas a su versión angosta, por debajo de 1080 px: con menos, las tres columnas de Home no caben.
+- Las pantallas pasan a su versión angosta por debajo de 1080 px: con menos, las tres columnas de Home no caben. El lateral queda en íconos, y al abrirlo sale encima (`LateralEncima`). A lo ancho se abre y se cierra con su botón o Ctrl+B y se recuerda en `preferencias`.
+- Todo el lateral se dibuja a partir de `va`, que sigue a su ancho. No agregues otra animación al abrirlo: con una sola, se puede devolver a mitad de camino.
+- Un texto largo no se corta en cada cuadro mientras su caja cambia de ancho. La nota recibe `ancho-final`, corta el texto una vez y luego solo lo corre.
+- Lo que entra en una lista espera 20 ms por cada fila de antes, hasta diez.
 - El pomodoro se muestra con `DatosPomodoro.abierto` y cubre la ventana entera.
 
 ### Ventana sin franja

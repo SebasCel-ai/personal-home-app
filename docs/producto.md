@@ -7,6 +7,8 @@ App nativa en Rust con interfaz en Slint. Cómo está hecha: [arquitectura.md](a
 ## Pantallas
 Home, Tareas, Proyectos, Notas, Rutinas y Ajustes. Todas funcionan también a 640 px de ancho, la mitad de la pantalla. El pomodoro y el sitio bloqueado cubren lo demás mientras hacen falta.
 
+El lateral se abre a lo ancho o se cierra en íconos, con su botón o Ctrl+B, y Moon recuerda cómo quedó. En una ventana angosta está en íconos y, al abrirlo, sale encima un momento. Dentro del texto de una nota, Ctrl+B es negrita.
+
 ## Tareas y notas
 - Una tarea solo necesita título. Lo demás es opcional: proyecto, fricción de 1 a 3, hora, y una fecha de entrega **o** un rango de días, nunca los dos.
 - Estados: pendiente, en proceso y hecha. En proceso caben 3; se puede cambiar de 1 a 5. Las rutinas en proceso también cuentan.
