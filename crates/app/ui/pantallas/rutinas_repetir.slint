@@ -1,0 +1,178 @@
+import { Movimiento, Tema } from "../tema.slint";
+import { Texto } from "../componentes.slint";
+import { DatosRutinas, PasoRutina } from "rutinas_datos.slint";
+import { BotonDia, OpcionJusta, Paso } from "rutinas_campos.slint";
+
+// El recuadro de los menús de Rutinas.
+export component MenuRutina inherits Rectangle {
+    // Si no cabe en la ventana, se desplaza.
+    in property <length> tope;
+    property <float> entra: 0;
+
+    width: 380px;
+    height: min(root.tope, caja.preferred-height);
+    accessible-role: groupbox;
+
+    init => { self.entra = 1; }
+    animate entra { duration: Movimiento.rapido; easing: ease-out; }
+
+    Rectangle {
+        y: -6px * (1 - root.entra);
+        height: 100%;
+        opacity: root.entra;
+
+        Rectangle {
+            border-width: 1px;
+            border-color: Tema.borde;
+            border-radius: 16px;
+            background: #111111;
+            drop-shadow-offset-y: 30px;
+            drop-shadow-blur: 80px;
+            drop-shadow-color: black;
+            TouchArea { }
+        }
+        Flickable {
+            content-height: caja.preferred-height;
+            interactive: caja.preferred-height > root.tope;
+            caja := VerticalLayout {
+                padding: 23px;
+                @children
+            }
+        }
+    }
+}
+
+component PasoRepetir inherits HorizontalLayout {
+    in property <PasoRutina> paso;
+    callback mover(mas: bool);
+    // Con el botón apretado sigue moviéndose, después de medio segundo.
+    property <int> latidos;
+
+    height: 38px;
+    Texto {
+        horizontal-stretch: 1;
+        text: root.paso.texto;
+        accessible-role: text;
+    }
+    VerticalLayout {
+        horizontal-stretch: 0;
+        alignment: center;
+        HorizontalLayout {
+            menos := Paso {
+                lado: 28px;
+                signo: "−";
+                nombre: root.paso.texto + ": menos";
+                activo: root.paso.menos;
+                pulsado => { root.mover(false); }
+            }
+            Texto {
+                width: 96px;
+                height: 28px - 2 * Tema.sube;
+                horizontal-alignment: center;
+                text: root.paso.valor;
+                color: Tema.texto-fuerte;
+                accessible-role: text;
+            }
+            mas := Paso {
+                lado: 28px;
+                signo: "+";
+                nombre: root.paso.texto + ": más";
+                activo: root.paso.mas;
+                pulsado => { root.mover(true); }
+            }
+        }
+    }
+    Timer {
+        interval: 100ms;
+        running: menos.apretado || mas.apretado;
+        triggered => {
+            root.latidos += 1;
+            if (root.latidos > 5) {
+                root.mover(mas.apretado);
+            }
+        }
+        changed running => { root.latidos = 0; }
+    }
+}
+
+// Lo común a un toque y, con «Otra…», el resto.
+export component Repetir inherits VerticalLayout {
+    FlexboxLayout {
+        spacing: 6px;
+        cross-axis-line-alignment: start;
+        for texto[i] in ["Todos los días", "Entre semana", "Día de por medio", "Días…", "Otra…"]: OpcionJusta {
+            texto: texto;
+            elegida: DatosRutinas.comun == i;
+            pulsado => { DatosRutinas.elegir-comun(i); }
+        }
+    }
+    if DatosRutinas.comun == 4: VerticalLayout {
+        padding-top: 14px;
+        FlexboxLayout {
+            spacing: 6px;
+            cross-axis-line-alignment: start;
+            for texto[i] in ["Cada varios días", "Cada varias semanas", "Veces por semana", "Cada mes"]: OpcionJusta {
+                texto: texto;
+                elegida: DatosRutinas.otra == i;
+                pulsado => { DatosRutinas.elegir-otra(i); }
+            }
+        }
+    }
+    if DatosRutinas.forma >= 0: HorizontalLayout {
+        padding-top: 14px;
+        spacing: 6px;
+        alignment: start;
+        for texto[i] in [DatosRutinas.dia-fijo, DatosRutinas.dia-suelto]: OpcionJusta {
+            texto: texto;
+            elegida: DatosRutinas.forma == i;
+            pulsado => { DatosRutinas.elegir-forma(i); }
+        }
+    }
+    if DatosRutinas.con-letras: HorizontalLayout {
+        padding-top: 14px;
+        alignment: space-between;
+        for dia[i] in DatosRutinas.letras: BotonDia {
+            lado: 38px;
+            letra: 13px;
+            dia: dia;
+            pulsado => { DatosRutinas.alternar-dia(i); }
+        }
+    }
+    if DatosRutinas.pasos.length > 0: VerticalLayout {
+        padding-top: 8px;
+        for paso[i] in DatosRutinas.pasos: PasoRepetir {
+            paso: paso;
+            mover(mas) => { DatosRutinas.mover(i, mas); }
+        }
+    }
+}
+
+// Los próximos días o, si algo falta, qué.
+export component Proximos inherits VerticalLayout {
+    padding-top: 22px;
+    Rectangle {
+        height: 1px;
+        background: #222222;
+    }
+    VerticalLayout {
+        padding-top: 16px;
+        Texto {
+            min-height: 21px;
+            text: DatosRutinas.frase;
+            color: DatosRutinas.hay-error ? Tema.ayer : Tema.texto;
+            font-size: 14px;
+            line-height-factor: 1.1538;
+            vertical-alignment: top;
+            wrap: word-wrap;
+            accessible-role: text;
+            accessible-live-region: polite;
+        }
+    }
+}
+
+// El menú de repetir de la que se edita. Cada cambio vale al tocarlo.
+export component RepetirEditada inherits MenuRutina {
+    accessible-label: "Cada cuánto se repite";
+    Repetir { }
+    Proximos { }
+}

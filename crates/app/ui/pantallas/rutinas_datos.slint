@@ -15,6 +15,8 @@ export struct FilaRutina {
 export struct DiaRutina {
     toca: bool,
     hecha: bool,
+    // Ya pasó sin hacerse y no es un fallo: es de tantas por semana.
+    libre: bool,
     // Lo que dice un lector de pantalla.
     nombre: string,
 }
@@ -29,6 +31,14 @@ export struct DiaElegible {
     letra: string,
     nombre: string,
     puesto: bool,
+}
+
+// Una línea del menú de repetir: qué cambia, cuánto vale y si puede moverse.
+export struct PasoRutina {
+    texto: string,
+    valor: string,
+    menos: bool,
+    mas: bool,
 }
 
 // Lo que Rutinas comparte con Rust. Al editar una y al crear otra se usa la
@@ -54,10 +64,36 @@ export global DatosRutinas {
     // La que se edita
     callback abrir(id: string);
     in-out property <string> nombre;
+    // Cómo se repite, si no son días de la semana. Si lo son, van en `sus-dias`.
+    in property <string> como;
     in property <[DiaElegible]> sus-dias;
     callback titular(nombre: string);
     callback alternar-dia(dia: int);
     callback borrar();
+    // Su menú de repetir. Lo abre o lo cierra `elegir-repeticion`.
+    in property <bool> eligiendo;
+    callback elegir-repeticion();
+
+    // El menú de repetir, de la que se edita o de la nueva
+    // Todos los días, entre semana, día de por medio, días u otra: de 0 a 4.
+    in property <int> comun;
+    // Con otra: cada varios días, cada varias semanas, veces por semana o cada
+    // mes, de 0 a 3. Si aún no se elige, -1.
+    in property <int> otra: -1;
+    // Cada mes: un día fijo o uno de la semana, 0 o 1. Si no es de cada mes, -1.
+    in property <int> forma: -1;
+    in property <string> dia-fijo;
+    in property <string> dia-suelto;
+    in property <bool> con-letras;
+    in property <[DiaElegible]> letras;
+    in property <[PasoRutina]> pasos;
+    // Los próximos días o qué falta.
+    in property <string> frase;
+    in property <bool> hay-error;
+    callback elegir-comun(cual: int);
+    callback elegir-otra(cual: int);
+    callback elegir-forma(cual: int);
+    callback mover(linea: int, mas: bool);
 
     // La hora que se escribe, en dos partes. "--" si falta.
     in property <bool> con-hora;
@@ -75,15 +111,9 @@ export global DatosRutinas {
     // La nueva
     in property <bool> creando;
     in-out property <string> nombre-nuevo;
-    in property <[DiaElegible]> dias-nuevos;
-    // Todos, lunes a viernes o fin de semana: 0, 1, 2. Ninguno: -1.
-    in property <int> atajo;
-    in property <string> frase;
-    in property <bool> hay-error;
     in property <bool> se-puede-crear;
     callback nueva();
     callback nombrar();
-    callback elegir-atajo(atajo: int);
     callback crear();
     callback cancelar();
     // Con `repetir`, el toque llega además a lo que hay debajo.

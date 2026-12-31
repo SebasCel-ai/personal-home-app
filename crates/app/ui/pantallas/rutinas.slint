@@ -6,6 +6,7 @@ import { ZonaVentana } from "../marco.slint";
 import { DatosRutinas, DiaRutina, DiaTabla, FilaRutina } from "rutinas_datos.slint";
 import { BotonDia, HoraRutina } from "rutinas_campos.slint";
 import { NuevaRutina } from "rutinas_nueva.slint";
+import { RepetirEditada } from "rutinas_repetir.slint";
 import { Flecha } from "tareas_selector.slint";
 
 // Las medidas de la tabla, a cada ancho.
@@ -31,7 +32,14 @@ component Punto inherits Pulsable {
     accessible-checkable: true;
     accessible-checked: root.marca.hecha;
 
-    if root.marca.toca: Rectangle {
+    // Se puede marcar, pero no faltó: es solo un punto.
+    if root.marca.libre && !root.encima: Rectangle {
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: #303030;
+    }
+    if root.marca.toca && (!root.marca.libre || root.encima): Rectangle {
         width: root.apretado ? 21px : 24px;
         height: self.width;
         border-radius: self.width / 2;
@@ -82,9 +90,14 @@ component EditarRutina inherits Rectangle {
     callback suelta();
     property <length> separa: Tabla.angosta ? 10px : 14px;
     property <length> dias: 7 * 27px + 6 * 4px;
+    // Dónde termina cómo se repite: las letras o, si no son días de la semana,
+    // el botón con su menú.
+    property <bool> con-letras: DatosRutinas.como == "";
+    property <length> repite: root.con-letras ? root.dias : menu.width;
     // En la ventana más angosta cede el nombre, para que todo quepa.
-    property <length> ancho-nombre: min(Tabla.angosta ? 134px : 170px,
-        root.width - self.dias - 86px - 28px - 3 * self.separa);
+    property <length> ancho-nombre: min(Tabla.angosta ? 134px : 170px, root.width - root.repite
+        - (root.con-letras ? menu.width + root.separa : 0px) - 86px - 28px - 3 * root.separa);
+    property <length> x-hora: root.ancho-nombre + root.repite + 2 * root.separa;
     property <float> entra: 0;
 
     init => { self.entra = 1; }
@@ -123,15 +136,25 @@ component EditarRutina inherits Rectangle {
             dia: dia;
             pulsado => { DatosRutinas.alternar-dia(i); }
         }
+        menu := Pastilla {
+            x: root.con-letras ? root.x-hora + (DatosRutinas.con-hora ? 86px : 58px) + root.separa
+                : root.ancho-nombre + root.separa;
+            width: self.preferred-width;
+            vacia: root.con-letras;
+            abierta: DatosRutinas.eligiendo;
+            texto: !root.con-letras ? DatosRutinas.como : Tabla.angosta ? "…" : "Otra…";
+            nombre: "Cambiar cada cuánto se repite";
+            pulsado => { DatosRutinas.elegir-repeticion(); }
+        }
         if !DatosRutinas.con-hora: Pastilla {
-            x: root.ancho-nombre + root.dias + 2 * root.separa;
+            x: root.x-hora;
             width: self.preferred-width;
             vacia: true;
             texto: "+ Hora";
             pulsado => { DatosRutinas.poner-hora(); }
         }
         if DatosRutinas.con-hora: Rectangle {
-            x: root.ancho-nombre + root.dias + 2 * root.separa;
+            x: root.x-hora;
             width: 86px;
             height: 30px;
             border-width: 1px;
@@ -235,8 +258,10 @@ component FilaTabla inherits Rectangle {
         if root.fila.lado != "": Mono {
             x: 0px;
             y: 33.4px;
+            width: parent.width - 4px;
             height: 16px;
             text: root.fila.lado;
+            overflow: elide;
             color: #7F7F7F;
             font-size: 11px;
             accessible-role: none;
@@ -400,7 +425,7 @@ export component PantallaRutinas inherits Rectangle {
                     }
                 }
             }
-            ScrollView {
+            hoja := ScrollView {
                 vertical-scrollbar-policy: always-off;
                 horizontal-scrollbar-policy: always-off;
                 content-width: self.visible-width;
@@ -428,7 +453,16 @@ export component PantallaRutinas inherits Rectangle {
                 }
             }
         }
+        if DatosRutinas.eligiendo: TouchArea { clicked => { DatosRutinas.elegir-repeticion(); } }
+        // Debajo de su botón, o más arriba si no cabe.
+        if DatosRutinas.eligiendo: RepetirEditada {
+            tope: root.height - 18px;
+            x: min(root.angosta ? 181px : 227px, root.width - self.width - 20px);
+            y: max(8px, min(root.height - self.height - 10px, 76px + hoja.content-y
+                + (root.angosta ? 65px : 69px) + (DatosRutinas.editada + 1) * Tabla.fila + 44px));
+        }
         if DatosRutinas.creando: NuevaRutina {
+            tope: root.height - 18px;
             x: parent.width - self.width - 20px;
             // En una ventana muy baja sube, para que se vea «Crear rutina».
             y: max(8px, min(66px, root.height - self.height - 10px));

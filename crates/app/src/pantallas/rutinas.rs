@@ -6,20 +6,22 @@ use std::{
 };
 
 use chrono::{Datelike, Days, NaiveDate};
-use nucleo::{Almacen, DiasSemana, Id, Momento, Resultado, Rutina};
+use nucleo::{Almacen, DiasSemana, Id, Momento, Repeticion, Resultado, Rutina, rutinas::EstadoDia};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 
 use super::{
-    rutinas_frase::{ATAJOS, LETRAS, Leida, anunciar, cada, dia_semana, leer},
+    rutinas_frase::{LETRAS, Leida, anunciar, boton, cada, del_mes, dia_semana, leer, proximos},
+    rutinas_repetir::{self as repetir, Elegido, Paso},
     tareas_selector::{HoraEscrita, repetir_toque},
     texto,
 };
 use crate::{
-    DatosRutinas, DiaElegible, DiaRutina, DiaTabla, FilaRutina, Navegacion, Seccion,
+    DatosRutinas, DiaElegible, DiaRutina, DiaTabla, FilaRutina, Navegacion, PasoRutina, Seccion,
     VentanaPrincipal,
     contexto::{Contexto, Escrito},
     formato,
     modelos::igualar,
+    reloj,
 };
 
 #[cfg(test)]
@@ -46,15 +48,21 @@ struct Interior {
     ultimo: Cell<NaiveDate>,
     /// La hora mientras se escribe, de la que se edita o de la nueva.
     hora: Cell<Option<HoraEscrita>>,
-    /// Los días de la que se está creando.
-    nueva: Cell<Option<DiasSemana>>,
+    /// Cómo se repite la que se está creando.
+    nueva: Cell<Option<Repeticion>>,
+    /// Los botones del menú de repetir, de la nueva o de la que se edita.
+    elegido: Cell<Elegido>,
+    /// Ese menú está abierto en la que se edita.
+    eligiendo: Cell<bool>,
+    pasos: RefCell<Vec<Paso>>,
     /// Las de la última vez que se pintó.
     rutinas: RefCell<Vec<Rutina>>,
     dias: Rc<VecModel<DiaTabla>>,
     filas: Rc<VecModel<FilaRutina>>,
     marcas: Rc<VecModel<DiaRutina>>,
     sus_dias: Rc<VecModel<DiaElegible>>,
-    dias_nuevos: Rc<VecModel<DiaElegible>>,
+    letras: Rc<VecModel<DiaElegible>>,
+    lineas: Rc<VecModel<PasoRutina>>,
 }
 
 impl Rutinas {
@@ -80,6 +88,7 @@ impl Rutinas {
         self.pintar_tabla(&datos, ahora.dia);
         self.pintar_abierta(&datos);
         self.pintar_nueva(&datos, ahora.dia);
+        self.pintar_menu(&datos, ahora.dia);
         Ok(())
     }
 
@@ -118,7 +127,7 @@ impl Rutinas {
         // Las marcas van antes: una fila nueva ya las busca.
         let marcas = filas
             .iter()
-            .flat_map(|(rutina, _)| dias().map(|dia| marca(rutina, dia)));
+            .flat_map(|(rutina, _)| dias().map(|dia| marca(rutina, dia, hoy)));
         igualar(&i.marcas, marcas.collect::<Vec<_>>());
         igualar(
             &i.filas,
@@ -140,7 +149,9 @@ impl Rutinas {
                 i.original.replace(rutina.nombre.clone());
                 datos.set_nombre(rutina.nombre.as_str().into());
             }
-            igualar(&i.sus_dias, elegibles(rutina.dias));
+            datos.set_como(boton(rutina.repite).into());
+            let dias = repetir::letras(rutina.repite);
+            igualar(&i.sus_dias, dias.into_iter().flat_map(elegibles));
             self.pintar_hora(datos, rutina.hora.map(|hora| HoraEscrita::de(Some(hora))));
         }
         datos.set_abierta(id);
@@ -149,19 +160,54 @@ impl Rutinas {
     fn pintar_nueva(&self, datos: &DatosRutinas, hoy: NaiveDate) {
         let i = &*self.0;
         let nueva = i.nueva.get();
-        if let Some(dias) = nueva {
-            igualar(&i.dias_nuevos, elegibles(dias));
-            let atajo = ATAJOS.iter().position(|atajo| *atajo == dias);
-            datos.set_atajo(atajo.map_or(-1, |atajo| atajo as i32));
+        if let Some(repite) = nueva {
             self.pintar_hora(datos, None);
             let rutinas = i.rutinas.borrow();
             let otras = rutinas.iter().map(|r| r.nombre.as_str());
-            let anuncio = anunciar(&datos.get_nombre_nuevo(), dias, i.hora.get(), otras, hoy);
+            let repite = Some(repite).filter(|_| !i.elegido.get().falta());
+            let nombre = datos.get_nombre_nuevo();
+            let anuncio = anunciar(&nombre, repite, i.hora.get(), otras, hoy);
             datos.set_frase(anuncio.frase.into());
             datos.set_hay_error(anuncio.es_error);
             datos.set_se_puede_crear(anuncio.se_puede);
         }
         datos.set_creando(nueva.is_some());
+    }
+
+    /// El de repetir, en la nueva o en la que se edita.
+    fn pintar_menu(&self, datos: &DatosRutinas, hoy: NaiveDate) {
+        let i = &*self.0;
+        let es_nueva = i.nueva.get().is_some();
+        let editada = self.suya().filter(|_| i.eligiendo.get());
+        let repite = i.nueva.get().or(editada.map(|rutina| rutina.repite));
+        if let Some(repite) = repite {
+            let elegido = i.elegido.get();
+            let empieza = if es_nueva { "Empieza" } else { "Próxima" };
+            datos.set_comun(elegido.comun);
+            datos.set_otra(elegido.otra);
+            datos.set_con_letras(elegido.con_letras());
+            let dias = repetir::letras(repite);
+            igualar(&i.letras, dias.into_iter().flat_map(elegibles));
+            let formas = repetir::formas(repite, hoy);
+            let cual = formas.and_then(|dos| dos.iter().position(|una| *una == repite));
+            datos.set_forma(cual.map_or(-1, |cual| cual as i32));
+            if let Some([fijo, suelto]) = formas {
+                datos.set_dia_fijo(del_mes(fijo).into());
+                datos.set_dia_suelto(del_mes(suelto).into());
+            }
+            let pasos = if elegido.falta() {
+                Vec::new()
+            } else {
+                repetir::pasos(repite, elegido, empieza, hoy)
+            };
+            igualar(&i.lineas, pasos.iter().map(linea));
+            i.pasos.replace(pasos);
+            if !es_nueva {
+                datos.set_frase(proximos(repite, hoy).into());
+                datos.set_hay_error(false);
+            }
+        }
+        datos.set_eligiendo(!es_nueva && repite.is_some());
     }
 
     /// La que se está escribiendo o, si no, la que ya tenía.
@@ -182,6 +228,7 @@ impl Rutinas {
         i.abierta.set(id);
         i.atras.set(0);
         i.nueva.set(None);
+        i.eligiendo.set(false);
         i.filas.clear();
         self.con_datos(|datos| datos.set_abierta(SharedString::default()));
     }
@@ -224,6 +271,7 @@ impl Rutinas {
         let otra = self.suya().is_none_or(|rutina| rutina.id != id);
         self.0.abierta.set(otra.then_some(id));
         self.0.nueva.set(None);
+        self.0.eligiendo.set(false);
         self.0.hora.set(None);
         self.0.ctx.refrescar();
     }
@@ -247,6 +295,7 @@ impl Rutinas {
         let Some(id) = self.0.abierta.get() else {
             return;
         };
+        self.0.eligiendo.set(false);
         let ctx = &self.0.ctx;
         let cambio = ctx.cambiar(|almacen, ahora| almacen.borrar_rutina(id, ahora));
         if let Some(cambio) = cambio {
@@ -260,14 +309,90 @@ impl Rutinas {
         let Some(dia) = dia_semana(indice) else {
             return;
         };
+        if let Some(repite) = self.repite()
+            && let Some(repite) = repetir::alternar(repite, dia)
+        {
+            self.repetir(repite);
+        }
+    }
+
+    /// Cómo se repite la nueva o la que se edita.
+    fn repite(&self) -> Option<Repeticion> {
+        let editada = || self.suya().map(|rutina| rutina.repite);
+        self.0.nueva.get().or_else(editada)
+    }
+
+    fn repetir(&self, repite: Repeticion) {
         let i = &*self.0;
-        if let Some(dias) = i.nueva.get() {
-            i.nueva.set(Some(dias.alternar(dia)));
+        if i.nueva.get().is_some() {
+            i.nueva.set(Some(repite));
             i.ctx.refrescar();
         } else if let Some(rutina) = self.suya() {
-            let dias = rutina.dias.alternar(dia);
             i.ctx
-                .cambiar(|almacen, ahora| almacen.poner_dias_rutina(rutina.id, dias, ahora));
+                .cambiar(|almacen, ahora| almacen.repetir_rutina(rutina.id, repite, ahora));
+        }
+    }
+
+    /// Abre el menú de repetir en la que se edita, o lo cierra.
+    fn elegir_repeticion(&self) {
+        let i = &*self.0;
+        if let Some(rutina) = self.suya() {
+            i.elegido.set(Elegido::de(rutina.repite));
+            i.eligiendo.set(!i.eligiendo.get());
+        }
+        i.ctx.refrescar();
+    }
+
+    /// Se tocó un botón de ese menú. Si no cambia la repetición, solo muestra
+    /// más opciones.
+    fn elegir(&self, elegido: Elegido, queda: impl FnOnce(Repeticion) -> Option<Repeticion>) {
+        let i = &*self.0;
+        if i.elegido.replace(elegido) == elegido {
+            return;
+        }
+        match self.repite().and_then(queda) {
+            Some(repite) => self.repetir(repite),
+            None => i.ctx.refrescar(),
+        }
+    }
+
+    fn elegir_comun(&self, comun: i32) {
+        if self.0.elegido.get().comun == comun {
+            return;
+        }
+        let hoy = reloj::ahora().dia;
+        let elegido = Elegido { comun, otra: -1 };
+        let es_nueva = self.0.nueva.get().is_some();
+        self.elegir(elegido, |antes| repetir::comun(comun, antes, es_nueva, hoy));
+    }
+
+    fn elegir_otra(&self, otra: i32) {
+        let hoy = reloj::ahora().dia;
+        let elegido = Elegido {
+            otra,
+            ..self.0.elegido.get()
+        };
+        self.elegir(elegido, |antes| repetir::otra(otra, antes, hoy));
+    }
+
+    fn elegir_forma(&self, forma: i32) {
+        let hoy = reloj::ahora().dia;
+        let formas = self.repite().and_then(|r| repetir::formas(r, hoy));
+        if let (Some(formas), Ok(forma)) = (formas, usize::try_from(forma))
+            && let Some(repite) = formas.get(forma)
+        {
+            self.repetir(*repite);
+        }
+    }
+
+    /// Se tocó el − o el + de una línea.
+    fn mover(&self, indice: i32, mas: bool) {
+        let paso = usize::try_from(indice)
+            .ok()
+            .and_then(|indice| self.0.pasos.borrow().get(indice).cloned());
+        let queda = paso.and_then(|paso| if mas { paso.mas } else { paso.menos });
+        if let Some(repite) = queda {
+            self.repetir(repite);
         }
     }
 
@@ -333,7 +458,10 @@ impl Rutinas {
         let i = &*self.0;
         i.hora.set(None);
         if i.nueva.take().is_none() {
-            i.nueva.set(Some(DiasSemana::TODOS));
+            let todos = Repeticion::from(DiasSemana::TODOS);
+            i.nueva.set(Some(todos));
+            i.elegido.set(Elegido::de(todos));
+            i.eligiendo.set(false);
             i.abierta.set(None);
             self.con_datos(|datos| datos.set_nombre_nuevo(SharedString::default()));
         }
@@ -342,15 +470,9 @@ impl Rutinas {
 
     fn cancelar(&self) {
         self.0.nueva.set(None);
+        self.0.eligiendo.set(false);
         self.0.hora.set(None);
         self.0.ctx.refrescar();
-    }
-
-    fn elegir_atajo(&self, atajo: i32) {
-        if let Some(dias) = usize::try_from(atajo).ok().and_then(|a| ATAJOS.get(a)) {
-            self.0.nueva.set(Some(*dias));
-            self.0.ctx.refrescar();
-        }
     }
 
     fn crear(&self) {
@@ -361,7 +483,7 @@ impl Rutinas {
                 nombre = datos.get_nombre_nuevo();
             }
         });
-        let Some(dias) = i.nueva.get().filter(|_| !nombre.is_empty()) else {
+        let Some(repite) = i.nueva.get().filter(|_| !nombre.is_empty()) else {
             return;
         };
         let hora = match i.hora.get().map(leer) {
@@ -370,7 +492,7 @@ impl Rutinas {
         };
         let creada = i
             .ctx
-            .cambiar(|almacen, ahora| almacen.crear_rutina(&nombre, dias, hora, ahora));
+            .cambiar(|almacen, ahora| almacen.crear_rutina(&nombre, repite, hora, ahora));
         if let Some((_, cambio)) = creada {
             i.atras.set(0);
             self.cancelar();
@@ -381,9 +503,10 @@ impl Rutinas {
 
     fn escapar(&self) {
         let i = &*self.0;
+        // De a una cosa: el menú, la hora a medias y la rutina.
         if i.nueva.take().is_some() {
             i.hora.set(None);
-        } else if i.hora.take().is_none() {
+        } else if !i.eligiendo.take() && i.hora.take().is_none() {
             i.abierta.set(None);
         }
         i.ctx.refrescar();
@@ -400,19 +523,24 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
         ultimo: Cell::default(),
         hora: Cell::default(),
         nueva: Cell::default(),
+        elegido: Cell::new(Elegido::de(DiasSemana::TODOS.into())),
+        eligiendo: Cell::default(),
+        pasos: RefCell::default(),
         rutinas: RefCell::default(),
         dias: Rc::default(),
         filas: Rc::default(),
         marcas: Rc::default(),
         sus_dias: Rc::default(),
-        dias_nuevos: Rc::default(),
+        letras: Rc::default(),
+        lineas: Rc::default(),
     }));
     let datos = ventana.global::<DatosRutinas>();
     datos.set_dias(ModelRc::from(rutinas.0.dias.clone()));
     datos.set_filas(ModelRc::from(rutinas.0.filas.clone()));
     datos.set_marcas(ModelRc::from(rutinas.0.marcas.clone()));
     datos.set_sus_dias(ModelRc::from(rutinas.0.sus_dias.clone()));
-    datos.set_dias_nuevos(ModelRc::from(rutinas.0.dias_nuevos.clone()));
+    datos.set_letras(ModelRc::from(rutinas.0.letras.clone()));
+    datos.set_pasos(ModelRc::from(rutinas.0.lineas.clone()));
 
     // Salir con una hora a medias también la guarda, y cerrar la app.
     let r = rutinas.clone();
@@ -476,7 +604,18 @@ pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
     let c = ctx.clone();
     datos.on_nombrar(move || c.refrescar());
     let r = rutinas.clone();
-    datos.on_elegir_atajo(move |atajo| r.elegir_atajo(atajo));
+    datos.on_elegir_repeticion(move || {
+        r.dejar_hora();
+        r.elegir_repeticion();
+    });
+    let r = rutinas.clone();
+    datos.on_elegir_comun(move |cual| r.elegir_comun(cual));
+    let r = rutinas.clone();
+    datos.on_elegir_otra(move |cual| r.elegir_otra(cual));
+    let r = rutinas.clone();
+    datos.on_elegir_forma(move |cual| r.elegir_forma(cual));
+    let r = rutinas.clone();
+    datos.on_mover(move |linea, mas| r.mover(linea, mas));
     let r = rutinas.clone();
     datos.on_crear(move || r.crear());
     let r = rutinas.clone();
@@ -503,7 +642,7 @@ fn dia_tabla(dia: NaiveDate, hoy: NaiveDate) -> DiaTabla {
 
 fn fila(rutina: &Rutina, lugar: i32, ultimo: NaiveDate) -> FilaRutina {
     let hora = rutina.hora.map(formato::hora).unwrap_or_default();
-    let lado = format!("{hora} {}", cada(rutina.dias));
+    let lado = format!("{hora} {}", cada(rutina, ultimo));
     let (hechas, tocaban) = rutina.del_mes(ultimo);
     let cuenta = if tocaban == 0 {
         String::new()
@@ -519,9 +658,10 @@ fn fila(rutina: &Rutina, lugar: i32, ultimo: NaiveDate) -> FilaRutina {
     }
 }
 
-fn marca(rutina: &Rutina, dia: NaiveDate) -> DiaRutina {
-    let toca = rutina.toca(dia);
-    let hecha = toca && rutina.hecha(dia);
+fn marca(rutina: &Rutina, dia: NaiveDate, hoy: NaiveDate) -> DiaRutina {
+    let hecha = rutina.hecha(dia);
+    // Lo hecho se ve aunque ya no sea uno de sus días.
+    let toca = hecha || rutina.toca(dia);
     let nombre = if toca {
         format!("{}, {}", rutina.nombre, dicho(dia, hecha))
     } else {
@@ -531,6 +671,7 @@ fn marca(rutina: &Rutina, dia: NaiveDate) -> DiaRutina {
     DiaRutina {
         toca,
         hecha,
+        libre: toca && rutina.estado(dia, hoy) == EstadoDia::NoToca,
         nombre: nombre.into(),
     }
 }
@@ -539,6 +680,15 @@ fn marca(rutina: &Rutina, dia: NaiveDate) -> DiaRutina {
 fn dicho(dia: NaiveDate, hecha: bool) -> String {
     let como = if hecha { "hecha" } else { "sin hacer" };
     format!("{}: {como}", formato::largo(dia).to_lowercase())
+}
+
+fn linea(paso: &Paso) -> PasoRutina {
+    PasoRutina {
+        texto: paso.texto.into(),
+        valor: paso.valor.as_str().into(),
+        menos: paso.menos.is_some(),
+        mas: paso.mas.is_some(),
+    }
 }
 
 fn elegibles(dias: DiasSemana) -> impl Iterator<Item = DiaElegible> {

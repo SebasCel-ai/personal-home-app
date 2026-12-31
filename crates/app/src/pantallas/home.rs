@@ -25,6 +25,7 @@ use nucleo::{
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
+use super::rutinas_frase::al_lado;
 use crate::{
     DatosHome, DiaHome, FilaHome, NombreDia, RutinaHome, SubtareaHome, SugerenciaHome,
     VentanaPrincipal,
@@ -475,7 +476,7 @@ fn en_proceso(id: Id, datos: &Datos) -> Option<FilaHome> {
     if let Some(rutina) = datos.rutina(id) {
         return Some(FilaHome {
             elegida,
-            lado: rutina.hora.map(formato::hora).unwrap_or_default().into(),
+            lado: al_lado(rutina, datos.hoy).into(),
             ..fila(id, &rutina.nombre)
         });
     }

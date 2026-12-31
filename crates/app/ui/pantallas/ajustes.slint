@@ -1,10 +1,10 @@
 import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Cabecera, Campo, Chico, Consejo, Mono, Panel, Pantalla, Primario, Redondo, Texto } from "../componentes.slint";
+import { Cabecera, Campo, Chico, Consejo, Mono, Panel, Pantalla, Primario, Texto } from "../componentes.slint";
 import { ZonaVentana } from "../marco.slint";
 import { DatosAjustes, SitioAjustes } from "ajustes_datos.slint";
-import { OpcionJusta } from "rutinas_campos.slint";
+import { OpcionJusta, Paso } from "rutinas_campos.slint";
 
 component TituloAjuste inherits VerticalLayout {
     in property <string> texto;
@@ -48,20 +48,6 @@ component FilaAjuste inherits HorizontalLayout {
         accessible-role: text;
     }
     @children
-}
-
-component Paso inherits Redondo {
-    in property <string> signo;
-
-    lado: 34px;
-    opacity: root.activo ? 1 : 0.3;
-    Texto {
-        x: (parent.width - self.width) / 2 + 0.4px;
-        y: (parent.height - self.height) / 2 - Tema.sube;
-        text: root.signo;
-        font-size: 14px;
-        accessible-role: none;
-    }
 }
 
 component Contador inherits FilaAjuste {

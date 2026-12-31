@@ -8,6 +8,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::{
     DatosLateral, RutinaLateral, VentanaPrincipal, contexto::Contexto, formato, modelos::igualar,
+    pantallas::rutinas_frase::al_lado,
 };
 
 const DIAS: u64 = 42;
@@ -59,7 +60,7 @@ fn fila(rutina: &Rutina, hoy: NaiveDate) -> RutinaLateral {
         id: rutina.id.to_string().into(),
         nombre: rutina.nombre.as_str().into(),
         inicial: rutina.nombre.chars().take(1).collect::<String>().into(),
-        hora: rutina.hora.map(formato::hora).unwrap_or_default().into(),
+        hora: al_lado(rutina, hoy).into(),
         hecha,
         empezable: !hecha && rutina.hora.is_none() && !rutina.en_proceso(hoy),
         libres: puntos(EstadoDia::NoToca, 1.2).into(),

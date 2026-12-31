@@ -1,10 +1,25 @@
 import { Movimiento, Tema } from "../tema.slint";
-import { Mono, Opcion, Pulsable } from "../componentes.slint";
+import { Mono, Opcion, Pulsable, Redondo, Texto } from "../componentes.slint";
 import { DatosRutinas, DiaElegible } from "rutinas_datos.slint";
 
 // Slint redondea hacia arriba el ancho de cada texto: en fila se nota.
 export component OpcionJusta inherits Opcion {
     width: max(30px, self.preferred-width - 0.6px);
+}
+
+// El − o el + de algo que se cuenta.
+export component Paso inherits Redondo {
+    in property <string> signo;
+
+    lado: 34px;
+    opacity: root.activo ? 1 : 0.3;
+    Texto {
+        x: (parent.width - self.width) / 2 + 0.4px;
+        y: (parent.height - self.height) / 2 - Tema.sube;
+        text: root.signo;
+        font-size: 14px;
+        accessible-role: none;
+    }
 }
 
 // Un día de la semana que se prende o se apaga.
