@@ -151,6 +151,35 @@ fn unir(l: &mut Libreta, id: Id, madre: Option<Id>) -> Resultado<()> {
     cambiar(l, id, &valores)
 }
 
+/// Deja una subtarea como una tarea más, con sus subtareas. Todas suben un nivel:
+/// sus casillas pueden volverse subtareas.
+fn quedar_aparte(l: &mut Libreta, id: Id) -> Resultado<()> {
+    unir(l, id, None)?;
+    sincronia::leer_casillas(l, id)?;
+    for hija in hijas(l.conexion, id)? {
+        sincronia::leer_casillas(l, hija.id)?;
+    }
+    Ok(())
+}
+
+/// Una tarea con las subtareas que nacieron de los textos, a cualquier nivel, y
+/// las que solo están unidas a alguna de ellas.
+fn lo_suyo(conexion: &Connection, id: Id) -> Resultado<(Vec<Elemento>, Vec<Id>)> {
+    let mut suyas = vec![uno(conexion, id)?];
+    let mut unidas = Vec::new();
+    let mut i = 0;
+    while let Some(madre) = suyas.get(i).map(|e| e.id) {
+        for hija in hijas(conexion, madre)? {
+            match hija.hoja {
+                Some(_) => suyas.push(hija),
+                None => unidas.push(hija.id),
+            }
+        }
+        i += 1;
+    }
+    Ok((suyas, unidas))
+}
+
 pub(super) fn cambiar(l: &mut Libreta, id: Id, valores: &[(&str, &dyn ToSql)]) -> Resultado<()> {
     l.cambiar("elementos", id, valores)
 }
@@ -565,13 +594,7 @@ impl Almacen {
                 return Ok(());
             }
             sincronia::arrancar(l, &tarea)?;
-            unir(l, id, None)?;
-            sincronia::leer_casillas(l, id)?;
-            // Las suyas también suben un nivel: ahora pueden llevar otras.
-            for hija in hijas(l.conexion, id)? {
-                sincronia::leer_casillas(l, hija.id)?;
-            }
-            Ok(())
+            quedar_aparte(l, id)
         })
     }
 
@@ -611,15 +634,12 @@ impl Almacen {
                     tarea.titulo
                 )));
             }
-            let unidas = descendientes(l.conexion, id)?;
-            for (_, unida) in unidas.iter().filter(|(_, e)| e.hoja.is_none()) {
-                unir(l, unida.id, None)?;
+            let (suyas, unidas) = lo_suyo(l.conexion, id)?;
+            for unida in unidas {
+                quedar_aparte(l, unida)?;
             }
-            let suyas = descendientes(l.conexion, id)?.into_iter().map(|(_, e)| e);
-            for suya in std::iter::once(tarea).chain(suyas) {
-                if suya.estado == Estado::Proceso {
-                    curso::soltar(l, suya.id)?;
-                }
+            for suya in suyas.iter().filter(|e| e.estado == Estado::Proceso) {
+                curso::soltar(l, suya.id)?;
             }
             cambiar(l, id, &[("es_nota", &true)])
         })
@@ -641,15 +661,17 @@ impl Almacen {
         Ok(())
     }
 
-    /// Borra la tarea o la nota, con sus subtareas.
+    /// Borra la tarea o la nota, con las subtareas que nacieron de su texto. Las
+    /// unidas no eran suyas, solo parte de ella: quedan aparte, con lo que tienen.
     pub fn borrar(&mut self, id: Id, ahora: &Momento) -> Resultado<Deshacer> {
         self.solo(ahora, |l| {
-            let elemento = uno(l.conexion, id)?;
-            let mut suyas = vec![elemento];
-            suyas.extend(descendientes(l.conexion, id)?.into_iter().map(|(_, e)| e));
+            let (suyas, unidas) = lo_suyo(l.conexion, id)?;
             sincronia::quitar_lineas(l, &suyas)?;
             for suya in &suyas {
                 cambiar(l, suya.id, &[("borrado", &true)])?;
+            }
+            for unida in unidas {
+                quedar_aparte(l, unida)?;
             }
             Ok(())
         })

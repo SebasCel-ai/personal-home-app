@@ -551,7 +551,9 @@ fn borrar_una_con_subtareas_y_volver_nota_llegan_hasta_abajo() {
     a.deshacer(&cambio, &hoy()).unwrap();
     assert_eq!(a.elementos().unwrap(), antes);
     let cambio = a.borrar(id, &hoy()).unwrap();
-    assert!(a.elementos().unwrap().is_empty());
+    let quedan = a.elementos().unwrap();
+    let quedan: Vec<_> = quedan.iter().map(|e| e.titulo.as_str()).collect();
+    assert_eq!(quedan, ["Parches", "Unir"], "solo se va lo de su texto");
     a.deshacer(&cambio, &hoy()).unwrap();
     assert_eq!(a.elementos().unwrap(), antes);
 
@@ -571,6 +573,64 @@ fn borrar_una_con_subtareas_y_volver_nota_llegan_hasta_abajo() {
     a.volver_tarea(id, Detalles::default(), &hoy()).unwrap();
     assert_eq!(arbol(&a, id).len(), 3);
     cuadra(&a, id);
+}
+
+#[test]
+fn borrar_la_de_arriba_deja_aparte_las_unidas() {
+    let mut a = almacen();
+    let casa = a.crear_carpeta("Casa", None, &hoy()).unwrap().0;
+    let madre = con_texto(
+        &mut a,
+        "Versión",
+        "- [ ] Publicar\n  - [ ] Notas\n- [x] Probar",
+    );
+    let publicar = buscar(&a, "Publicar");
+    // Una con nota y subtareas unida a la de arriba, y otra a una de su texto.
+    let parches = con_texto(&mut a, "Parches", "Con *calma*.\n- [ ] Unir\n- [x] Cursor");
+    a.abrir_nota(parches, &hoy()).unwrap();
+    a.poner_carpeta(parches, Some(casa), &hoy()).unwrap();
+    a.poner_fecha(parches, Fecha::Entrega(dia(2)), &hoy())
+        .unwrap();
+    a.tomar(parches, &hoy()).unwrap();
+    let sueltas = a.elementos().unwrap();
+    a.meter(parches, madre, &hoy()).unwrap();
+    // En el último nivel, su casilla es solo una casilla.
+    let guion = tarea(&mut a, "Guion");
+    a.guardar_texto(guion, "Tres actos.", &hoy()).unwrap();
+    a.meter(guion, publicar, &hoy()).unwrap();
+    a.guardar_texto(guion, "Tres actos.\n- [ ] Final", &hoy())
+        .unwrap();
+    let antes = a.elementos().unwrap();
+
+    let cambio = a.borrar(madre, &hoy()).unwrap();
+    let quedan = a.elementos().unwrap();
+    for se_va in ["Versión", "Publicar", "Notas", "Probar"] {
+        assert!(quedan.iter().all(|e| e.titulo != se_va), "sigue {se_va}");
+    }
+    // Igual que antes de unirla: su nota, su carpeta, su fecha y su estado.
+    for id in [parches, buscar(&a, "Unir"), buscar(&a, "Cursor")] {
+        let de = |lista: &[nucleo::Elemento]| lista.iter().find(|e| e.id == id).cloned();
+        assert_eq!(de(&quedan), de(&sueltas));
+    }
+    assert!(reglas::notas(&quedan).any(|e| e.id == parches));
+    assert_eq!(a.en_proceso(&hoy()).unwrap().len(), 1);
+    // La que estaba en el último nivel sube, y su casilla ya es subtarea.
+    assert_eq!(a.elemento(guion).unwrap().padre, None);
+    assert_eq!(titulos(&a, guion), ["Final"]);
+    cuadra(&a, guion);
+    cuadra(&a, parches);
+
+    // Un solo Deshacer devuelve todo, también de quién era parte cada una.
+    a.deshacer(&cambio, &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap(), antes);
+    cuadra(&a, madre);
+
+    // Una unida a otra unida no se separa de ella.
+    a.sacar(guion, &hoy()).unwrap();
+    let suelta = tarea(&mut a, "Suelta");
+    a.meter(suelta, parches, &hoy()).unwrap();
+    a.borrar(madre, &hoy()).unwrap();
+    assert_eq!(a.elemento(suelta).unwrap().padre, Some(parches));
 }
 
 #[test]
@@ -613,7 +673,15 @@ fn siempre_cuadra() {
                 (0, Some(una)) => drop(a.cambiar_estado(una, Estado::Hecha, &hoy()).unwrap()),
                 (1, Some(una)) => drop(a.cambiar_estado(una, Estado::Pendiente, &hoy()).unwrap()),
                 (2, Some(una)) => drop(a.renombrar(una, &format!("T{paso}"), &hoy()).unwrap()),
-                (3, Some(una)) => drop(a.borrar(una, &hoy()).unwrap()),
+                (3, Some(una)) => {
+                    a.borrar(una, &hoy()).unwrap();
+                    // Las unidas nunca se van con otra.
+                    let quedan = a.elementos().unwrap();
+                    let unidas = elementos.iter().filter(|e| e.padre.is_some());
+                    for e in unidas.filter(|e| e.hoja.is_none() && e.id != una) {
+                        assert!(quedan.iter().any(|otra| otra.id == e.id));
+                    }
+                }
                 (4, _) => drop(a.crear_subtarea(id, &format!("N{paso}"), &hoy()).unwrap()),
                 // En el último nivel no se puede, y no cambia nada.
                 (9, Some(una)) => drop(a.crear_subtarea(una, &format!("S{paso}"), &hoy())),
