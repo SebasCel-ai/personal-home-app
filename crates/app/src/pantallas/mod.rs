@@ -6,6 +6,7 @@ mod notas;
 mod notas_lista;
 #[cfg(test)]
 mod notas_pruebas;
+mod notas_subtareas;
 mod pomodoro;
 mod proyectos;
 mod rutinas;

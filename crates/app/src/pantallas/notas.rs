@@ -9,20 +9,23 @@ use std::{
 
 use chrono::{Datelike, Local};
 use nucleo::{
-    Almacen, Detalles, Elemento, Id, Momento, Resultado, carpetas::Carpeta, elementos::reglas,
+    Almacen, Detalles, Elemento, Id, Momento, Proyecto, Resultado, carpetas::Carpeta,
+    elementos::reglas,
 };
 use slint::{
     ComponentHandle, DataTransfer, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak,
 };
 
 use super::{
-    notas_lista::{Lista, Nombrando, camino, nombre_de},
-    tareas_selector::{self, Cambio, Campo, Selectores, piezas},
+    notas_lista::{Lista, Nombrando, donde_sale, nombre_de},
+    notas_subtareas::{self, corto},
+    tareas_selector::{self, Cambio, Campo, Selectores, nombre_proyecto, piezas},
+    tareas_tarjeta::{alternar, cuenta_de},
     texto,
 };
 use crate::{
     DatosNotas, FilaNotas, HalladaNotas, Navegacion, OpcionMenu, PideNotas, PiezaNotas, Seccion,
-    TituloNotas, VentanaPrincipal,
+    SubtareaNotas, TituloNotas, VentanaPrincipal,
     contexto::{Contexto, Escrito},
     formato,
     modelos::igualar,
@@ -40,6 +43,14 @@ const ESPERA_BUSCAR: Duration = Duration::from_millis(120);
 /// Lo que viaja al arrastrar una nota.
 struct Llevada(SharedString);
 
+/// Dónde se suelta.
+enum Destino {
+    Carpeta(Id),
+    Proyecto(Id),
+    /// Donde no hay nada: sale de donde esté.
+    Afuera,
+}
+
 #[derive(Clone)]
 struct Notas(Rc<Interior>);
 
@@ -49,7 +60,8 @@ struct Interior {
     selectores: Selectores,
     papeles: Papeles,
     abierta: Cell<Option<Id>>,
-    /// Las carpetas que muestran lo de adentro. Nada antes de la primera visita.
+    /// Las carpetas y los proyectos que muestran lo de adentro. Nada antes de la
+    /// primera visita.
     carpetas: RefCell<Option<HashSet<Id>>>,
     nombrando: Cell<Option<Nombrando>>,
     /// El título que se mostró, para no pisar lo que se está escribiendo.
@@ -70,6 +82,7 @@ struct Modelos {
     carpetas: Rc<VecModel<OpcionMenu>>,
     piezas: Rc<VecModel<PiezaNotas>>,
     piezas_tarea: Rc<VecModel<PiezaNotas>>,
+    subtareas: Rc<VecModel<SubtareaNotas>>,
     indice: Rc<VecModel<TituloNotas>>,
 }
 
@@ -102,7 +115,9 @@ impl Notas {
         self.cerrar_menus();
         self.0.titulo.take();
         self.0.escribiendo.set(false);
-        self.0.abierta.set(id);
+        if self.0.abierta.replace(id) != id {
+            self.con_datos(|datos| datos.set_subtarea_nueva(SharedString::default()));
+        }
     }
 
     // Lo que se ve
@@ -119,6 +134,7 @@ impl Notas {
         }
         let elementos = almacen.elementos()?;
         let carpetas = almacen.carpetas()?;
+        let proyectos = almacen.proyectos()?;
         let datos = ventana.global::<DatosNotas>();
         let nota = self.0.abierta.get();
         let nota = nota.and_then(|id| elementos.iter().find(|e| e.id == id));
@@ -126,17 +142,24 @@ impl Notas {
             // Se borró en otra parte.
             self.poner(None);
         }
-        self.pintar_lista(&datos, &elementos, &carpetas);
+        self.pintar_lista(&datos, &elementos, &carpetas, &proyectos);
         self.pintar_halladas(&datos, almacen)?;
         if let Some(nota) = nota {
-            self.pintar_nota(&datos, almacen, nota, &carpetas, ahora)?;
+            self.pintar_nota(&datos, nota, &carpetas, &proyectos, ahora);
+            self.pintar_subtareas(&datos, nota, &elementos, &proyectos, ahora);
         }
         datos.set_volviendo(self.0.volviendo.get().is_some());
         datos.set_abierta(texto(nota.map(|n| n.id)));
         Ok(())
     }
 
-    fn pintar_lista(&self, datos: &DatosNotas, elementos: &[Elemento], carpetas: &[Carpeta]) {
+    fn pintar_lista(
+        &self,
+        datos: &DatosNotas,
+        elementos: &[Elemento],
+        carpetas: &[Carpeta],
+        proyectos: &[Proyecto],
+    ) {
         let elegida = self.0.abierta.get();
         // La que se lee sale siempre, aunque solo sea una tarea.
         let sale =
@@ -145,6 +168,7 @@ impl Notas {
         let ninguna = HashSet::new();
         let (arbol, sueltas) = Lista {
             carpetas,
+            proyectos,
             notas: elementos.iter().filter(sale).collect(),
             abiertas: abiertas.as_ref().unwrap_or(&ninguna),
             nombrando: self.0.nombrando.get(),
@@ -174,11 +198,11 @@ impl Notas {
     fn pintar_nota(
         &self,
         datos: &DatosNotas,
-        almacen: &Almacen,
         nota: &Elemento,
         carpetas: &[Carpeta],
+        proyectos: &[Proyecto],
         ahora: &Momento,
-    ) -> Resultado<()> {
+    ) {
         let i = &*self.0;
         // Lo que se acaba de escribir ya está en el campo. Al guardarlo pueden
         // cambiar los espacios, y ponerlo de nuevo movería el cursor.
@@ -190,12 +214,9 @@ impl Notas {
             }
         }
         let carpeta = carpetas.iter().find(|c| Some(c.id) == nota.carpeta);
-        datos.set_carpeta(
-            carpeta
-                .map(|c| c.nombre.as_str())
-                .unwrap_or_default()
-                .into(),
-        );
+        let nombre = carpeta.map(|c| c.nombre.as_str()).unwrap_or_default();
+        datos.set_carpeta(nombre.into());
+        datos.set_carpeta_corta(corto(nombre).into());
         let opcion = |id: Option<Id>, nombre: &str| OpcionMenu {
             id: texto(id),
             nombre: nombre.into(),
@@ -213,13 +234,16 @@ impl Notas {
         let mes = formato::mes(dia).to_lowercase();
         datos.set_fecha(format!("{} {}", dia.day(), &mes[..3]).into());
 
-        let proyectos = almacen.proyectos()?;
         let ver = |campos: &[Campo], detalles: &Detalles| {
-            let piezas = piezas(campos, detalles, &proyectos, ahora.dia);
+            let piezas = piezas(campos, detalles, proyectos, ahora.dia);
             piezas.into_iter().map(|pieza| PiezaNotas {
+                texto: if pieza.campo == "proyecto" {
+                    corto(&pieza.texto).into()
+                } else {
+                    pieza.texto
+                },
                 campo: pieza.campo,
                 nombre: pieza.nombre,
-                texto: pieza.texto,
                 vacia: pieza.vacia,
                 puntos: pieza.puntos,
             })
@@ -252,13 +276,37 @@ impl Notas {
             grande: titulo.nivel < 3,
         });
         igualar(&i.modelos.indice, titulos);
-        Ok(())
+    }
+
+    fn pintar_subtareas(
+        &self,
+        datos: &DatosNotas,
+        nota: &Elemento,
+        elementos: &[Elemento],
+        proyectos: &[Proyecto],
+        ahora: &Momento,
+    ) {
+        let madre = elementos.iter().find(|e| Some(e.id) == nota.padre);
+        let madre = madre.map(|m| nombre_de(&m.titulo)).unwrap_or_default();
+        datos.set_madre(madre.into());
+        datos.set_madre_corta(corto(madre).into());
+        let lleva = notas_subtareas::lleva(nota, elementos);
+        let (filas, cuenta) = if lleva {
+            let filas = notas_subtareas::filas(nota, elementos, proyectos, ahora.dia);
+            (filas, cuenta_de(elementos, nota.id))
+        } else {
+            Default::default()
+        };
+        igualar(&self.0.modelos.subtareas, filas);
+        datos.set_cuenta(cuenta.into());
+        datos.set_lleva_subtareas(lleva);
     }
 
     // Notas
 
     fn llegar(&self, id: Option<Id>) {
         let i = &*self.0;
+        self.agregar_subtarea();
         i.nombrando.take();
         let actual = i.abierta.get();
         let leido = i.ctx.leer(|almacen, _| {
@@ -267,13 +315,16 @@ impl Notas {
             let primera = || reglas::notas(&elementos).find(|e| e.es_nota).map(|e| e.id);
             let abre = id.or(actual.filter(existe)).or_else(primera);
             let nota = elementos.iter().find(|e| Some(e.id) == abre);
-            let carpeta = nota.and_then(|nota| nota.carpeta);
-            Ok((abre, camino(&almacen.carpetas()?, carpeta)))
+            let carpetas = almacen.carpetas()?;
+            let camino = nota.map(|nota| donde_sale(&carpetas, nota));
+            Ok((abre, camino.unwrap_or_default()))
         });
         let Some((abre, camino)) = leido else { return };
-        i.carpetas
-            .borrow_mut()
-            .get_or_insert_with(|| camino.into_iter().collect());
+        // Si se llega a una nota, que se vea en la lista. Al volver, se
+        // recuerda lo que estaba abierto.
+        if id.is_some() || i.carpetas.borrow().is_none() {
+            self.abrir_carpetas(camino);
+        }
         self.poner(abre);
         if id.is_some() {
             self.con_datos(|datos| {
@@ -285,6 +336,7 @@ impl Notas {
 
     fn abrir(&self, id: Id) {
         self.terminar_nombre();
+        self.agregar_subtarea();
         self.poner(Some(id));
         self.con_datos(|datos| {
             datos.set_viendo_lista(false);
@@ -294,15 +346,16 @@ impl Notas {
         self.0.ctx.refrescar();
     }
 
-    fn nueva(&self, carpeta: Option<Id>) {
+    fn nueva(&self, carpeta: Option<Id>, proyecto: Option<Id>) {
         self.terminar_nombre();
+        self.agregar_subtarea();
         let creada = self.0.ctx.cambiar(|almacen, ahora| {
             // Las que quedaron vacías no se conservan.
             almacen.borrar_vacias(None, ahora)?;
-            Ok(almacen.crear_nota("", carpeta, None, ahora)?.0)
+            Ok(almacen.crear_nota("", carpeta, proyecto, ahora)?.0)
         });
         if let Some(id) = creada {
-            self.abrir_carpetas(carpeta);
+            self.abrir_carpetas(carpeta.or(proyecto));
             self.abrir(id);
             self.pedir(PideNotas::Titulo);
         }
@@ -343,22 +396,48 @@ impl Notas {
         });
     }
 
-    fn mover(&self, id: Id, carpeta: Option<Id>) {
+    fn mover(&self, id: Id, destino: Destino) {
         let ctx = &self.0.ctx;
         let cambio = ctx.cambiar(|almacen, ahora| {
-            if almacen.elemento(id)?.carpeta == carpeta {
-                return Ok(None);
-            }
+            let nota = almacen.elemento(id)?;
             let carpetas = almacen.carpetas()?;
-            let nombre = carpetas.into_iter().find(|c| Some(c.id) == carpeta);
-            let cambio = almacen.poner_carpeta(id, carpeta, ahora)?;
-            Ok(Some((nombre.map(|c| c.nombre), cambio)))
+            let proyectos = almacen.proyectos()?;
+            let carpeta = |id| carpetas.iter().find(|c| Some(c.id) == id);
+            let proyecto = |id| proyectos.iter().find(|p| Some(p.id) == id);
+            let en_carpeta = carpeta(nota.carpeta).is_some();
+            // Sin carpeta sale en su proyecto.
+            let suyo = proyecto(nota.proyecto);
+            Ok(match destino {
+                Destino::Carpeta(a) if nota.carpeta != Some(a) => {
+                    let nombre = carpeta(Some(a)).map(|c| c.nombre.as_str());
+                    let dice = format!("Quedó en {}", nombre.unwrap_or_default());
+                    Some((dice, almacen.poner_carpeta(id, Some(a), ahora)?))
+                }
+                Destino::Proyecto(a) if en_carpeta || nota.proyecto != Some(a) => {
+                    let nombre = proyecto(Some(a)).map(nombre_proyecto);
+                    let cambio = almacen.poner_carpeta(id, None, ahora)?;
+                    let cambio = cambio.y(almacen.poner_proyecto(id, Some(a), ahora)?);
+                    Some((format!("Quedó en {}", nombre.unwrap_or_default()), cambio))
+                }
+                Destino::Afuera if en_carpeta => {
+                    let dice = match suyo {
+                        Some(proyecto) => format!("Quedó en {}", nombre_proyecto(proyecto)),
+                        None => "Quedó fuera de la carpeta".into(),
+                    };
+                    self.abrir_carpetas(suyo.map(|p| p.id));
+                    Some((dice, almacen.poner_carpeta(id, None, ahora)?))
+                }
+                Destino::Afuera => match suyo {
+                    Some(proyecto) => Some((
+                        format!("Quedó fuera de {}", nombre_proyecto(proyecto)),
+                        almacen.poner_proyecto(id, None, ahora)?,
+                    )),
+                    None => None,
+                },
+                _ => None,
+            })
         });
-        if let Some((nombre, cambio)) = cambio.flatten() {
-            let dice = match nombre {
-                Some(nombre) => format!("Quedó en {nombre}"),
-                None => "Quedó fuera de la carpeta".into(),
-            };
+        if let Some((dice, cambio)) = cambio.flatten() {
             ctx.avisar_deshacer(dice, cambio);
         }
     }
@@ -371,6 +450,7 @@ impl Notas {
             let Some(nota) = nota else { return };
             let ya = self.0.volviendo.get().is_some();
             self.cerrar_menus();
+            self.agregar_subtarea();
             if nota.es_nota {
                 self.0.volviendo.set((!ya).then(|| detalles(&nota)));
                 ctx.refrescar();
@@ -390,25 +470,71 @@ impl Notas {
             };
             let dicho = ctx.cambiar(|almacen, ahora| {
                 almacen.volver_tarea(id, detalles, ahora)?;
-                Ok(formato::dicho(almacen.elemento(id)?.fecha, ahora.dia))
+                let cuando = formato::dicho(almacen.elemento(id)?.fecha, ahora.dia);
+                Ok(match reglas::arbol(&almacen.elementos()?, id).len() {
+                    0 => format!("Ya es una tarea, {cuando}"),
+                    n => {
+                        let suyas = notas_subtareas::cuantas(n);
+                        format!("Ya es una tarea con {suyas}, {cuando}")
+                    }
+                })
             });
             if let Some(dicho) = dicho {
                 self.cerrar_menus();
-                ctx.refrescar();
+                self.que_se_vea(id);
                 let c = ctx.clone();
-                ctx.avisar_ver(format!("Ya es una tarea, {dicho}"), move || {
+                ctx.avisar_ver(dicho, move || {
                     c.ir(Seccion::Tareas, Some(id));
                 });
             }
         });
     }
 
-    // Carpetas
+    // Subtareas
 
-    /// Muestra lo de adentro de esa carpeta. Hay que refrescar después.
-    fn abrir_carpetas(&self, id: Option<Id>) {
+    /// Agrega la que se estaba escribiendo, si tiene algo.
+    fn agregar_subtarea(&self) {
+        let mut titulo = SharedString::default();
+        self.con_datos(|datos| {
+            titulo = datos.get_subtarea_nueva();
+            datos.set_subtarea_nueva(SharedString::default());
+        });
+        if titulo.trim().is_empty() {
+            return;
+        }
+        self.con(|ctx, id| {
+            let creada = ctx.cambiar(|almacen, ahora| almacen.crear_subtarea(id, &titulo, ahora));
+            if creada.is_none() {
+                self.con_datos(|datos| datos.set_subtarea_nueva(titulo));
+            }
+        });
+    }
+
+    fn abrir_madre(&self) {
+        self.con(|ctx, id| {
+            let madre = ctx.leer(|almacen, _| Ok(almacen.elemento(id)?.padre));
+            if let Some(madre) = madre.flatten() {
+                self.abrir(madre);
+                self.que_se_vea(madre);
+            }
+        });
+    }
+
+    // Carpetas y proyectos
+
+    /// Muestra lo de adentro. Hay que refrescar después.
+    fn abrir_carpetas(&self, ids: impl IntoIterator<Item = Id>) {
         let mut abiertas = self.0.carpetas.borrow_mut();
-        abiertas.get_or_insert_default().extend(id);
+        abiertas.get_or_insert_default().extend(ids);
+    }
+
+    /// Abre lo que haga falta para ver una nota en la lista, y refresca.
+    fn que_se_vea(&self, id: Id) {
+        let ctx = &self.0.ctx;
+        let camino =
+            ctx.leer(|almacen, _| Ok(donde_sale(&almacen.carpetas()?, &almacen.elemento(id)?)));
+        self.abrir_carpetas(camino.into_iter().flatten());
+        ctx.refrescar();
     }
 
     fn alternar_carpeta(&self, id: Id) {
@@ -489,6 +615,7 @@ impl Notas {
         self.cerrar_menus();
         self.con(|ctx, id| {
             ctx.cambiar(|almacen, ahora| almacen.poner_carpeta(id, carpeta, ahora));
+            self.que_se_vea(id);
         });
     }
 
@@ -507,7 +634,6 @@ impl Notas {
             }
         });
         if id.is_some() {
-            self.abrir_carpetas(id);
             self.elegir_carpeta(id);
         }
     }
@@ -585,12 +711,27 @@ pub fn conectar(
     datos.set_carpetas(ModelRc::from(modelos.carpetas.clone()));
     datos.set_piezas(ModelRc::from(modelos.piezas.clone()));
     datos.set_piezas_tarea(ModelRc::from(modelos.piezas_tarea.clone()));
+    datos.set_subtareas(ModelRc::from(modelos.subtareas.clone()));
     datos.set_indice(ModelRc::from(modelos.indice.clone()));
 
     let n = notas.clone();
     ctx.al_llegar(Seccion::Notas, move |_, id| n.llegar(id));
+    // Salir con una subtarea a medias también la agrega, y cerrar la app.
+    for seccion in [
+        Seccion::Home,
+        Seccion::Tareas,
+        Seccion::Proyectos,
+        Seccion::Rutinas,
+        Seccion::Ajustes,
+    ] {
+        let n = notas.clone();
+        ctx.al_llegar(seccion, move |_, _| n.agregar_subtarea());
+    }
     let n = notas.clone();
-    ctx.al_cerrar(move || n.terminar_nombre());
+    ctx.al_cerrar(move || {
+        n.terminar_nombre();
+        n.agregar_subtarea();
+    });
     let n = notas.clone();
     ctx.al_refrescar(move |ventana, almacen, ahora| n.pintar(ventana, almacen, ahora));
     conectar_selectores(&notas);
@@ -616,7 +757,11 @@ pub fn conectar(
             });
         };
     }
-    con_id!(on_nueva_nota, |n, id| n.nueva(id));
+    con_id!(on_nueva_nota, |n, id| n.nueva(id, None));
+    con_id!(on_nueva_nota_en_proyecto, |n, id| n.nueva(None, id));
+    con_id!(on_marcar_subtarea, |n, id| if let Some(id) = id {
+        alternar(&n.0.ctx, id)
+    });
     con_id!(on_nueva_carpeta, |n, id| n.nombrar(Nombrando::Nueva(id)));
     con_id!(on_elegir_carpeta, |n, id| n.elegir_carpeta(id));
     con_id!(on_abrir, |n, id| if let Some(id) = id {
@@ -634,7 +779,14 @@ pub fn conectar(
     let n = notas.clone();
     datos.on_mover(move |id, carpeta| {
         if let Ok(id) = id.parse() {
-            n.mover(id, carpeta.parse().ok());
+            let carpeta = carpeta.parse().ok();
+            n.mover(id, carpeta.map_or(Destino::Afuera, Destino::Carpeta));
+        }
+    });
+    let n = notas.clone();
+    datos.on_mover_a_proyecto(move |id, proyecto| {
+        if let (Ok(id), Ok(proyecto)) = (id.parse(), proyecto.parse()) {
+            n.mover(id, Destino::Proyecto(proyecto));
         }
     });
     let n = notas.clone();
@@ -674,6 +826,8 @@ pub fn conectar(
         on_prender => prender,
         on_volver_tarea => volver_tarea,
         on_escapar => escapar,
+        on_abrir_madre => abrir_madre,
+        on_agregar_subtarea => agregar_subtarea,
     );
 }
 
@@ -690,6 +844,7 @@ fn conectar_selectores(notas: &Notas) {
             m.con(|ctx, id| {
                 if let Cambio::Proyecto(proyecto) = cambio {
                     ctx.cambiar(|almacen, ahora| almacen.poner_proyecto(id, proyecto, ahora));
+                    m.que_se_vea(id);
                 }
             });
         },

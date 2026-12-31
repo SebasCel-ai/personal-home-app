@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
 import { Campo, Chico, Consejo, Mono, Panel, Pulsable, Texto } from "../componentes.slint";
+import { Navegacion, Seccion } from "../navegacion.slint";
 import { DatosNotas, FilaNotas, HalladaNotas, PideNotas, QueFilaNotas } from "notas_datos.slint";
 
 export global DibujosNotas {
@@ -79,11 +80,13 @@ component Ramas inherits Rectangle {
 }
 
 component IconoCarpeta inherits Icono {
+    in property <bool> de-proyecto;
+
     width: 15px;
     caja-ancho: 15;
     caja-alto: 13;
     grosor: 1.3;
-    dibujo: Iconos.carpeta;
+    dibujo: root.de-proyecto ? Iconos.proyecto : Iconos.carpeta;
 }
 
 component BotonObra inherits Pulsable {
@@ -111,13 +114,22 @@ component BotonObra inherits Pulsable {
     Tooltip { Consejo { texto: root.consejo; } }
 }
 
+// Una carpeta, o un proyecto con sus notas sin carpeta.
 component FilaCarpeta inherits PasaNota {
     in property <FilaNotas> fila;
+    property <bool> es-proyecto: root.fila.que == QueFilaNotas.proyecto;
     property <length> desde: root.fila.nivel * 22px;
-    property <bool> con-obra: rama.has-hover || nota.enfocado || quitar.enfocado;
+    property <bool> con-obra: rama.has-hover || nota.enfocado || root.quitando;
+    property <bool> quitando;
 
     recibe: true;
-    llega(id) => { DatosNotas.mover(id, root.fila.id); }
+    llega(id) => {
+        if (root.es-proyecto) {
+            DatosNotas.mover-a-proyecto(id, root.fila.id);
+        } else {
+            DatosNotas.mover(id, root.fila.id);
+        }
+    }
 
     rama := TouchArea {
         Chico {
@@ -171,19 +183,31 @@ component FilaCarpeta inherits PasaNota {
             zona := TouchArea {
                 mouse-cursor: pointer;
                 clicked => { DatosNotas.alternar-carpeta(root.fila.id); }
-                double-clicked => { DatosNotas.renombrar-carpeta(root.fila.id); }
-                Tooltip { Consejo { texto: "Doble clic para cambiar el nombre"; } }
+                double-clicked => {
+                    if (root.es-proyecto) {
+                        Navegacion.abrir(Seccion.proyectos, root.fila.id);
+                    } else {
+                        DatosNotas.renombrar-carpeta(root.fila.id);
+                    }
+                }
+                Tooltip {
+                    Consejo {
+                        texto: root.es-proyecto ? "Doble clic para ver el proyecto"
+                            : "Doble clic para cambiar el nombre";
+                    }
+                }
             }
             HorizontalLayout {
                 padding-left: 4px;
-                padding-right: 10px;
+                // El nombre se corta antes de los botones.
+                padding-right: root.con-obra ? obra.width + 8px : 10px;
                 spacing: 9px;
                 // El navegador dibuja los íconos desde un pixel entero: medio
                 // más abajo que el centro.
                 VerticalLayout {
                     alignment: center;
                     padding-top: 1px;
-                    IconoCarpeta { tinta: nav.tinta; }
+                    IconoCarpeta { de-proyecto: root.es-proyecto; tinta: nav.tinta; }
                 }
                 Texto {
                     horizontal-stretch: 1;
@@ -192,27 +216,32 @@ component FilaCarpeta inherits PasaNota {
                     font-size: 14px;
                     accessible-role: none;
                 }
-                VerticalLayout {
+                if !root.con-obra: VerticalLayout {
                     padding-bottom: 2px;
                     Mono {
                         text: root.fila.cuenta;
                         font-size: 11px;
-                        opacity: root.con-obra ? 0 : 1;
                     }
                 }
             }
         }
-        HorizontalLayout {
-            x: parent.width - 4px - self.preferred-width;
-            width: self.preferred-width;
+        obra := HorizontalLayout {
+            x: parent.width - 4px - self.width;
+            width: root.es-proyecto ? 24px : root.fila.nivel == 0 ? 72px : 48px;
             opacity: root.con-obra ? 1 : 0;
             nota := BotonObra {
                 nombre: "Nota nueva en " + root.fila.nombre;
                 consejo: "Nota nueva aquí";
                 dibujo: DibujosNotas.nueva-nota;
-                pulsado => { DatosNotas.nueva-nota(root.fila.id); }
+                pulsado => {
+                    if (root.es-proyecto) {
+                        DatosNotas.nueva-nota-en-proyecto(root.fila.id);
+                    } else {
+                        DatosNotas.nueva-nota(root.fila.id);
+                    }
+                }
             }
-            if root.fila.nivel == 0: BotonObra {
+            if !root.es-proyecto && root.fila.nivel == 0: BotonObra {
                 nombre: "Carpeta nueva en " + root.fila.nombre;
                 consejo: "Carpeta nueva adentro";
                 ancho: 14px;
@@ -221,7 +250,8 @@ component FilaCarpeta inherits PasaNota {
                 dibujo: DibujosNotas.nueva-carpeta;
                 pulsado => { DatosNotas.nueva-carpeta(root.fila.id); }
             }
-            quitar := BotonObra {
+            if !root.es-proyecto: BotonObra {
+                changed enfocado => { root.quitando = self.enfocado; }
                 nombre: "Borrar la carpeta " + root.fila.nombre;
                 consejo: "Borrar la carpeta";
                 caja-ancho: 14;
@@ -477,7 +507,7 @@ export component ListaNotas inherits Panel {
                 height: fila.que == QueFilaNotas.nota ? 32px : 34px;
                 if fila.que == QueFilaNotas.nombre || (fila.y > arbol.desde && fila.y < arbol.hasta): Rectangle {
                     Ramas { nivel: fila.nivel; }
-                    if fila.que == QueFilaNotas.carpeta: FilaCarpeta { fila: fila; }
+                    if fila.que == QueFilaNotas.carpeta || fila.que == QueFilaNotas.proyecto: FilaCarpeta { fila: fila; }
                     if fila.que == QueFilaNotas.nota: FilaNota { fila: fila; }
                     if fila.que == QueFilaNotas.nombre: FilaNombre { nivel: fila.nivel; }
                 }
@@ -490,7 +520,8 @@ export component ListaNotas inherits Panel {
             x: 10px;
             y: arbol.y + arbol.height;
             width: parent.width - 20px;
-            height: DatosNotas.alto-sueltas + 30px;
+            // Todo el espacio vacío de abajo también recibe.
+            height: max(DatosNotas.alto-sueltas + 30px, rollo.visible-height - self.y - 10px);
             visible: !rollo.buscando;
             recibe: true;
             llega(id) => { DatosNotas.mover(id, ""); }

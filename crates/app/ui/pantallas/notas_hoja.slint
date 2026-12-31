@@ -7,6 +7,7 @@ import { DatosSelector } from "tareas_datos.slint";
 import { GloboSelector } from "tareas_selector.slint";
 import { DatosNotas, PideNotas, PiezaNotas } from "notas_datos.slint";
 import { DibujosNotas } from "notas_lista.slint";
+import { SubtareasNota } from "notas_subtareas.slint";
 
 // El ícono que dice si la nota es también una tarea.
 component Prende inherits Pulsable {
@@ -243,8 +244,8 @@ component Indice inherits Rectangle {
 export component HojaNota inherits Panel {
     in property <bool> angosta;
     // Lo que se escribe, centrado y no más ancho de lo que se lee bien.
-    property <length> lado: root.angosta ? 26px : 40px;
-    property <length> columna: min(720px, root.width - 2px) - 2 * root.lado;
+    property <length> lado: root.angosta ? 26px : 32px;
+    property <length> columna: min(840px, root.width - 2px - 2 * root.lado);
     property <length> desde: (root.width - root.columna) / 2;
     property <PideNotas> pide: DatosNotas.pide;
     property <string> abierta: DatosNotas.abierta;
@@ -378,17 +379,28 @@ export component HojaNota inherits Panel {
             height: self.preferred-height;
             alignment: start;
             spacing: 6px;
+            // Una subtarea no sale en la lista: en vez de su carpeta, su tarea.
             de-carpeta := Pastilla {
-                texto: DatosNotas.carpeta == "" ? "+ Carpeta" : DatosNotas.carpeta;
-                nombre: DatosNotas.carpeta == "" ? "Carpeta" : "Carpeta: " + DatosNotas.carpeta;
-                vacia: DatosNotas.carpeta == "";
-                icono: self.vacia ? "" : Iconos.carpeta;
+                property <bool> sube: DatosNotas.es-subtarea;
+
+                texto: self.sube ? "De " + DatosNotas.madre-corta
+                    : self.vacia ? "+ Carpeta" : DatosNotas.carpeta-corta;
+                nombre: self.sube ? "Parte de: " + DatosNotas.madre
+                    : self.vacia ? "Carpeta" : "Carpeta: " + DatosNotas.carpeta;
+                vacia: !self.sube && DatosNotas.carpeta == "";
+                icono: self.sube || self.vacia ? "" : Iconos.carpeta;
                 abierta: DatosNotas.menu-carpeta;
                 opacity: !self.vacia || encima.has-hover || self.enfocado || self.abierta ? 1 : 0;
                 animate opacity { duration: Movimiento.rapido; }
-                accessible-expandable: true;
+                accessible-expandable: !self.sube;
                 accessible-expanded: self.abierta;
-                pulsado => { DatosNotas.menu-carpeta = !DatosNotas.menu-carpeta; }
+                pulsado => {
+                    if (self.sube) {
+                        DatosNotas.abrir-madre();
+                    } else {
+                        DatosNotas.menu-carpeta = !DatosNotas.menu-carpeta;
+                    }
+                }
             }
             de-proyecto := PiezasNota {
                 de: "notas";
@@ -416,18 +428,30 @@ export component HojaNota inherits Panel {
             vertical-scrollbar-policy: always-off;
             horizontal-scrollbar-policy: always-off;
             content-width: self.visible-width;
-            content-height: hoja.height + 34px;
+            content-height: suyas.y + suyas.height + 26px;
             hoja := Editor {
                 cual: 1;
                 x: root.desde - zona.x;
                 y: 8px;
                 width: root.columna;
-                height: max(self.preferred-height, zona.visible-height - 34px);
+                // Las subtareas van abajo del todo o, si no cabe, tras el texto.
+                height: max(self.preferred-height, zona.visible-height - 34px - suyas.height);
                 visible-desde: -zona.content-y - self.y;
                 visible-alto: zona.visible-height;
                 mostrar(y, alto) => {
                     zona.content-y = Editores.desplazar(
                         zona.content-y, zona.visible-height, zona.content-height, self.y, y, alto);
+                }
+            }
+            suyas := VerticalLayout {
+                x: hoja.x;
+                y: hoja.y + hoja.height;
+                width: hoja.width;
+                height: self.preferred-height;
+                if DatosNotas.lleva-subtareas: SubtareasNota {
+                    ver-el-final => {
+                        zona.content-y = min(0px, zona.visible-height - zona.content-height);
+                    }
                 }
             }
         }
@@ -488,6 +512,10 @@ export component HojaNota inherits Panel {
         key-pressed(evento) => {
             if (evento.text == Key.Escape) {
                 DatosNotas.escapar();
+                return accept;
+            }
+            if (evento.text == Key.Return) {
+                DatosNotas.volver-tarea();
                 return accept;
             }
             reject

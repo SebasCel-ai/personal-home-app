@@ -54,6 +54,8 @@ pub struct Papeles {
     ctx: Contexto,
     hojas: Hojas,
     abiertos: Rc<RefCell<[Option<Abierto>; TOTAL]>>,
+    /// El texto de cada hoja antes de la última tecla.
+    textos: Rc<RefCell<[String; TOTAL]>>,
 }
 
 impl Papeles {
@@ -62,6 +64,7 @@ impl Papeles {
             ctx: ctx.clone(),
             hojas: conectar_editor(ventana, TOTAL),
             abiertos: Rc::default(),
+            textos: Rc::default(),
         };
         // Al salir de la ventana, al minimizarla o al taparla se guarda sin esperar.
         let c = ctx.clone();
@@ -113,6 +116,7 @@ impl Papeles {
         } else if self.hojas.texto(cual) != texto {
             self.hojas.reemplazar(cual, texto);
         }
+        self.textos.borrow_mut()[cual] = self.hojas.texto(cual);
     }
 
     /// Para lo que no está aquí, como los títulos de una nota.
@@ -125,14 +129,61 @@ impl Papeles {
             return;
         };
         let texto = self.hojas.texto(cual);
+        let antes = std::mem::replace(&mut self.textos.borrow_mut()[cual], texto.clone());
+        let marcada = es_una_marca(&antes, &texto);
+        let ctx = self.ctx.clone();
         let escribir = move |almacen: &mut Almacen, texto: &str, ahora: &Momento| {
             if abierto.es_rutina {
-                almacen.guardar_texto_rutina(abierto.id, texto, ahora)
-            } else {
-                almacen.guardar_texto(abierto.id, texto, ahora)
+                return almacen.guardar_texto_rutina(abierto.id, texto, ahora);
             }
+            let (hechas, cambio) = almacen.escribir_texto(abierto.id, texto, ahora)?;
+            match hechas {
+                0 => {}
+                1 => ctx.avisar_deshacer("También quedó hecha 1 subtarea", cambio),
+                n => ctx.avisar_deshacer(format!("También quedaron hechas {n} subtareas"), cambio),
+            }
+            Ok(())
         };
         self.ctx
             .escribir(abierto.id, Escrito::Texto, texto, escribir);
+        if marcada {
+            // Marcar aquí o en la lista de subtareas se ve igual de rápido.
+            let ctx = self.ctx.clone();
+            Timer::single_shot(Duration::ZERO, move || ctx.refrescar());
+        }
+    }
+}
+
+/// Si lo único que cambió es una casilla, que se marcó o se desmarcó.
+fn es_una_marca(antes: &str, ahora: &str) -> bool {
+    let (antes, ahora) = (antes.as_bytes(), ahora.as_bytes());
+    if antes.len() != ahora.len() {
+        return false;
+    }
+    let Some(i) = (0..ahora.len()).find(|&i| antes[i] != ahora[i]) else {
+        return false;
+    };
+    let marca = |b: u8| matches!(b, b' ' | b'x' | b'X');
+    let entre_corchetes = i > 0 && ahora[i - 1] == b'[' && ahora.get(i + 1) == Some(&b']');
+    marca(antes[i]) && marca(ahora[i]) && entre_corchetes && antes[i + 1..] == ahora[i + 1..]
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::es_una_marca;
+
+    #[test]
+    fn una_marca_no_es_una_letra() {
+        assert!(es_una_marca("a\n- [ ] ñ", "a\n- [x] ñ"));
+        assert!(es_una_marca("- [X] b", "- [ ] b"));
+        for (antes, ahora) in [
+            ("- [ ] a", "- [ ] a"),
+            ("- [ ] a", "- [ ] b"),
+            ("- [ ] a", "- [x] b"),
+            ("- [ ] ", "- [ ] a"),
+            (" ", "x"),
+        ] {
+            assert!(!es_una_marca(antes, ahora), "{antes} {ahora}");
+        }
     }
 }

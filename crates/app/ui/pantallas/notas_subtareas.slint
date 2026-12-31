@@ -1,0 +1,135 @@
+import { Tema } from "../tema.slint";
+import { Campo, Etiqueta, Marca, Mono, Pulsable, Texto } from "../componentes.slint";
+import { DatosTareas } from "tareas_datos.slint";
+import { PuntosFriccion } from "tareas_selector.slint";
+import { DatosNotas, PideNotas, SubtareaNotas } from "notas_datos.slint";
+
+// Con las medidas de la ficha.
+component FilaSubtareaNota inherits VerticalLayout {
+    in property <SubtareaNotas> subtarea;
+
+    if root.subtarea.subtitulo != "": Rectangle {
+        height: 32px;
+        Texto {
+            x: 8px;
+            y: 12px - Tema.sube;
+            width: parent.width - 16px;
+            height: 18px;
+            text: root.subtarea.subtitulo;
+            color: Tema.texto-suave;
+            font-size: 12px;
+            font-weight: 500;
+            accessible-role: text;
+        }
+    }
+    Rectangle {
+        height: 36px;
+        border-radius: 8px;
+        background: abrir.encima || marca.encima || fondo.has-hover ? #141414 : transparent;
+        fondo := TouchArea { clicked => { DatosNotas.pide = PideNotas.pantalla; } }
+        HorizontalLayout {
+            padding-left: 8px + root.subtarea.nivel * 26px;
+            padding-right: 8px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                marca := Marca {
+                    puesta: root.subtarea.hecha;
+                    nombre: (self.puesta ? "Volver a pendiente: " : "Marcar como hecha: ") + root.subtarea.titulo;
+                    pulsado => { DatosNotas.marcar-subtarea(root.subtarea.id); }
+                }
+            }
+            abrir := Pulsable {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                nombre: root.subtarea.titulo;
+                radio: 8px;
+                pulsado => { DatosTareas.abrir(root.subtarea.id); }
+                Texto {
+                    x: 0px;
+                    y: -Tema.sube;
+                    width: 100%;
+                    height: 100%;
+                    text: root.subtarea.titulo;
+                    color: root.subtarea.hecha ? Tema.texto-suave : Tema.texto-claro;
+                    font-size: 14px;
+                    accessible-role: none;
+                }
+            }
+            if root.subtarea.proyecto != "": VerticalLayout {
+                alignment: center;
+                Etiqueta { texto: root.subtarea.proyecto; }
+            }
+            if root.subtarea.puntos > 0: VerticalLayout {
+                alignment: center;
+                PuntosFriccion {
+                    width: root.subtarea.puntos * 7px;
+                    nivel: root.subtarea.puntos;
+                    tinta: Tema.texto-medio;
+                }
+            }
+            if root.subtarea.fecha != "": Mono {
+                text: root.subtarea.fecha;
+                color: root.subtarea.vencida ? Tema.ayer : root.subtarea.pasada ? Tema.borde-luz : Tema.texto-medio;
+            }
+        }
+    }
+}
+
+// Lo que va abajo de una nota que es tarea.
+export component SubtareasNota inherits VerticalLayout {
+    property <int> cuantas: DatosNotas.subtareas.length;
+    // Creció mientras se escribía: hay que ver dónde va la siguiente.
+    callback ver-el-final();
+    changed cuantas => {
+        if (campo.enfocado) {
+            root.ver-el-final();
+        }
+    }
+
+    padding-top: 26px;
+    // El aviso sale abajo: que no tape dónde se escribe la siguiente.
+    padding-bottom: 26px;
+    HorizontalLayout {
+        height: 18px;
+        spacing: 10px;
+        alignment: start;
+        Texto {
+            text: "Subtareas";
+            color: Tema.texto-claro;
+            font-weight: 500;
+            accessible-role: text;
+        }
+        Mono { text: DatosNotas.cuenta; }
+    }
+    Rectangle { height: 6px; }
+    Rectangle {
+        height: lista.preferred-height;
+        lista := VerticalLayout {
+            x: -8px;
+            width: parent.width + 16px;
+            for subtarea in DatosNotas.subtareas: FilaSubtareaNota { subtarea: subtarea; }
+            Rectangle {
+                height: 36px;
+                border-radius: 8px;
+                border-width: campo.enfocado ? 2px : 0px;
+                border-color: Tema.texto-claro;
+                campo := Campo {
+                    x: 36px;
+                    y: -Tema.sube;
+                    width: parent.width - 44px;
+                    height: 100%;
+                    pista: "+ Subtarea";
+                    nombre: "Agregar subtarea";
+                    letra: 14px;
+                    texto <=> DatosNotas.subtarea-nueva;
+                    aceptado => { DatosNotas.agregar-subtarea(); }
+                    cancelado => {
+                        DatosNotas.subtarea-nueva = "";
+                        DatosNotas.pide = PideNotas.pantalla;
+                    }
+                }
+            }
+        }
+    }
+}

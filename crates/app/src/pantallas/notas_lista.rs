@@ -1,11 +1,11 @@
-//! La lista de Notas: las carpetas con lo suyo adentro y las notas sueltas,
-//! como filas una debajo de otra.
+//! La lista de Notas: las carpetas con lo suyo adentro, los proyectos con sus
+//! notas sin carpeta y las notas sueltas, como filas una debajo de otra.
 
 use std::collections::{HashMap, HashSet};
 
-use nucleo::{Elemento, Id, carpetas::Carpeta};
+use nucleo::{Elemento, Id, Proyecto, carpetas::Carpeta};
 
-use super::texto;
+use super::{tareas_selector::nombre_proyecto, texto};
 use crate::{FilaNotas, QueFilaNotas};
 
 const ALTO_CARPETA: f32 = 34.0;
@@ -21,7 +21,9 @@ pub enum Nombrando {
 
 pub struct Lista<'a> {
     pub carpetas: &'a [Carpeta],
+    pub proyectos: &'a [Proyecto],
     pub notas: Vec<&'a Elemento>,
+    /// Las carpetas y los proyectos que muestran lo de adentro.
     pub abiertas: &'a HashSet<Id>,
     pub nombrando: Option<Nombrando>,
     /// La nota que se lee.
@@ -68,10 +70,25 @@ pub fn camino(carpetas: &[Carpeta], desde: Option<Id>) -> Vec<Id> {
     camino
 }
 
-/// Por carpeta. Lo que está en una que ya no existe queda suelto.
+/// Lo que hay que abrir para ver una nota en la lista. Una subtarea no sale.
+pub fn donde_sale(carpetas: &[Carpeta], nota: &Elemento) -> Vec<Id> {
+    if nota.padre.is_some() {
+        return Vec::new();
+    }
+    let mut camino = camino(carpetas, nota.carpeta);
+    if camino.is_empty() {
+        camino.extend(nota.proyecto);
+    }
+    camino
+}
+
+/// Por carpeta. Lo que está en una que ya no existe sale en su proyecto o, si no
+/// tiene, suelto.
 struct Grupos<'a> {
     carpetas: HashMap<Option<Id>, Vec<&'a Carpeta>>,
     notas: HashMap<Option<Id>, Vec<&'a Elemento>>,
+    /// Las que no están en una carpeta.
+    de_proyecto: HashMap<Id, Vec<&'a Elemento>>,
 }
 
 impl Grupos<'_> {
@@ -83,24 +100,49 @@ impl Grupos<'_> {
 }
 
 impl Lista<'_> {
-    /// Las carpetas con lo que se ve de ellas y, aparte, las notas sueltas.
+    /// Las carpetas y los proyectos con lo que se ve de ellos y, aparte, las
+    /// notas sueltas.
     pub fn filas(&self) -> (Filas, Filas) {
-        let existen: HashSet<Id> = self.carpetas.iter().map(|c| c.id).collect();
+        let carpetas = self.carpetas.iter().map(|c| c.id);
+        let existen: HashSet<Id> = carpetas
+            .chain(self.proyectos.iter().map(|p| p.id))
+            .collect();
         let en = |id: Option<Id>| id.filter(|id| existen.contains(id));
         let mut grupos = Grupos {
             carpetas: HashMap::new(),
             notas: HashMap::new(),
+            de_proyecto: HashMap::new(),
         };
         for carpeta in self.carpetas {
             let suyas = grupos.carpetas.entry(en(carpeta.padre)).or_default();
             suyas.push(carpeta);
         }
         for nota in &self.notas {
-            let suyas = grupos.notas.entry(en(nota.carpeta)).or_default();
+            let suyas = match (en(nota.carpeta), en(nota.proyecto)) {
+                (None, Some(proyecto)) => grupos.de_proyecto.entry(proyecto).or_default(),
+                (carpeta, _) => grupos.notas.entry(carpeta).or_default(),
+            };
             suyas.push(nota);
         }
         let (mut arbol, mut sueltas) = (Filas::default(), Filas::default());
         self.rama(&grupos, None, 0, &mut arbol);
+        for proyecto in self.proyectos {
+            let Some(notas) = grupos.de_proyecto.get(&proyecto.id) else {
+                continue;
+            };
+            let abierta = self.abiertas.contains(&proyecto.id);
+            arbol.poner(FilaNotas {
+                que: QueFilaNotas::Proyecto,
+                id: texto(Some(proyecto.id)),
+                nombre: nombre_proyecto(proyecto).into(),
+                cuenta: notas.len().to_string().into(),
+                abierta,
+                ..FilaNotas::default()
+            });
+            for nota in notas.iter().filter(|_| abierta) {
+                arbol.poner(self.nota(nota, 1));
+            }
+        }
         for nota in grupos.notas.get(&None).into_iter().flatten() {
             sueltas.poner(self.nota(nota, 0));
         }
@@ -168,9 +210,14 @@ mod pruebas {
         let ver = |f: &FilaNotas| match f.que {
             QueFilaNotas::Nombre => format!("{} …", f.nivel),
             QueFilaNotas::Nota => format!("{} {}", f.nivel, f.nombre),
-            QueFilaNotas::Carpeta => {
+            QueFilaNotas::Carpeta | QueFilaNotas::Proyecto => {
                 let abierta = if f.abierta { "-" } else { "+" };
-                format!("{} {} {} {abierta}", f.nivel, f.nombre, f.cuenta)
+                let signo = if f.que == QueFilaNotas::Proyecto {
+                    "*"
+                } else {
+                    ""
+                };
+                format!("{} {signo}{} {} {abierta}", f.nivel, f.nombre, f.cuenta)
             }
         };
         filas.filas.iter().map(ver).collect()
@@ -195,6 +242,7 @@ mod pruebas {
         let filas = |abiertas: &[Id], nombrando| {
             Lista {
                 carpetas: &carpetas,
+                proyectos: &[],
                 notas: reglas::notas(&elementos).collect(),
                 abiertas: &abiertas.iter().copied().collect(),
                 nombrando,
@@ -224,5 +272,59 @@ mod pruebas {
         let (arbol, _) = filas(&[], Some(Nombrando::Cambia(casa)));
         assert_eq!(ver(&arbol), ["0 Programación 2 +", "0 …"]);
         assert_eq!(camino(&carpetas, Some(js)), [js, prog]);
+    }
+
+    #[test]
+    fn las_de_un_proyecto_salen_juntas_si_no_tienen_carpeta() {
+        let mut a = Almacen::en_memoria().unwrap();
+        let ahora = reloj::ahora();
+        let (casa, _) = a.crear_carpeta("Casa", None, &ahora).unwrap();
+        let (moon, _) = a.crear_proyecto("Moon", &ahora).unwrap();
+        a.crear_proyecto("Sin notas", &ahora).unwrap();
+        let (una, _) = a.crear_nota("Ideas", None, Some(moon), &ahora).unwrap();
+        a.crear_nota("Regalos", None, None, &ahora).unwrap();
+        let (dentro, _) = a
+            .crear_nota("Pintar", Some(casa), Some(moon), &ahora)
+            .unwrap();
+        // De una carpeta y de un proyecto que ya no existen.
+        let nadie = Some(Id::nuevo());
+        a.crear_nota("Perdida", nadie, Some(moon), &ahora).unwrap();
+        a.crear_nota("Sola", None, nadie, &ahora).unwrap();
+        // Volverla tarea no la mueve.
+        let detalles = nucleo::Detalles {
+            proyecto: Some(moon),
+            ..Default::default()
+        };
+        a.volver_tarea(una, detalles, &ahora).unwrap();
+
+        let (elementos, carpetas) = (a.elementos().unwrap(), a.carpetas().unwrap());
+        let proyectos = a.proyectos().unwrap();
+        let filas = |abiertas: &[Id]| {
+            Lista {
+                carpetas: &carpetas,
+                proyectos: &proyectos,
+                notas: reglas::notas(&elementos).collect(),
+                abiertas: &abiertas.iter().copied().collect(),
+                nombrando: None,
+                elegida: None,
+            }
+            .filas()
+        };
+        let (arbol, sueltas) = filas(&[]);
+        assert_eq!(ver(&arbol), ["0 Casa 1 +", "0 *Moon 2 +"]);
+        assert_eq!(ver(&sueltas), ["0 Regalos", "0 Sola"]);
+        let (arbol, _) = filas(&[casa, moon]);
+        let todo = [
+            "0 Casa 1 -",
+            "1 Pintar",
+            "0 *Moon 2 -",
+            "1 Ideas",
+            "1 Perdida",
+        ];
+        assert_eq!(ver(&arbol), todo);
+        assert_eq!(arbol.alto, 34.0 * 2.0 + 32.0 * 3.0);
+
+        let sale = |id| donde_sale(&carpetas, elementos.iter().find(|e| e.id == id).unwrap());
+        assert_eq!((sale(una), sale(dentro)), (vec![moon], vec![casa]));
     }
 }

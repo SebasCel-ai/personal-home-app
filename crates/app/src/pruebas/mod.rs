@@ -98,7 +98,7 @@ impl Mesa {
         }
     }
 
-    fn dibujar(&self) -> Vec<Rgb8Pixel> {
+    pub fn dibujar(&self) -> Vec<Rgb8Pixel> {
         let tamano = self.pantalla.size();
         let puntos = (tamano.width * tamano.height) as usize;
         let mut imagen = vec![Rgb8Pixel::default(); puntos];

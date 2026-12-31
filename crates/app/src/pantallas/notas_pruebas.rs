@@ -18,7 +18,7 @@ use crate::{
 /// La mitad de la primera fila del árbol, a 1280.
 const FILA: (f32, f32) = (330.0, 148.0);
 const TITULO: (f32, f32) = (700.0, 123.0);
-const PRENDE: (f32, f32) = (1184.0, 123.0);
+const PRENDE: (f32, f32) = (1211.0, 123.0);
 const MAS: (f32, f32) = (1240.0, 39.0);
 const NUEVA_CARPETA: (f32, f32) = (465.0, 104.0);
 
@@ -70,6 +70,7 @@ fn lista(app: &App) -> Vec<String> {
     let nombre = |f: FilaNotas| match f.que {
         QueFilaNotas::Nombre => "…".into(),
         QueFilaNotas::Carpeta => format!("{}/", f.nombre),
+        QueFilaNotas::Proyecto => format!("{}*", f.nombre),
         QueFilaNotas::Nota => f.nombre.into(),
     };
     let filas = datos(app).get_arbol().iter().collect::<Vec<_>>();
@@ -360,24 +361,24 @@ fn el_icono_la_vuelve_tarea_y_de_vuelta() {
 
     // Con proyecto y fricción.
     tocar(&app, PRENDE);
-    tocar(&app, (919.0, 181.0));
+    tocar(&app, (946.0, 181.0));
     assert_eq!(
         app.ventana.global::<DatosSelector>().get_campo(),
         "proyecto"
     );
     app.guardar("notas-volver-proyecto");
-    tocar(&app, (950.0, 225.0));
+    tocar(&app, (977.0, 225.0));
     assert!(datos(&app).get_volviendo());
     app.guardar("notas-volver-elegido");
-    tocar(&app, (1126.0, 233.0));
+    tocar(&app, (1153.0, 233.0));
     let tarea = una(&app, "Mudanza");
     assert!(!tarea.es_nota && tarea.proyecto.is_some());
-    assert_eq!(aviso(&app), "Ya es una tarea, sin fecha");
+    assert_eq!(aviso(&app), "Ya es una tarea con 2 subtareas, sin fecha");
     let suyas = |a, b| vec![("cajas".to_owned(), a), ("camión".to_owned(), b)];
     assert_eq!(subtareas(&app, id), suyas(Estado::Pendiente, Estado::Hecha));
 
     // La casilla del texto y la subtarea cambian juntas.
-    tocar(&app, (569.0, 215.0));
+    tocar(&app, (542.0, 215.0));
     assert_eq!(subtareas(&app, id), suyas(Estado::Hecha, Estado::Hecha));
     assert_eq!(una(&app, "Mudanza").texto, "- [x] cajas\n- [x] camión");
 
@@ -422,7 +423,7 @@ fn borrar_deja_la_hoja_vacia_y_se_deshace() {
         nota(a, "Una", None);
         nota(a, "Otra", None);
     });
-    tocar(&app, (1147.0, 123.0));
+    tocar(&app, (1174.0, 123.0));
     assert_eq!(lista(&app), ["Otra"]);
     assert_eq!(datos(&app).get_abierta(), "");
     assert_eq!(aviso(&app), "Se borró");
@@ -486,6 +487,117 @@ fn el_indice_lleva_a_cada_titulo() {
     assert_eq!(indice.row_count(), 0);
 }
 
+#[test]
+fn las_notas_de_un_proyecto_salen_juntas() {
+    let app = abrir(1280, |a| {
+        let ahora = reloj::ahora();
+        nota(a, "Regalos", None);
+        let (moon, _) = a.crear_proyecto("Moon", &ahora).unwrap();
+        a.crear_nota("Ideas", None, Some(moon), &ahora).unwrap();
+        let casa = carpeta(a, "Casa", None);
+        a.crear_nota("Pintar", Some(casa), Some(moon), &ahora)
+            .unwrap();
+    });
+    // Debajo de las carpetas. La que tiene carpeta sigue en ella.
+    assert_eq!(lista(&app), ["Casa/", "Moon*", "Regalos"]);
+    let moon = (330.0, 182.0);
+    tocar(&app, moon);
+    assert_eq!(lista(&app), ["Casa/", "Moon*", "Ideas", "Regalos"]);
+    app.guardar("notas-proyecto");
+
+    // Su botón crea una que ya es del proyecto.
+    tocar(&app, (460.0, moon.1));
+    escribir(&app, "Plan");
+    assert_eq!(lista(&app), ["Casa/", "Moon*", "Ideas", "Plan", "Regalos"]);
+    assert!(una(&app, "Plan").proyecto.is_some());
+
+    // Una suelta se arrastra al proyecto y vuelve a salir.
+    let regalos = (330.0, 279.0);
+    arrastrar(&app, regalos, moon);
+    assert_eq!(aviso(&app), "Quedó en Moon");
+    assert_eq!(lista(&app), ["Casa/", "Moon*", "Regalos", "Ideas", "Plan"]);
+    arrastrar(&app, (330.0, 215.0), (330.0, 700.0));
+    assert_eq!(aviso(&app), "Quedó fuera de Moon");
+    assert!(una(&app, "Regalos").proyecto.is_none());
+    deshacer(&app);
+    assert!(una(&app, "Regalos").proyecto.is_some());
+
+    // De la carpeta pasa a verse en su proyecto.
+    tocar(&app, FILA);
+    assert_eq!(lista(&app)[1], "Pintar");
+    arrastrar(&app, (330.0, 181.0), (330.0, 400.0));
+    assert_eq!(aviso(&app), "Quedó en Moon");
+    let pintar = una(&app, "Pintar");
+    assert!(pintar.carpeta.is_none() && pintar.proyecto.is_some());
+    deshacer(&app);
+    assert!(una(&app, "Pintar").carpeta.is_some());
+
+    // Con doble clic se ve el proyecto. La nota que nace ahí se ve en la lista.
+    app.pasar(Duration::from_secs(1));
+    let y = 148.0 + 34.0 + 32.0;
+    let position = LogicalPosition::new(FILA.0, y);
+    let button = PointerEventButton::Left;
+    for _ in 0..2 {
+        let ventana = app.ventana.window();
+        ventana.dispatch_event(WindowEvent::PointerPressed { position, button });
+        ventana.dispatch_event(WindowEvent::PointerReleased { position, button });
+    }
+    app.pasar(Duration::from_millis(400));
+    assert_eq!(app.seccion(), Seccion::Proyectos);
+    app.ventana
+        .global::<crate::DatosProyectos>()
+        .invoke_crear_nota();
+    app.pasar(Duration::from_millis(400));
+    escribir(&app, "Desde el proyecto");
+    assert_eq!(app.seccion(), Seccion::Notas);
+    let ver = lista(&app);
+    assert!(ver.contains(&"Desde el proyecto".to_owned()), "{ver:?}");
+    let ultima = una(&app, "Desde el proyecto");
+    assert!(ultima.es_nota && ultima.proyecto.is_some());
+}
+
+/// Lo que se ve donde están los botones de una fila, con el ratón encima.
+#[test]
+fn un_nombre_largo_no_tapa_los_botones() {
+    let largo = "Investigación de mercado y competencia para el lanzamiento ".repeat(2);
+    let ver = |ancho: u32, nombre: String, cual: &'static str| {
+        let nombre = nombre.as_str();
+        let app = abrir(ancho, |a| {
+            let ahora = reloj::ahora();
+            nota(a, "Primera", None);
+            let una = carpeta(a, nombre, None);
+            let dos = carpeta(a, nombre, Some(una));
+            nota(a, nombre, Some(dos));
+            let (p, _) = a.crear_proyecto(nombre, &ahora).unwrap();
+            a.crear_nota(nombre, None, Some(p), &ahora).unwrap();
+        });
+        datos(&app).set_viendo_lista(true);
+        tocar(&app, (330.0, 148.0));
+        tocar(&app, (330.0, 182.0));
+        // A 1280 la lista termina en 481; a 640, en 609.
+        let fin = if ancho == 1280 { 481 } else { 609 };
+        let mut botones = Vec::new();
+        for (fila, cuantos) in [(148, 3), (182, 2), (248, 1)] {
+            let position = LogicalPosition::new(330.0, fila as f32);
+            app.evento(WindowEvent::PointerMoved { position });
+            app.guardar(&format!("notas-largo-{cual}-{ancho}-{fila}"));
+            let imagen = app.dibujar();
+            for y in fila - 15..fila + 15 {
+                let hasta = y * ancho as usize + fin - 4;
+                botones.extend_from_slice(&imagen[hasta - cuantos * 24..hasta]);
+            }
+        }
+        botones
+    };
+    for ancho in [1280, 640] {
+        // Cada ventana necesita su hilo.
+        let largo = largo.clone();
+        let largo = std::thread::spawn(move || ver(ancho, largo, "largo"));
+        let corto = std::thread::spawn(move || ver(ancho, "Uno".into(), "corto"));
+        assert!(largo.join().unwrap() == corto.join().unwrap(), "{ancho}");
+    }
+}
+
 /// `cargo test -p moon medir_muchas -- --ignored --nocapture`
 #[test]
 #[ignore = "mide, no comprueba"]
@@ -521,4 +633,234 @@ fn medir_muchas_notas() {
         escribir(&app, "a");
         app.ventana.invoke_cerrando();
     });
+}
+
+const CON_CASILLAS: &str =
+    "- [ ] platos\n  - [ ] envolver\n- [x] ollas\n\n## Sala\n\n- [ ] cajas\n\nHablar con Leo.";
+
+fn mudanza(almacen: &mut Almacen) -> Id {
+    let id = nota(almacen, "Mudanza", None);
+    let ahora = reloj::ahora();
+    almacen.guardar_texto(id, CON_CASILLAS, &ahora).unwrap();
+    id
+}
+
+/// "0x ollas", y su subtítulo si empieza ahí.
+fn de_abajo(app: &App) -> Vec<String> {
+    let fila = |s: crate::SubtareaNotas| {
+        let marca = if s.hecha { "x" } else { "-" };
+        let dice = format!("{}{marca} {} {}", s.nivel, s.titulo, s.subtitulo);
+        dice.trim_end().to_owned()
+    };
+    datos(app).get_subtareas().iter().map(fila).collect()
+}
+
+/// Desplaza lo que hay en ese punto hasta el final.
+fn al_final(app: &App, (x, y): (f32, f32)) {
+    app.evento(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(x, y),
+        delta_x: 0.0,
+        delta_y: -5000.0,
+    });
+}
+
+#[test]
+fn las_subtareas_salen_abajo_y_son_las_casillas() {
+    let app = abrir(1280, |a| {
+        mudanza(a);
+        nota(a, "Otra", None);
+    });
+    assert!(!datos(&app).get_lleva_subtareas());
+    tocar(&app, PRENDE);
+    // Entrar acepta.
+    app.tecla(Key::Return);
+    assert_eq!(aviso(&app), "Ya es una tarea con 4 subtareas, sin fecha");
+    app.guardar("notas-subtareas");
+    let todas = ["0- platos", "1- envolver", "0x ollas", "0- cajas Sala"];
+    assert_eq!(de_abajo(&app), todas);
+    assert_eq!(datos(&app).get_cuenta(), "1/4");
+    assert_eq!(una(&app, "Mudanza").texto, CON_CASILLAS);
+
+    // Marcar en el texto se ve abajo sin esperar, y termina lo de adentro.
+    let position = LogicalPosition::new(542.0, 215.0);
+    let button = PointerEventButton::Left;
+    let ventana = app.ventana.window();
+    ventana.dispatch_event(WindowEvent::PointerPressed { position, button });
+    ventana.dispatch_event(WindowEvent::PointerReleased { position, button });
+    app.pasar(Duration::from_millis(20));
+    assert_eq!(de_abajo(&app)[..2], ["0x platos", "1x envolver"]);
+    assert_eq!(aviso(&app), "También quedó hecha 1 subtarea");
+    deshacer(&app);
+    assert_eq!(de_abajo(&app)[..2], ["0x platos", "1- envolver"]);
+
+    // Y marcar abajo cambia el texto.
+    app.pasar(Duration::from_secs(7));
+    tocar(&app, (569.0, 615.0));
+    assert_eq!(de_abajo(&app)[1], "1x envolver");
+    let texto = una(&app, "Mudanza").texto;
+    assert!(texto.starts_with("- [x] platos\n  - [x] envolver\n"));
+
+    // Se agregan varias seguidas, y lo escrito a medias no se pierde.
+    let campo = (640.0, 755.0);
+    tocar(&app, campo);
+    escribir(&app, "vasos");
+    app.tecla(Key::Return);
+    escribir(&app, "jarras");
+    app.tecla(Key::Return);
+    app.guardar("notas-subtareas-nuevas");
+    escribir(&app, "copas");
+    app.ventana.invoke_cerrando();
+    assert_eq!(de_abajo(&app)[4..], ["0- vasos", "0- jarras", "0- copas"]);
+    let texto = una(&app, "Mudanza").texto;
+    let final_ = "- [ ] cajas\n- [ ] vasos\n- [ ] jarras\n- [ ] copas\n\nHablar con Leo.";
+    assert!(texto.ends_with(final_), "{texto}");
+    escribir(&app, "tazas");
+    // Cambiar de nota también la guarda; Escape no.
+    tocar(&app, (330.0, 179.0));
+    assert_eq!(datos(&app).get_titulo(), "Otra");
+    tocar(&app, (330.0, 147.0));
+    assert_eq!(de_abajo(&app).last().unwrap(), "0- tazas");
+    al_final(&app, campo);
+    tocar(&app, campo);
+    escribir(&app, "nada");
+    assert_eq!(datos(&app).get_subtarea_nueva(), "nada");
+    app.tecla(Key::Escape);
+    assert_eq!(datos(&app).get_subtarea_nueva(), "");
+
+    // La ficha de una, su nota, y de ahí a la tarea.
+    tocar(&app, (640.0, 719.0));
+    let ficha = app.ventana.global::<crate::DatosFicha>();
+    assert!(ficha.get_abierta() && ficha.get_titulo() == "tazas");
+    ficha.invoke_abrir_nota();
+    app.pasar(Duration::from_millis(400));
+    assert_eq!(datos(&app).get_titulo(), "tazas");
+    assert_eq!(datos(&app).get_madre(), "Mudanza");
+    app.guardar("notas-de-subtarea");
+    tocar(&app, (575.0, 166.0));
+    assert_eq!(datos(&app).get_titulo(), "Mudanza");
+    assert!(!datos(&app).get_menu_carpeta());
+
+    // Solo como nota, la lista se va y el texto queda.
+    let texto = una(&app, "Mudanza").texto;
+    tocar(&app, PRENDE);
+    assert!(!datos(&app).get_lleva_subtareas());
+    assert_eq!(una(&app, "Mudanza").texto, texto);
+}
+
+#[test]
+fn con_mucho_texto_las_subtareas_van_despues_y_la_nueva_se_ve() {
+    let app = abrir(640, |a| {
+        let id = nota(a, "Larga", None);
+        let ahora = reloj::ahora();
+        let texto = "una línea\n".repeat(60) + "- [ ] primera";
+        a.guardar_texto(id, &texto, &ahora).unwrap();
+        a.volver_tarea(id, Detalles::default(), &ahora).unwrap();
+    });
+    tocar(&app, (200.0, 147.0));
+    let campo = (400.0, 755.0);
+    al_final(&app, campo);
+    app.guardar("notas-larga-media");
+    tocar(&app, campo);
+    for i in 0..4 {
+        escribir(&app, &format!("nueva {i}"));
+        app.tecla(Key::Return);
+    }
+    assert_eq!(de_abajo(&app).len(), 5);
+    app.guardar("notas-larga-nuevas-media");
+    // El campo sigue en el mismo sitio, a la vista.
+    app.tecla(Key::Escape);
+    tocar(&app, campo);
+    escribir(&app, "otra más");
+    app.tecla(Key::Return);
+    assert_eq!(de_abajo(&app).last().unwrap(), "0- otra más");
+}
+
+/// `MOON_CAPTURAS=… cargo test -p moon ver_notas -- --ignored`
+#[test]
+#[ignore = "guarda capturas, no comprueba"]
+fn ver_notas() {
+    let ver = |(ancho, escala)| {
+        let app = abrir(ancho, |a| {
+            let ahora = reloj::ahora();
+            let (moon, _) = a.crear_proyecto("Moon", &ahora).unwrap();
+            let id = mudanza(a);
+            a.volver_tarea(id, Detalles::default(), &ahora).unwrap();
+            a.poner_proyecto(id, Some(moon), &ahora).unwrap();
+            let casa = carpeta(a, "Casa", None);
+            nota(a, "Pintar", Some(casa));
+            a.crear_nota("Ideas para la app", None, Some(moon), &ahora)
+                .unwrap();
+            nota(a, "Regalos", None);
+        });
+        datos(&app).invoke_abrir(una(&app, "Mudanza").id.to_string().into());
+        app.pasar(Duration::from_millis(600));
+        if escala != 1.0 {
+            // Sin dibujar antes de que tenga su tamaño.
+            let scale_factor = escala;
+            let escala = WindowEvent::ScaleFactorChanged { scale_factor };
+            app.ventana.window().dispatch_event(escala);
+            (*app).abrir(slint::PhysicalSize::new(1920, 1020));
+            app.pasar(Duration::from_millis(400));
+        }
+        app.guardar(&format!("ver-tarea-{ancho}"));
+        datos(&app).set_viendo_lista(true);
+        app.pasar(Duration::from_millis(400));
+        app.guardar(&format!("ver-lista-{ancho}"));
+    };
+    for tamano in [(1280, 1.0), (640, 1.0), (1536, 1.25)] {
+        std::thread::spawn(move || ver(tamano)).join().unwrap();
+    }
+}
+
+#[test]
+fn un_titulo_largo_se_corta_al_dejar_de_escribir() {
+    let largo = "Investigación de mercado y competencia para el lanzamiento";
+    let app = abrir(640, |a| {
+        nota(a, largo, None);
+    });
+    tocar(&app, (200.0, 147.0));
+    let titulo = || {
+        let position = LogicalPosition::new(300.0, 700.0);
+        app.evento(WindowEvent::PointerMoved { position });
+        app.pasar(Duration::from_millis(400));
+        let imagen = app.dibujar();
+        let filas = 104..140;
+        filas
+            .flat_map(|y| imagen[y * 640 + 100..y * 640 + 520].to_vec())
+            .collect::<Vec<_>>()
+    };
+    let antes = titulo();
+    app.guardar("notas-titulo-cortado-media");
+    tocar(&app, (200.0, 122.0));
+    app.tecla(Key::End);
+    let escribiendo = titulo();
+    assert!(antes != escribiendo);
+    app.tecla(Key::Escape);
+    assert!(antes == titulo());
+    assert_eq!(datos(&app).get_titulo(), largo);
+}
+
+#[test]
+fn de_una_subtarea_se_llega_a_su_tarea_aunque_su_carpeta_este_cerrada() {
+    let app = abrir(1280, |a| {
+        let ahora = reloj::ahora();
+        let casa = carpeta(a, "Casa", None);
+        let id = mudanza(a);
+        a.poner_carpeta(id, Some(casa), &ahora).unwrap();
+        a.volver_tarea(id, Detalles::default(), &ahora).unwrap();
+        nota(a, "Otra", None);
+    });
+    let hija = una(&app, "envolver").id.to_string();
+    datos(&app).invoke_abrir(una(&app, "Otra").id.to_string().into());
+    app.pasar(Duration::from_millis(400));
+    if lista(&app).len() > 2 {
+        tocar(&app, (330.0, 148.0));
+    }
+    assert_eq!(lista(&app).len(), 2);
+    datos(&app).invoke_abrir(hija.into());
+    assert_eq!(datos(&app).get_madre(), "platos");
+    datos(&app).invoke_abrir_madre();
+    datos(&app).invoke_abrir_madre();
+    assert_eq!(datos(&app).get_titulo(), "Mudanza");
+    assert_eq!(lista(&app).len(), 3);
 }
