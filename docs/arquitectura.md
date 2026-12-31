@@ -158,6 +158,7 @@ Los menús de proyecto, fricción, fecha y estado sirven a cualquier pantalla:
 - Cada rutina conserva su fila en el modelo y solo cambia de `lugar`: así se desliza cuando cambia su hora.
 - La hora usa `HoraEscrita`, la de Tareas. Al editar se guarda al dejar el campo o cerrar la app, no en cada tecla, para que la fila no se mueva mientras se escribe. Sin minutos es en punto.
 - `rutinas_frase.rs` decide qué dice el menú de crear y si ya se puede crear.
+- `rutinas_repetir.rs` decide qué muestra el menú de cada cuánto se repite, el mismo al crear y al editar: qué botón está elegido y qué queda al tocar − o +. Lo elegido se guarda aparte de la repetición: quitando días se puede pasar por «Entre semana» sin que el menú cambie.
 - Al borrar una se recuerda cuál era: si se deshace, vuelve abierta.
 
 ### Ajustes
@@ -198,6 +199,15 @@ A 13 px un texto centrado queda un píxel más abajo que en el navegador; `Tema.
 Cada área tiene su lista `MIGRACIONES` y sus archivos `.sql`. Para cambiar el esquema se agrega un archivo y una entrada; una migración ya publicada no se edita. La app no abre una base con migraciones que no conoce.
 
 `anteriores/` tiene las de Quiet Home, sin cambios. Las de Moon convierten esos datos: las notas y tareas pasan a `elementos`, las rutas de las notas a carpetas, y los hábitos siguen en sus tablas `habitos*` como rutinas. `tests/migracion.rs` lo comprueba.
+
+### Repetición de las rutinas
+
+`rutinas/repeticion.rs` dice qué días toca una regla, sin guardar la lista. `habitos_dias` tiene la historia: cada cambio vale desde su día, así que lo anterior no se mueve.
+
+- Cada varios días o semanas se cuenta desde `inicio`. Pasarse un día no corre el siguiente.
+- Si el mes no tiene el día 31, toca el último.
+- De tantas veces por semana, de lunes a domingo, un día sin hacer solo es un fallo si ya no quedaban días para cumplir. La semana en que empieza o cambia la regla no deja fallos.
+- `habitos.dias_semana` y la columna `dias_semana` de la historia siguen como en 0.1.0. `tests/rutinas_migracion.rs` compara con una base de esa versión, `tests/datos/v0.1.0.sqlite`, que no se vuelve a generar.
 
 ### Casillas y subtareas
 

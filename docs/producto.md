@@ -21,8 +21,10 @@ Home, Tareas, Proyectos, Notas, Rutinas y Ajustes. Todas funcionan también a 64
 - Trabajo de 10 a 90 minutos y descanso de 5 a 30, de 5 en 5.
 
 ## Rutinas
-- Nombre, días de la semana y hora opcional. Sin rachas.
-- Cambiar los días vale desde hoy: lo anterior no se vuelve un fallo. Un día pasado se puede corregir.
+- Nombre, cada cuánto se repite y hora opcional. Sin rachas.
+- Se repite ciertos días de la semana, cada varios días (día de por medio), cada varias semanas, unas veces por semana sin día fijo, o cada mes.
+- Si un día se pasa, el siguiente no se corre. Los días que no tocan no son fallos.
+- Cambiar cada cuánto vale desde hoy: lo anterior no se vuelve un fallo. Un día pasado se puede corregir.
 
 ## Bloqueo
 - TikTok y YouTube, siempre. Otro sitio se agrega al instante y se quita desde mañana.
