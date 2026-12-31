@@ -614,6 +614,164 @@ fn al_llegar_con_una_tarea_se_abre_y_se_ve_en_el_tablero() {
     assert!(se_ve(&app, "Lejana"));
 }
 
+/// Lo que se ve en Tareas: la vista, los filtros, los días y dónde está cada cosa.
+fn mirada(app: &App) -> (Vec<String>, Vec<(String, f32, f32)>) {
+    let datos = app.ventana.global::<DatosTareas>();
+    let tablero = app.ventana.global::<DatosTablero>();
+    let filtros = [
+        datos.get_vista(),
+        datos.get_rango(),
+        datos.get_grupo(),
+        datos.get_proyecto(),
+        datos.get_periodo(),
+    ];
+    let mut dice: Vec<String> = filtros.map(Into::into).into();
+    let banderas = [
+        datos.get_sin_fecha(),
+        datos.get_con_rutinas(),
+        datos.get_movido(),
+    ];
+    dice.extend(banderas.map(|b| b.to_string()));
+    let mut sitios: Vec<(String, f32, f32)> =
+        vec![("desplazo".into(), 0.0, tablero.get_desplazo())];
+    let columnas = tablero.get_columnas();
+    sitios.extend(columnas.iter().map(|c| (c.clave.into(), c.x, c.agregar_y)));
+    let tarjetas = tablero.get_tarjetas();
+    let tarjetas = tarjetas.iter().filter(|t| !t.saliendo);
+    sitios.extend(tarjetas.map(|t| (t.id.into(), t.x, t.y)));
+    let barras = tablero.get_barras();
+    sitios.extend(barras.iter().map(|b| (b.clave.into(), b.x, b.y)));
+    sitios.sort_by(|a, b| a.0.cmp(&b.0));
+    (dice, sitios)
+}
+
+/// Va de Tareas a la nota de una y vuelve, por la ficha y por el lateral.
+fn ir_a_la_nota_y_volver(ancho: u32, preparar: impl Fn(&App)) {
+    let mut ids = None;
+    let app = con_tablero(ancho, |almacen| {
+        let ahora = crate::reloj::ahora();
+        let moon = almacen.crear_proyecto("Moon", &ahora).unwrap().0;
+        for i in 0..120 {
+            let fecha = match i % 3 {
+                0 => Fecha::Sin,
+                _ => Fecha::Entrega(dia(i % 7 + 7)),
+            };
+            let id = crear(almacen, &format!("Tarea {i}"), fecha);
+            almacen.poner_proyecto(id, Some(moon), &ahora).unwrap();
+            almacen.guardar_texto(id, "Con nota.", &ahora).unwrap();
+            ids = Some((moon, id));
+        }
+        crear(almacen, "De otra parte", Fecha::Sin);
+    });
+    let (moon, id) = ids.unwrap();
+    let datos = app.ventana.global::<DatosTareas>();
+    datos.invoke_elegir_proyecto(moon.to_string().into());
+    preparar(&app);
+    app.pasar(Duration::from_millis(800));
+    let antes = mirada(&app);
+    // El mes cabe entero: no se desplaza.
+    if datos.get_vista() != "mes" {
+        let movido = antes.1.iter().any(|(_, x, y)| *x < 0.0 || *y < 0.0);
+        let desplazo = app.ventana.global::<DatosTablero>().get_desplazo();
+        assert!(movido || desplazo > 0.0, "la prueba no desplazó nada");
+    }
+
+    let ficha = app.ventana.global::<crate::DatosFicha>();
+    for por_la_ficha in [true, false] {
+        datos.invoke_abrir(id.to_string().into());
+        app.pasar(Duration::from_millis(400));
+        ficha.invoke_abrir_nota();
+        app.pasar(Duration::from_millis(800));
+        assert_eq!(app.seccion(), Seccion::Notas);
+        if por_la_ficha {
+            let notas = app.ventana.global::<crate::DatosNotas>();
+            notas.invoke_volver_a_ficha();
+        } else {
+            app.ctx.ir(Seccion::Tareas, None);
+        }
+        app.pasar(Duration::from_millis(800));
+        assert_eq!(app.seccion(), Seccion::Tareas);
+        assert_eq!(ficha.get_abierta(), por_la_ficha);
+        assert_eq!(mirada(&app), antes, "con la ficha: {por_la_ficha}");
+        ficha.invoke_cerrar();
+        app.pasar(Duration::from_millis(400));
+        assert_eq!(mirada(&app), antes);
+    }
+}
+
+/// La rueda sobre un punto de la zona.
+fn rueda(app: &App, (x, y): (f32, f32), (delta_x, delta_y): (f32, f32)) {
+    app.evento(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(x, y),
+        delta_x,
+        delta_y,
+    });
+}
+
+#[test]
+fn de_una_nota_se_vuelve_al_tablero_como_estaba() {
+    ir_a_la_nota_y_volver(1280, |app| {
+        let datos = app.ventana.global::<DatosTareas>();
+        datos.invoke_elegir_rango("todas".into());
+        app.pasar(Duration::from_millis(400));
+        rueda(
+            app,
+            columna(app, Estado::Pendiente.clave(), 300.0),
+            (0.0, -330.0),
+        );
+    });
+}
+
+#[test]
+fn de_una_nota_se_vuelve_al_tablero_angosto_como_estaba() {
+    ir_a_la_nota_y_volver(640, |app| {
+        let datos = app.ventana.global::<DatosTareas>();
+        datos.invoke_elegir_rango("todas".into());
+        app.pasar(Duration::from_millis(400));
+        datos.invoke_elegir_grupo("friccion".into());
+        app.pasar(Duration::from_millis(400));
+        // La última columna, que es la que las tiene, no cabe sin correrlas.
+        rueda(app, (300.0, 400.0), (-1000.0, 0.0));
+        rueda(app, (560.0, 400.0), (0.0, -330.0));
+        let columnas = app.ventana.global::<DatosTablero>().get_columnas();
+        assert!(columnas.row_data(0).unwrap().x < 0.0);
+    });
+}
+
+#[test]
+fn de_una_nota_se_vuelve_a_la_misma_semana() {
+    ir_a_la_nota_y_volver(1280, |app| {
+        semana(app);
+        let datos = app.ventana.global::<DatosTareas>();
+        datos.invoke_pasar(true);
+        datos.invoke_alternar_rutinas();
+        app.pasar(Duration::from_millis(800));
+        // La columna de las que no tienen fecha.
+        rueda(app, (ZONA.0 + 80.0, ZONA.1 + 300.0), (0.0, -200.0));
+    });
+}
+
+#[test]
+fn de_una_nota_se_vuelve_a_la_misma_agenda() {
+    ir_a_la_nota_y_volver(640, |app| {
+        semana(app);
+        let datos = app.ventana.global::<DatosTareas>();
+        datos.invoke_pasar(true);
+        app.pasar(Duration::from_millis(800));
+        rueda(app, (300.0, 400.0), (0.0, -120.0));
+    });
+}
+
+#[test]
+fn de_una_nota_se_vuelve_al_mismo_mes() {
+    ir_a_la_nota_y_volver(1280, |app| {
+        let datos = app.ventana.global::<DatosTareas>();
+        datos.invoke_ver("mes".into());
+        datos.invoke_pasar(true);
+        app.pasar(Duration::from_millis(800));
+    });
+}
+
 #[test]
 fn lo_escrito_en_agregar_se_conserva_al_cambiar_de_vista() {
     let (app, ..) = con_dos(1280);
