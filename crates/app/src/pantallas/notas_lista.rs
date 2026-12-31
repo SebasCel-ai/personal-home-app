@@ -70,11 +70,8 @@ pub fn camino(carpetas: &[Carpeta], desde: Option<Id>) -> Vec<Id> {
     camino
 }
 
-/// Lo que hay que abrir para ver una nota en la lista. Una subtarea no sale.
+/// Lo que hay que abrir para ver una nota en la lista.
 pub fn donde_sale(carpetas: &[Carpeta], nota: &Elemento) -> Vec<Id> {
-    if nota.padre.is_some() {
-        return Vec::new();
-    }
     let mut camino = camino(carpetas, nota.carpeta);
     if camino.is_empty() {
         camino.extend(nota.proyecto);

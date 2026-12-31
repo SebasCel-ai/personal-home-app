@@ -706,3 +706,70 @@ fn una_nota_con_casillas_pasa_entera_a_tarea() {
     assert_eq!(ver, espera);
     assert_eq!(texto(&a, nota), escrito);
 }
+
+const PARCHES: &str = "- [ ] Cursor\n- [ ] Unir\n- [x] Vidrio\n- [ ] Pie\n- [ ] Ampliar\n- [ ] Volver\n- [ ] Colores\n- [ ] Botones\n- [ ] Ajustes\n\nLo que vi al usarla un día entero.\n\nEl **cursor** salta al abrir.  \nFalta la luna.\n";
+
+/// Dos notas que son tareas, y una entra en la otra.
+fn nota_dentro_de_otra(a: &mut Almacen) -> (Id, Id) {
+    let carpeta = a.crear_carpeta("Versiones", None, &hoy()).unwrap().0;
+    let mut nota = |titulo, texto, carpeta| {
+        let id = a.crear_nota(titulo, carpeta, None, &hoy()).unwrap().0;
+        a.guardar_texto(id, texto, &hoy()).unwrap();
+        a.volver_tarea(id, Detalles::default(), &hoy()).unwrap();
+        id
+    };
+    let version = nota("v0.1.X Moon App", "Lo que sale en enero.", None);
+    let parches = nota("Parches", PARCHES, Some(carpeta));
+    a.meter(parches, version, &hoy()).unwrap();
+    (version, parches)
+}
+
+#[test]
+fn una_nota_dentro_de_otra_tarea_sigue_en_notas() {
+    let mut a = almacen();
+    let (version, parches) = nota_dentro_de_otra(&mut a);
+    let en_notas = |a: &Almacen| -> Vec<Id> {
+        let todos = a.elementos().unwrap();
+        reglas::notas(&todos).map(|e| e.id).collect()
+    };
+    assert_eq!(en_notas(&a), [version, parches]);
+    let nota = a.elemento(parches).unwrap();
+    assert_eq!(nota.texto, PARCHES);
+    assert!(nota.carpeta.is_some() && nota.padre == Some(version));
+    assert_eq!(hijas(&a, parches).len(), 9);
+
+    // Se encuentra por una frase de sus párrafos, y se escribe.
+    let halladas = a.buscar_notas("vi al USARLA un dia").unwrap();
+    assert_eq!(halladas.len(), 1);
+    assert_eq!(halladas[0].id, parches);
+    let escrito = PARCHES.to_owned() + "Y algo más.";
+    a.escribir_texto(parches, &escrito, &hoy()).unwrap();
+    assert_eq!(texto(&a, parches), escrito);
+    cuadra(&a, version);
+
+    // La tarea de arriba queda solo como nota, y la de adentro se sigue viendo.
+    a.volver_nota(version, &hoy()).unwrap();
+    assert_eq!(en_notas(&a), [version, parches]);
+}
+
+#[test]
+fn una_casilla_entra_en_notas_cuando_se_le_escribe() {
+    let mut a = almacen();
+    let id = con_texto(&mut a, "MVP", TEXTO);
+    let bloqueo = buscar(&a, "Bloqueo");
+    let cuantas = |a: &Almacen| reglas::notas(&a.elementos().unwrap()).count();
+    // Abrirla vacía no la agrega.
+    a.abrir_nota(bloqueo, &hoy()).unwrap();
+    a.escribir_texto(bloqueo, "\n ", &hoy()).unwrap();
+    assert_eq!(cuantas(&a), 0);
+    a.escribir_texto(bloqueo, "Con una lista de sitios.", &hoy())
+        .unwrap();
+    assert_eq!(cuantas(&a), 1);
+    // Una con texto de antes entra al abrirla.
+    let home = buscar(&a, "Pantalla Home");
+    a.guardar_texto(home, "Tres columnas.", &hoy()).unwrap();
+    assert_eq!(cuantas(&a), 1);
+    a.abrir_nota(home, &hoy()).unwrap();
+    assert_eq!(cuantas(&a), 2);
+    cuadra(&a, id);
+}

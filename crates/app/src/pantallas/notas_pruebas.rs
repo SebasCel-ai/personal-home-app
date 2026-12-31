@@ -864,3 +864,90 @@ fn de_una_subtarea_se_llega_a_su_tarea_aunque_su_carpeta_este_cerrada() {
     assert_eq!(datos(&app).get_titulo(), "Mudanza");
     assert_eq!(lista(&app).len(), 3);
 }
+
+const PARCHES: &str = "- [ ] Cursor\n- [ ] Unir\n- [x] Vidrio\n- [ ] Pie\n- [ ] Ampliar\n- [ ] Volver\n- [ ] Colores\n- [ ] Botones\n- [ ] Ajustes\n\nLo que vi al usarla un día entero.\n\nEl cursor salta al abrir.";
+
+/// Dos notas de Moon que son tareas, y Parches dentro de la otra. Devuelve sus
+/// id: la de arriba y Parches.
+fn con_nota_dentro(almacen: &mut Almacen) -> (Id, Id) {
+    let ahora = reloj::ahora();
+    let (moon, _) = almacen.crear_proyecto("Moon", &ahora).unwrap();
+    let mut nueva = |titulo, texto| {
+        let id = nota(almacen, titulo, None);
+        almacen.guardar_texto(id, texto, &ahora).unwrap();
+        let detalles = Detalles {
+            proyecto: Some(moon),
+            ..Detalles::default()
+        };
+        almacen.volver_tarea(id, detalles, &ahora).unwrap();
+        id
+    };
+    let version = nueva("v0.1.X Moon App", "Lo que sale en enero.\n\n- [ ] Publicar");
+    let parches = nueva("Parches", PARCHES);
+    almacen.meter(parches, version, &ahora).unwrap();
+    (version, parches)
+}
+
+#[test]
+fn una_nota_dentro_de_otra_tarea_sigue_en_la_lista() {
+    let app = abrir(1280, |a| {
+        nota(a, "Regalos", None);
+        con_nota_dentro(a);
+    });
+    let id = una(&app, "Parches").id;
+    tocar(&app, FILA);
+    let todas = ["Moon*", "v0.1.X Moon App", "Parches", "Regalos"];
+    assert_eq!(lista(&app), todas);
+
+    // Se halla por una frase de sus párrafos, se abre y se escribe.
+    con_control(&app, "k");
+    escribir(&app, "usarla un dia");
+    app.tecla(Key::Return);
+    assert_eq!(datos(&app).get_abierta(), id.to_string());
+    assert_eq!(datos(&app).get_madre(), "v0.1.X Moon App");
+    assert_eq!(una(&app, "Parches").texto, PARCHES);
+    datos(&app).set_pide(crate::PideNotas::Texto);
+    app.pasar(Duration::from_millis(400));
+    con_control(&app, "a");
+    app.tecla(Key::RightArrow);
+    escribir(&app, " Listo.");
+    app.ventana.invoke_cerrando();
+    let texto = una(&app, "Parches").texto;
+    assert_eq!(texto, format!("{PARCHES} Listo."));
+
+    // Se arrastra a una carpeta como cualquiera, y sigue siendo parte de la otra.
+    let casa = app
+        .ctx
+        .cambiar(|a, ahora| a.crear_carpeta("Casa", None, ahora));
+    let casa = casa.unwrap().0.to_string();
+    datos(&app).invoke_mover(id.to_string().into(), casa.into());
+    assert_eq!(aviso(&app), "Quedó en Casa");
+    assert!(una(&app, "Parches").padre.is_some());
+}
+
+#[test]
+fn una_casilla_entra_en_la_lista_cuando_se_le_escribe() {
+    let app = abrir(1280, |a| {
+        let id = mudanza(a);
+        a.volver_tarea(id, Detalles::default(), &reloj::ahora())
+            .unwrap();
+        nota(a, "Otra", None);
+    });
+    let otra = una(&app, "Otra").id.to_string();
+    let abrir = |id: &str| {
+        datos(&app).invoke_abrir(id.into());
+        app.pasar(Duration::from_millis(400));
+    };
+    let ollas = una(&app, "ollas").id.to_string();
+    // Mientras se lee sale, como cualquier tarea.
+    abrir(&ollas);
+    assert_eq!(lista(&app), ["Mudanza", "ollas", "Otra"]);
+    abrir(&otra);
+    assert_eq!(lista(&app), ["Mudanza", "Otra"]);
+    abrir(&ollas);
+    datos(&app).set_pide(crate::PideNotas::Texto);
+    app.pasar(Duration::from_millis(400));
+    escribir(&app, "Las grandes.");
+    abrir(&otra);
+    assert_eq!(lista(&app), ["Mudanza", "ollas", "Otra"]);
+}

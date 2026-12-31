@@ -251,15 +251,9 @@ impl Ficha {
         });
     }
 
-    /// El texto de una subtarea se abre igual, aunque no salga en la lista.
     fn abrir_nota(&self) {
         self.con(|ctx, id| {
-            let listo = ctx.cambiar(|almacen, ahora| {
-                if almacen.elemento(id)?.padre.is_none() {
-                    almacen.mostrar_en_notas(id, ahora)?;
-                }
-                Ok(())
-            });
+            let listo = ctx.cambiar(|almacen, ahora| almacen.abrir_nota(id, ahora));
             if listo.is_some() {
                 ctx.ir(Seccion::Notas, Some(id));
             }

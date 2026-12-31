@@ -15,6 +15,11 @@ impl Elemento {
         (en_el_suyo, self.casilla.unwrap_or(usize::MAX), self.orden)
     }
 
+    /// Tiene algo propio que leer, aunque nadie lo haya abierto en Notas.
+    pub fn tiene_nota(&self) -> bool {
+        self.es_nota || self.en_notas || !self.texto.trim().is_empty()
+    }
+
     /// Quedó de un día anterior. Es lo único que va en rojo.
     pub fn vencida(&self, hoy: NaiveDate) -> bool {
         self.estado != Estado::Hecha && self.fecha.fin().is_some_and(|fin| fin < hoy)
@@ -101,11 +106,9 @@ pub fn arbol(elementos: &[Elemento], madre: Id) -> Vec<(usize, &Elemento)> {
     todas
 }
 
-/// Lo que sale en Notas.
+/// Lo que sale en Notas, también si está dentro de otra tarea.
 pub fn notas(elementos: &[Elemento]) -> impl Iterator<Item = &Elemento> {
-    elementos
-        .iter()
-        .filter(|e| e.padre.is_none() && (e.es_nota || e.en_notas))
+    elementos.iter().filter(|e| e.es_nota || e.en_notas)
 }
 
 /// Las que ocupan un sitio en el calendario por su cuenta: una subtarea, solo

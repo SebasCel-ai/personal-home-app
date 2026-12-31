@@ -349,6 +349,9 @@ impl Almacen {
         };
         let faltaban = con_marca(self, false)?;
         self.guardar_texto(id, texto, ahora)?;
+        if self.elemento(id)?.padre.is_some() {
+            self.abrir_nota(id, ahora)?;
+        }
         let mut marcadas = con_marca(self, true)?;
         marcadas.retain(|marcada| faltaban.contains(marcada));
         if marcadas.is_empty() {
@@ -594,6 +597,17 @@ impl Almacen {
     /// Que salga también en Notas sin dejar de ser una tarea.
     pub fn mostrar_en_notas(&mut self, id: Id, ahora: &Momento) -> Resultado<Deshacer> {
         self.solo(ahora, |l| cambiar(l, id, &[("en_notas", &true)]))
+    }
+
+    /// Se abre en Notas, y desde ahí sale en su lista. Una subtarea sin nada
+    /// escrito no: entra cuando alguien le escribe.
+    pub fn abrir_nota(&mut self, id: Id, ahora: &Momento) -> Resultado<()> {
+        let elemento = self.elemento(id)?;
+        let entra = elemento.padre.is_none() || elemento.tiene_nota();
+        if entra && !elemento.es_nota && !elemento.en_notas {
+            self.mostrar_en_notas(id, ahora)?;
+        }
+        Ok(())
     }
 
     /// Borra la tarea o la nota, con sus subtareas.

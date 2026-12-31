@@ -162,8 +162,7 @@ impl Notas {
     ) {
         let elegida = self.0.abierta.get();
         // La que se lee sale siempre, aunque solo sea una tarea.
-        let sale =
-            |e: &&Elemento| e.padre.is_none() && (e.es_nota || e.en_notas || Some(e.id) == elegida);
+        let sale = |e: &&Elemento| e.es_nota || e.en_notas || Some(e.id) == elegida;
         let abiertas = self.0.carpetas.borrow();
         let ninguna = HashSet::new();
         let (arbol, sueltas) = Lista {
