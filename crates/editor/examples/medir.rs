@@ -1,17 +1,18 @@
-//! Mide el editor con una nota larga en una ventana real.
+//! Mide el editor con una nota larga, sin mostrar la ventana.
 //!
-//! `cargo run --release -p editor --example medir -- [líneas]`
+//! `cargo run --release -p editor --example medir -- [líneas] [ancho]`
 //!
-//! Cada número va desde que llega la tecla hasta que el cuadro está dibujado.
+//! `cuentas` es lo que tarda la tecla en cambiar y acomodar la nota; `dibujo`,
+//! lo que tarda la ventana entera. Todo en milisegundos.
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     rc::Rc,
     time::{Duration, Instant},
 };
 
 use slint::{
-    ComponentHandle, RenderingState, SharedString, Timer,
+    ComponentHandle, LogicalSize, SharedString, Timer,
     platform::{Key, WindowEvent},
 };
 
@@ -29,10 +30,9 @@ const VECES: usize = 60;
 type Tarea = (&'static str, usize, Vec<Key>, SharedString);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let lineas = match std::env::args().nth(1) {
-        Some(lineas) => lineas.parse()?,
-        None => 2000,
-    };
+    let mut argumentos = std::env::args().skip(1);
+    let lineas: usize = argumentos.next().map_or(Ok(2000), |n| n.parse())?;
+    let ancho: f32 = argumentos.next().map_or(Ok(640.0), |n| n.parse())?;
     let base = concat!(
         include_str!("../tests/textos/mezcla.md"),
         "\n",
@@ -42,14 +42,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let nota: Vec<&str> = base.lines().cycle().take(lineas).collect();
     let nota = nota.join("\n");
 
+    comun::esconder()?;
     let ventana = VentanaPrueba::new()?;
     comun::registrar_fuentes()?;
+    ventana.set_ancho(ancho);
+    ventana
+        .window()
+        .set_size(LogicalSize::new(ancho + 40.0, 844.0));
     let hojas = conectar_editor(&ventana, 1);
-    hojas.medidas(0, true, 640.0, (0.0, 0.0), (0.0, 800.0));
+    hojas.medidas(0, true, ancho, (0.0, 0.0), (0.0, 800.0));
     let inicio = Instant::now();
     hojas.abrir(0, &nota);
-    println!("{lineas} líneas, {} KB", nota.len() / 1024);
-    println!("abrir: {:.1} ms", ms(inicio.elapsed()));
+    println!("{lineas} líneas, {} KB, {ancho} px", nota.len() / 1024);
+    println!("abrir: {:.1}", ms(inicio.elapsed()));
     hojas.ir_a(0, lineas / 2);
     ventana.invoke_enfocar();
 
@@ -66,33 +71,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .enumerate()
         .flat_map(|(i, tarea)| (0..tarea.1).map(move |vez| (i, vez)))
         .collect();
-    let tiempos = Rc::new(RefCell::new(vec![Vec::new(); tareas.len()]));
-    let actual: Rc<Cell<Option<(usize, Instant)>>> = Rc::default();
-
-    let (t, a) = (tiempos.clone(), actual.clone());
-    ventana.window().set_rendering_notifier(move |estado, _| {
-        if matches!(estado, RenderingState::AfterRendering)
-            && let Some((tarea, inicio)) = a.take()
-        {
-            t.borrow_mut()[tarea].push(inicio.elapsed());
-        }
-    })?;
+    let tiempos = Rc::new(RefCell::new(vec![(Vec::new(), Vec::new()); tareas.len()]));
 
     let reloj = Timer::default();
     let v = ventana.as_weak();
     let mut siguiente = 0;
-    let lista = tareas.clone();
+    let (lista, t) = (tareas.clone(), tiempos.clone());
+    // Una tecla por vuelta, para que Slint alcance a desplazar la hoja.
     reloj.start(
         slint::TimerMode::Repeated,
-        Duration::from_millis(50),
+        Duration::from_millis(5),
         move || {
             let Some(ventana) = v.upgrade() else {
                 return;
             };
-            // El cuadro anterior todavía no se dibuja.
-            if actual.get().is_some() {
-                return;
-            }
             let Some((tarea, _)) = pendientes.get(siguiente).copied() else {
                 slint::quit_event_loop().expect("sin ciclo de eventos");
                 return;
@@ -109,31 +101,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             for tecla in modificadores {
                 enviar((*tecla).into(), true);
             }
-            actual.set(Some((tarea, Instant::now())));
+            let inicio = Instant::now();
             enviar(texto.clone(), true);
+            let cuentas = inicio.elapsed();
+            ventana.window().take_snapshot().expect("sin dibujo");
+            let dibujo = inicio.elapsed() - cuentas;
             enviar(texto.clone(), false);
             for tecla in modificadores {
                 enviar((*tecla).into(), false);
             }
-            ventana.window().request_redraw();
+            let suyos = &mut t.borrow_mut()[tarea];
+            suyos.0.push(cuentas);
+            suyos.1.push(dibujo);
         },
     );
     ventana.run()?;
 
-    for ((nombre, ..), tiempos) in tareas.iter().zip(tiempos.borrow_mut().iter_mut()) {
-        tiempos.sort();
-        let Some(peor) = tiempos.last() else {
-            println!("{nombre}: sin datos");
-            continue;
-        };
+    for ((nombre, ..), (cuentas, dibujo)) in tareas.iter().zip(tiempos.borrow_mut().iter_mut()) {
         println!(
-            "{nombre}: mitad {:.1} ms, peor {:.1} ms ({} veces)",
-            ms(tiempos[tiempos.len() / 2]),
-            ms(*peor),
-            tiempos.len()
+            "{nombre}: cuentas {}, dibujo {}",
+            resumen(cuentas),
+            resumen(dibujo)
         );
     }
     Ok(())
+}
+
+fn resumen(tiempos: &mut [Duration]) -> String {
+    tiempos.sort();
+    match tiempos {
+        [] => "sin datos".into(),
+        [solo] => format!("{:.1}", ms(*solo)),
+        [.., peor] => {
+            let peor = ms(*peor);
+            format!("{:.1} (peor {peor:.1})", ms(tiempos[tiempos.len() / 2]))
+        }
+    }
 }
 
 fn ms(tiempo: Duration) -> f64 {
