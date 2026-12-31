@@ -86,6 +86,20 @@ pub fn dicho(fecha: Fecha, hoy: NaiveDate) -> String {
     }
 }
 
+/// Lo que se dice de las subtareas que cambiaron con su tarea. Nada si ninguna.
+pub fn tambien(hechas: usize, pendientes: usize) -> Option<String> {
+    let dice = |n, una: &str, varias: &str| match n {
+        1 => format!("También quedó {una} 1 subtarea"),
+        n => format!("También quedaron {varias} {n} subtareas"),
+    };
+    match (hechas, pendientes) {
+        (0, 0) => None,
+        (n, 0) => Some(dice(n, "hecha", "hechas")),
+        (0, n) => Some(dice(n, "pendiente", "pendientes")),
+        (a, b) => Some(format!("También cambiaron {} subtareas", a + b)),
+    }
+}
+
 /// Un trazo relleno con un punto en cada centro.
 pub fn puntos(centros: impl IntoIterator<Item = (f32, f32)>, radio: f32) -> String {
     let doble = radio * 2.0;

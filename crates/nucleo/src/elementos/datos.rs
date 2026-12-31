@@ -22,6 +22,13 @@ pub struct Hallazgo {
     pub fragmento: String,
 }
 
+/// Cuántas subtareas cambiaron con las que se tocaron en un texto.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Arrastradas {
+    pub hechas: usize,
+    pub pendientes: usize,
+}
+
 fn leer(fila: &Row<'_>) -> rusqlite::Result<Elemento> {
     let (inicio, fin): (Option<NaiveDate>, Option<NaiveDate>) =
         (fila.get("inicio")?, fila.get("fin")?);
@@ -173,32 +180,44 @@ fn con_dia(fecha: Fecha, hora: Option<NaiveTime>, hoy: NaiveDate) -> Fecha {
     }
 }
 
-/// Cambia el estado. Terminar una tarea termina sus subtareas; devuelve cuántas.
+/// Cambia el estado. Terminar una tarea termina todo lo de abajo, y desmarcarla
+/// lo desmarca, también lo que ya estaba hecho antes. Devuelve cuántas subtareas
+/// cambiaron con ella.
 pub(super) fn poner_estado(l: &mut Libreta, id: Id, estado: Estado) -> Resultado<usize> {
     let elemento = uno(l.conexion, id)?;
-    if estado == Estado::Proceso {
-        curso::tomar(l, &elemento)?;
-        return Ok(0);
-    }
+    let marca = estado == Estado::Hecha;
+    let desmarca = elemento.estado == Estado::Hecha && !marca;
+    let mut tambien = descendientes(l.conexion, id)?;
+    tambien.retain(|(_, hija)| {
+        let hecha = hija.estado == Estado::Hecha;
+        marca && !hecha || desmarca && hecha
+    });
+    let abajo = if marca {
+        Estado::Hecha
+    } else {
+        Estado::Pendiente
+    };
     let hecha_dia = (estado == Estado::Hecha).then_some(l.ahora.dia);
     let sin_tomar: Option<NaiveDate> = None;
     let valores: [(&str, &dyn ToSql); 3] = [
-        ("estado", &estado),
+        ("estado", &abajo),
         ("hecha_dia", &hecha_dia),
         ("tomada_en", &sin_tomar),
     ];
-    let mut faltaban = descendientes(l.conexion, id)?;
-    faltaban.retain(|(_, hija)| estado == Estado::Hecha && hija.estado != Estado::Hecha);
-    cambiar(l, id, &valores)?;
+    if estado == Estado::Proceso {
+        curso::tomar(l, &elemento)?;
+    } else {
+        cambiar(l, id, &valores)?;
+    }
     let mut hojas = vec![elemento.hoja.unwrap_or(id)];
-    for (_, hija) in &faltaban {
+    for (_, hija) in &tambien {
         cambiar(l, hija.id, &valores)?;
         hojas.extend(hija.hoja.filter(|hoja| !hojas.contains(hoja)));
     }
     for hoja in hojas {
         sincronia::reflejar(l, hoja)?;
     }
-    Ok(faltaban.len())
+    Ok(tambien.len())
 }
 
 fn poner_fecha(l: &mut Libreta, id: Id, fecha: Fecha, hora: Option<NaiveTime>) -> Resultado<()> {
@@ -333,40 +352,59 @@ impl Almacen {
         Ok(())
     }
 
-    /// Guarda lo escrito y termina lo que hay debajo de cada subtarea que se
-    /// marcó en el texto, igual que al marcarla en una lista. Devuelve cuántas
-    /// terminó así, y cómo deshacer solo eso.
+    /// Guarda lo escrito. Cada subtarea que se marcó o se desmarcó en el texto
+    /// arrastra lo de abajo, igual que en una lista. Devuelve cuántas cambiaron
+    /// así y cómo devolver todas a como estaban, sin perder lo escrito.
     pub fn escribir_texto(
         &mut self,
         id: Id,
         texto: &str,
         ahora: &Momento,
-    ) -> Resultado<(usize, Deshacer)> {
-        let con_marca = |almacen: &Self, hecha: bool| -> Resultado<Vec<Id>> {
-            let suyas = de_la_hoja(&almacen.conexion, id)?.into_iter();
-            let suyas = suyas.filter(|e| (e.estado == Estado::Hecha) == hecha);
-            Ok(suyas.map(|e| e.id).collect())
-        };
-        let faltaban = con_marca(self, false)?;
+    ) -> Resultado<(Arrastradas, Deshacer)> {
+        let antes = de_la_hoja(&self.conexion, id)?;
         self.guardar_texto(id, texto, ahora)?;
         if self.elemento(id)?.padre.is_some() {
             self.abrir_nota(id, ahora)?;
         }
-        let mut marcadas = con_marca(self, true)?;
-        marcadas.retain(|marcada| faltaban.contains(marcada));
-        if marcadas.is_empty() {
-            return Ok((0, Deshacer::default()));
+        let hecha = |e: &Elemento| e.estado == Estado::Hecha;
+        let mut tocadas = Vec::new();
+        for nueva in de_la_hoja(&self.conexion, id)? {
+            let vieja = antes.iter().find(|e| e.id == nueva.id);
+            if let Some(vieja) = vieja.filter(|e| hecha(e) != hecha(&nueva)) {
+                let abajo = descendientes(&self.conexion, nueva.id)?;
+                if abajo.iter().any(|(_, e)| hecha(e) != hecha(&nueva)) {
+                    tocadas.push((vieja, nueva.estado));
+                }
+            }
+        }
+        if tocadas.is_empty() {
+            return Ok(Default::default());
         }
         self.anotar(ahora, |l| {
-            let mut cuantas = 0;
-            for marcada in marcadas {
-                cuantas += poner_estado(l, marcada, Estado::Hecha)?;
+            // Vuelven un momento a como estaban, para que deshacer las incluya.
+            let mut previa = Libreta::nueva(l.conexion, ahora);
+            for (vieja, _) in &tocadas {
+                let valores: [(&str, &dyn ToSql); 3] = [
+                    ("estado", &vieja.estado),
+                    ("hecha_dia", &vieja.hecha_dia),
+                    ("tomada_en", &vieja.tomada_en),
+                ];
+                cambiar(&mut previa, vieja.id, &valores)?;
+            }
+            sincronia::reflejar(&mut previa, id)?;
+            let mut cuantas = Arrastradas::default();
+            for (vieja, estado) in tocadas {
+                let n = poner_estado(l, vieja.id, estado)?;
+                match estado {
+                    Estado::Hecha => cuantas.hechas += n,
+                    _ => cuantas.pendientes += n,
+                }
             }
             Ok(cuantas)
         })
     }
 
-    /// Cuántas subtareas se terminaron con ella.
+    /// Cuántas subtareas cambiaron con ella.
     pub fn cambiar_estado(
         &mut self,
         id: Id,

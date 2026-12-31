@@ -110,7 +110,7 @@ impl Almacen {
     pub fn tomar(&mut self, id: Id, ahora: &Momento) -> Resultado<Deshacer> {
         self.solo(ahora, |l| {
             if datos::existe(l.conexion, id)? {
-                return tomar(l, &datos::uno(l.conexion, id)?);
+                return datos::poner_estado(l, id, Estado::Proceso).map(drop);
             }
             let lista = en_proceso(l.conexion, ahora.dia)?;
             if lista.iter().any(|uno| uno.id == id) {

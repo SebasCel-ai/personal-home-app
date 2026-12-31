@@ -691,10 +691,23 @@ fn las_subtareas_salen_abajo_y_son_las_casillas() {
     assert_eq!(de_abajo(&app)[..2], ["0x platos", "1x envolver"]);
     assert_eq!(aviso(&app), "También quedó hecha 1 subtarea");
     deshacer(&app);
-    assert_eq!(de_abajo(&app)[..2], ["0x platos", "1- envolver"]);
+    assert_eq!(de_abajo(&app)[..2], ["0- platos", "1- envolver"]);
+    assert_eq!(una(&app, "Mudanza").texto, CON_CASILLAS);
+
+    // Desmarcar también arrastra, y se deshace de una vez.
+    app.pasar(Duration::from_secs(7));
+    let en_texto = (542.0, 215.0);
+    tocar(&app, en_texto);
+    tocar(&app, en_texto);
+    assert_eq!(de_abajo(&app)[..2], ["0- platos", "1- envolver"]);
+    assert_eq!(aviso(&app), "También quedó pendiente 1 subtarea");
+    deshacer(&app);
+    assert_eq!(de_abajo(&app)[..2], ["0x platos", "1x envolver"]);
 
     // Y marcar abajo cambia el texto.
     app.pasar(Duration::from_secs(7));
+    tocar(&app, (569.0, 615.0));
+    assert_eq!(de_abajo(&app)[..2], ["0x platos", "1- envolver"]);
     tocar(&app, (569.0, 615.0));
     assert_eq!(de_abajo(&app)[1], "1x envolver");
     let texto = una(&app, "Mudanza").texto;

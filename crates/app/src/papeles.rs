@@ -18,6 +18,7 @@ use crate::{
     AccionEditor, ClicEditor, Editores, Enlaces, FiguraEditor, HojaEditor, LetrasEditor,
     MarcaEditor, RectanguloEditor, TemaEditor, TonoEditor, VentanaPrincipal,
     contexto::{Contexto, Escrito},
+    formato,
 };
 
 editor::puente!(VentanaPrincipal);
@@ -136,11 +137,9 @@ impl Papeles {
             if abierto.es_rutina {
                 return almacen.guardar_texto_rutina(abierto.id, texto, ahora);
             }
-            let (hechas, cambio) = almacen.escribir_texto(abierto.id, texto, ahora)?;
-            match hechas {
-                0 => {}
-                1 => ctx.avisar_deshacer("También quedó hecha 1 subtarea", cambio),
-                n => ctx.avisar_deshacer(format!("También quedaron hechas {n} subtareas"), cambio),
+            let (tambien, cambio) = almacen.escribir_texto(abierto.id, texto, ahora)?;
+            if let Some(dice) = formato::tambien(tambien.hechas, tambien.pendientes) {
+                ctx.avisar_deshacer(dice, cambio);
             }
             Ok(())
         };

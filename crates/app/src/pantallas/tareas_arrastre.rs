@@ -219,7 +219,10 @@ impl Tablero {
         match (destino, fecha) {
             (_, None) if destino.ya_es_de(&tarea) => return,
             (Destino::SinFecha, _) => return self.mover_a_dia(id, None, desde),
-            (Destino::Estado(estado), None) => return cambiar_estado(ctx, id, estado),
+            (Destino::Estado(estado), None) => {
+                cambiar_estado(ctx, id, estado);
+                return;
+            }
             _ => {}
         }
         let hecho = ctx.cambiar(|almacen, ahora| {

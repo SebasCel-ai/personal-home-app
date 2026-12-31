@@ -96,20 +96,24 @@ pub fn cuenta_de(elementos: &[Elemento], de: Id) -> String {
     cuenta(&todas)
 }
 
-/// Con su aviso, si con ella se terminaron sus subtareas.
-pub fn cambiar_estado(ctx: &Contexto, id: Id, estado: Estado) {
-    if estado == Estado::Proceso {
-        ctx.tomar(id);
-        return;
-    }
+/// Con su aviso, si con ella cambiaron sus subtareas. Falso si no se pudo.
+pub fn cambiar_estado(ctx: &Contexto, id: Id, estado: Estado) -> bool {
     let hecho = ctx.cambiar(|almacen, ahora| almacen.cambiar_estado(id, estado, ahora));
-    match hecho {
-        Some((1, cambio)) => ctx.avisar_deshacer("También quedó hecha 1 subtarea", cambio),
-        Some((n @ 2.., cambio)) => {
-            ctx.avisar_deshacer(format!("También quedaron hechas {n} subtareas"), cambio);
-        }
-        _ => {}
+    let Some((n, cambio)) = hecho else {
+        return false;
+    };
+    if estado == Estado::Proceso {
+        // Ya está en proceso: solo la deja elegida.
+        ctx.tomar(id);
     }
+    let (hechas, pendientes) = match estado {
+        Estado::Hecha => (n, 0),
+        _ => (0, n),
+    };
+    if let Some(dice) = formato::tambien(hechas, pendientes) {
+        ctx.avisar_deshacer(dice, cambio);
+    }
+    true
 }
 
 /// La marca como hecha o la vuelve a pendiente.

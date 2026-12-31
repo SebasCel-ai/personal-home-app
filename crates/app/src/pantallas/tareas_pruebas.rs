@@ -272,6 +272,14 @@ fn las_subtareas_se_marcan_se_abren_y_se_agregan() {
     datos.invoke_marcar();
     let dice = "También quedaron hechas 2 subtareas".to_owned();
     assert_eq!(app.aviso(), Some((dice, "Deshacer".into())));
+    // Desmarcarla las desmarca todas, también la que ya estaba.
+    datos.invoke_marcar();
+    assert_eq!(datos.get_cuenta(), "0/3");
+    let dice = "También quedaron pendientes 3 subtareas".to_owned();
+    assert_eq!(app.aviso(), Some((dice, "Deshacer".into())));
+    let aviso = app.ventana.global::<crate::DatosAviso>();
+    aviso.invoke_tocar_accion();
+    assert_eq!(datos.get_cuenta(), "3/3");
 
     abrir(&app, cajas);
     assert_eq!(datos.get_madre(), "Mudanza · Antes");

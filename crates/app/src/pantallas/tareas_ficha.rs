@@ -166,7 +166,9 @@ impl Ficha {
 
     fn cambiar(&self, cambio: Cambio) {
         self.con(|ctx, id| match cambio {
-            Cambio::Estado(estado) => cambiar_estado(ctx, id, estado),
+            Cambio::Estado(estado) => {
+                cambiar_estado(ctx, id, estado);
+            }
             Cambio::Madre(Some(madre)) => meter(ctx, id, madre),
             Cambio::Madre(None) => sacar(ctx, id),
             Cambio::Hija(hija) => meter(ctx, hija, id),
@@ -262,7 +264,7 @@ impl Ficha {
 
     fn empezar(&self) {
         self.con(|ctx, id| {
-            if ctx.tomar(id) {
+            if cambiar_estado(ctx, id, Estado::Proceso) {
                 ctx.ir(Seccion::Home, None);
             }
         });

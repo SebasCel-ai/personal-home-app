@@ -19,8 +19,8 @@ use crate::{Id, almacen::Migracion};
 
 pub use curso::EnProceso;
 pub(crate) use curso::respetar_tope;
-pub use datos::Hallazgo;
 pub(crate) use datos::cambiar_de_grupo;
+pub use datos::{Arrastradas, Hallazgo};
 pub(crate) use sincronia::{releer, reparar};
 
 pub(crate) const MIGRACIONES: &[Migracion] = &[

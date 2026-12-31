@@ -663,24 +663,26 @@ fn marcar_en_el_texto_termina_lo_de_abajo_como_en_la_lista() {
     let id = con_texto(&mut a, "Arreglos", escrito);
     let marcado = escrito.replacen("[ ]", "[x]", 1) + "\nfin";
     let (cuantas, cambio) = a.escribir_texto(id, &marcado, &hoy()).unwrap();
-    assert_eq!(cuantas, 1);
+    assert_eq!((cuantas.hechas, cuantas.pendientes), (1, 0));
     let todo = "- [x] Casa\n  - [x] cocina\n  - [x] baño\n- [ ] Patio\nfin";
     assert_eq!(texto(&a, id), todo);
     cuadra(&a, id);
 
-    // Deshacer devuelve solo lo que se terminó de más.
+    // Deshacer devuelve cada una a como estaba, y no lo escrito.
     a.deshacer(&cambio, &hoy()).unwrap();
-    assert_eq!(texto(&a, id), marcado);
+    assert_eq!(texto(&a, id), escrito.to_owned() + "\nfin");
     cuadra(&a, id);
     // Lo que ya estaba marcado no vuelve a terminar nada.
+    a.guardar_texto(id, &marcado, &hoy()).unwrap();
     let (cuantas, cambio) = a.escribir_texto(id, &(marcado + "."), &hoy()).unwrap();
-    assert!(cuantas == 0 && cambio.vacio());
+    assert!(cuantas == Default::default() && cambio.vacio());
 
     // En una nota son solo casillas.
     let nota = a.crear_nota("Ideas", None, None, &hoy()).unwrap().0;
     a.guardar_texto(nota, escrito, &hoy()).unwrap();
     let marcado = escrito.replacen("[ ]", "[x]", 1);
-    assert_eq!(a.escribir_texto(nota, &marcado, &hoy()).unwrap().0, 0);
+    let (cuantas, _) = a.escribir_texto(nota, &marcado, &hoy()).unwrap();
+    assert_eq!(cuantas, Default::default());
     assert_eq!(texto(&a, nota), marcado);
 }
 
@@ -771,5 +773,110 @@ fn una_casilla_entra_en_notas_cuando_se_le_escribe() {
     assert_eq!(cuantas(&a), 1);
     a.abrir_nota(home, &hoy()).unwrap();
     assert_eq!(cuantas(&a), 2);
+    cuadra(&a, id);
+}
+
+/// Cinco hijas: dos hechas de antes, una en proceso y una con una nieta en su
+/// propia nota.
+fn con_cinco(a: &mut Almacen) -> Id {
+    let texto = "- [ ] uno\n- [ ] dos\n- [ ] tres\n- [ ] cuatro\n- [ ] cinco\n\nCon calma.";
+    let id = con_texto(a, "Madre", texto);
+    let cinco = buscar(a, "cinco");
+    a.guardar_texto(cinco, "Su nota.\n- [ ] nieta", &hoy())
+        .unwrap();
+    for titulo in ["uno", "dos"] {
+        let una = buscar(a, titulo);
+        a.cambiar_estado(una, Estado::Hecha, &momento(-3, 9, 0))
+            .unwrap();
+    }
+    a.tomar(buscar(a, "tres"), &hoy()).unwrap();
+    id
+}
+
+fn estados(a: &Almacen, id: Id) -> Vec<Estado> {
+    let elementos = a.elementos().unwrap();
+    let todas = reglas::arbol(&elementos, id).into_iter();
+    todas.map(|(_, e)| e.estado).collect()
+}
+
+#[test]
+fn desmarcar_desmarca_todo_lo_de_abajo_y_se_deshace_de_una_vez() {
+    let (falta, sigue, hecha) = (Estado::Pendiente, Estado::Proceso, Estado::Hecha);
+    let mut a = almacen();
+    let id = con_cinco(&mut a);
+    let antes = a.elementos().unwrap();
+    assert_eq!(estados(&a, id), [hecha, hecha, sigue, falta, falta, falta]);
+
+    let (cuantas, marcar) = a.cambiar_estado(id, hecha, &hoy()).unwrap();
+    assert_eq!(cuantas, 4);
+    assert_eq!(estados(&a, id), [hecha; 6]);
+    // Las de antes conservan su día.
+    let uno = a.elemento(buscar(&a, "uno")).unwrap();
+    assert_eq!(uno.hecha_dia, Some(dia(-3)));
+    let marcadas = a.elementos().unwrap();
+
+    let (cuantas, desmarcar) = a.cambiar_estado(id, falta, &hoy()).unwrap();
+    assert_eq!(cuantas, 6);
+    assert_eq!(estados(&a, id), [falta; 6]);
+    let todas = a.elementos().unwrap();
+    assert!(todas.iter().all(|e| e.hecha_dia.is_none()));
+    assert!(todas.iter().all(|e| !e.texto.contains("[x]")));
+    assert!(a.en_proceso(&hoy()).unwrap().is_empty());
+    cuadra(&a, id);
+
+    a.deshacer(&desmarcar, &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap(), marcadas);
+    a.deshacer(&marcar, &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap(), antes);
+
+    // Tomar una hecha también la desmarca.
+    a.cambiar_estado(id, hecha, &hoy()).unwrap();
+    let cambio = a.tomar(id, &hoy()).unwrap();
+    assert_eq!(a.elemento(id).unwrap().estado, sigue);
+    assert_eq!(estados(&a, id), [falta; 6]);
+    a.deshacer(&cambio, &hoy()).unwrap();
+    assert_eq!(estados(&a, id), [hecha; 6]);
+
+    // Pasar de en proceso a pendiente no es desmarcar.
+    a.deshacer(&marcar, &hoy()).unwrap();
+    a.cambiar_estado(id, sigue, &hoy()).unwrap();
+    let (cuantas, _) = a.cambiar_estado(id, falta, &hoy()).unwrap();
+    assert_eq!(cuantas, 0);
+    assert_eq!(estados(&a, id)[..2], [hecha, hecha]);
+}
+
+#[test]
+fn desmarcar_en_el_texto_llega_a_otra_nota_y_se_deshace_sin_perder_lo_escrito() {
+    let mut a = almacen();
+    let id = con_texto(
+        &mut a,
+        "Mudanza",
+        "- [ ] Cocina\n  - [x] platos\n- [ ] Sala",
+    );
+    let sala = buscar(&a, "Sala");
+    a.guardar_texto(sala, "- [x] mesa\n- [ ] silla", &hoy())
+        .unwrap();
+    a.cambiar_estado(id, Estado::Hecha, &hoy()).unwrap();
+    let antes = a.elementos().unwrap();
+    let marcado = texto(&a, id);
+
+    let escrito = marcado.replace("[x] Sala", "[ ] Sala") + "\nCon Leo.";
+    let (cuantas, cambio) = a.escribir_texto(id, &escrito, &hoy()).unwrap();
+    assert_eq!((cuantas.hechas, cuantas.pendientes), (0, 2));
+    assert_eq!(texto(&a, sala), "- [ ] mesa\n- [ ] silla");
+    assert_eq!(texto(&a, id), escrito);
+    // La madre hecha sigue hecha, como antes de esta regla.
+    assert_eq!(a.elemento(id).unwrap().estado, Estado::Hecha);
+    cuadra(&a, id);
+
+    a.deshacer(&cambio, &hoy()).unwrap();
+    assert_eq!(texto(&a, id), marcado.clone() + "\nCon Leo.");
+    a.guardar_texto(id, &marcado, &hoy()).unwrap();
+    assert_eq!(a.elementos().unwrap(), antes);
+
+    // Dentro del mismo texto.
+    let escrito = marcado.replace("[x] Cocina", "[ ] Cocina");
+    a.escribir_texto(id, &escrito, &hoy()).unwrap();
+    assert!(texto(&a, id).starts_with("- [ ] Cocina\n  - [ ] platos\n- [x] Sala"));
     cuadra(&a, id);
 }
