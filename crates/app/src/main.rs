@@ -19,6 +19,7 @@ mod pruebas;
 mod reloj;
 mod residente;
 mod rutas;
+mod trama;
 
 use std::{
     error::Error,

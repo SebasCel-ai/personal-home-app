@@ -34,6 +34,7 @@ use crate::{VentanaPrincipal, contexto::Contexto, papeles::Papeles};
 
 pub fn conectar(ctx: &Contexto, ventana: &VentanaPrincipal) {
     let papeles = Papeles::conectar(ctx, ventana);
+    crate::trama::conectar(ventana);
     home::conectar(ctx, ventana, &papeles);
     pomodoro::conectar(ctx, ventana);
     let selectores = tareas_selector::conectar(ctx, ventana);

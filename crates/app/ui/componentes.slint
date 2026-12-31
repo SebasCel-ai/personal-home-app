@@ -139,6 +139,8 @@ export component Boton inherits Pulsable {
 
 // El círculo para marcar algo como hecho.
 export component Marca inherits Pulsable {
+    // Mientras falta. Sobre la trama tiene que ser más claro.
+    in property <color> aro: Tema.aro;
     in property <bool> puesta;
     in property <length> lado: 18px;
     property <brush> tinta: root.puesta ? Tema.fondo : root.encima ? Tema.texto-suave : transparent;
@@ -150,7 +152,7 @@ export component Marca inherits Pulsable {
     // Los navegadores redondean el borde hacia abajo al píxel de la pantalla.
     border-width: Math.floor(1.5px / 1phx) * 1phx;
     border-color: root.puesta ? Tema.texto-claro : !root.activo ? Tema.borde-apagado
-        : root.encima ? Tema.texto-fuerte : Tema.aro;
+        : root.encima ? Tema.texto-fuerte : root.aro;
     accessible-checkable: true;
     accessible-checked: root.puesta;
     animate border-color, tinta { duration: Movimiento.rapido; }
@@ -317,6 +319,7 @@ export component Desliza inherits Rectangle {
 export component Opcion inherits Pulsable {
     in property <string> texto;
     in property <bool> elegida;
+    in property <string> icono;
     // Con una Desliza debajo, que pinta la elegida.
     in property <bool> con-desliza;
     // Dónde está la elegida, en la ventana, y si se llegó a ella eligiéndola.
@@ -335,7 +338,8 @@ export component Opcion inherits Pulsable {
 
     nombre: root.texto;
     height: 30px;
-    preferred-width: max(30px, etiqueta.preferred-width + 24px);
+    preferred-width: max(30px, etiqueta.preferred-width + 24px + root.del-icono);
+    property <length> del-icono: root.icono == "" ? 0px : 18px;
     min-width: self.preferred-width;
     horizontal-stretch: 0;
     radio: 15px;
@@ -345,7 +349,15 @@ export component Opcion inherits Pulsable {
     accessible-checkable: true;
     accessible-checked: root.elegida;
 
+    if root.icono != "": Icono {
+        x: 12px;
+        width: 13px;
+        grosor: 1.5;
+        dibujo: root.icono;
+        tinta: etiqueta.color;
+    }
     etiqueta := Texto {
+        x: (parent.width - self.width + root.del-icono) / 2;
         y: (parent.height - self.height) / 2 - Tema.sube;
         text: root.texto;
         color: root.elegida ? Tema.fondo : !root.activo ? Tema.tinta-apagada

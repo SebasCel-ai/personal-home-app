@@ -1,5 +1,5 @@
 import { Movimiento, Tema } from "../tema.slint";
-import { Icono } from "../iconos.slint";
+import { Icono, Iconos } from "../iconos.slint";
 import { Boton, BotonMas, Campo, Desliza, Globo, Mono, Opcion, Panel, Pantalla, Parte, Pulsable, Texto, Titulo } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { DatosHome, DiaHome } from "home_datos.slint";
@@ -438,6 +438,7 @@ component Pestanas inherits Rectangle {
         spacing: 4px;
         if root.con-nota: Opcion {
             texto: "Nota";
+            icono: Iconos.notas;
             con-desliza: true;
             aqui(x, ancho, mueve) => { marca.ir(x, ancho, mueve); }
             elegida: root.pestana == "nota";

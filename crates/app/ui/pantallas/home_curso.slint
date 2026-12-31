@@ -9,15 +9,8 @@ import { DatosHome, SubtareaHome } from "home_datos.slint";
 import { DatosPomodoro, FasePomodoro } from "pomodoro_datos.slint";
 import { Renglon } from "home_textos.slint";
 import { FilaCurso } from "home_filas.slint";
+import { EnCurso } from "../trama.slint";
 import { LunaQuieta, LunaViva } from "pomodoro_luna.slint";
-
-component Activa inherits Rectangle {
-    border-width: 1px;
-    border-color: Tema.borde-ventana;
-    border-radius: 14px;
-    background: @radial-gradient(ellipse self.width * 1.2 self.height * 1.5 at 0px 0px,
-        Tema.fondo-acento 0%, Tema.ventana 52%, Tema.panel 100%);
-}
 
 component BotonLuna inherits Pulsable {
     property <bool> ocupada: DatosPomodoro.fase != FasePomodoro.quieto;
@@ -49,13 +42,38 @@ component BotonLuna inherits Pulsable {
     }
 }
 
-export component EnProceso inherits Activa {
+export component EnProceso inherits Rectangle {
     in property <bool> angosta;
-    property <int> filas: DatosHome.en-proceso.length;
+    property <int> ocupadas: DatosHome.ocupadas;
     property <length> alto-filas: max(0px, DatosHome.ocupadas * 40px + 10px);
 
-    height: 62px + min(130px, root.alto-filas);
+    // Debajo de las filas, donde la trama se ve entera.
+    property <length> libre: 28px;
+
+    height: 62px + min(130px, root.alto-filas) + root.libre;
     animate height { duration: Movimiento.mueve; easing: Movimiento.asienta; }
+
+    // Al empezar una, la trama sube desde abajo.
+    function mirar() {
+        if (DatosHome.vistas >= 0 && self.ocupadas > DatosHome.vistas) {
+            trama.subir();
+        }
+        DatosHome.vistas = self.ocupadas;
+    }
+    init => { self.mirar(); }
+    changed ocupadas => { self.mirar(); }
+
+    trama := EnCurso {
+        radio: 14px;
+        claras: root.libre + 10px;
+        // Con subtareas dice cuánto va; sin ellas se queda abajo.
+        nivel: DatosHome.pasos == 0 ? 0.25 : max(0.12, DatosHome.pasos-hechos / DatosHome.pasos);
+    }
+    Rectangle {
+        border-width: 1px;
+        border-color: Tema.borde-acento.with-alpha(0.6);
+        border-radius: 14px;
+    }
 
     Texto {
         x: 21px;
@@ -87,7 +105,7 @@ export component EnProceso inherits Activa {
         x: 11px;
         y: 49px;
         width: parent.width - 22px;
-        height: parent.height - 62px;
+        height: parent.height - 62px - root.libre;
         content-width: self.width;
         content-height: root.alto-filas;
         mouse-drag-pan-enabled: false;
@@ -286,7 +304,7 @@ component Sugerencia inherits Boton {
     }
 }
 
-export component Pregunta inherits Activa {
+export component Pregunta inherits Panel {
     in property <bool> angosta;
     height: todo.preferred-height;
 

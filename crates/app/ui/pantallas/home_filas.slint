@@ -266,6 +266,7 @@ export component FilaCurso inherits Movil {
                 alignment: center;
                 Marca {
                     lado: 20px;
+                    aro: Tema.texto-suave;
                     puesta: root.hecha;
                     activo: !root.hecha;
                     opacity: 1;
@@ -305,6 +306,7 @@ export component FilaCurso inherits Movil {
             if root.elegida: VerticalLayout {
                 alignment: center;
                 vuelve := Chico {
+                    cuerpo: true;
                     nombre: "Devolver a Por hacer";
                     pulsado => {
                         root.partir();

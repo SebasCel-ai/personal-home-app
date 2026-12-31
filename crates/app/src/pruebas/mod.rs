@@ -4,7 +4,7 @@
 #[allow(deprecated)]
 mod componentes;
 #[allow(deprecated)]
-mod contraste;
+pub mod contraste;
 mod guardado;
 mod movimiento;
 mod primer_dia;

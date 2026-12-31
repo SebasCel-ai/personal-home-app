@@ -5,6 +5,7 @@ export {
     RectanguloEditor, TemaEditor, TonoEditor
 } from "../papeles.slint";
 export { Arrastre } from "../arrastre.slint";
+export { Trama } from "../trama.slint";
 
 export struct DiaHome {
     // "L 28" o "Sin fecha".
@@ -123,6 +124,8 @@ export global DatosHome {
     in property <int> tope;
     in property <int> ocupadas;
     in property <int> lugar-elegida;
+    // Cuántas había la última vez que se vio Home, para notar que se empezó otra.
+    in-out property <int> vistas: -1;
     callback elegir(id: string);
     callback tomar(id: string);
     callback devolver(id: string);

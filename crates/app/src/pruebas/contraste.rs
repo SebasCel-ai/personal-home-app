@@ -1,5 +1,7 @@
 //! Que se lea cada tinta sobre cada fondo donde se usa, con los valores de `Tema`.
 
+use std::collections::HashMap;
+
 use slint::Color;
 
 use super::Mesa;
@@ -87,7 +89,7 @@ fn luminancia(color: Color) -> f32 {
     0.2126 * canal(color.red()) + 0.7152 * canal(color.green()) + 0.0722 * canal(color.blue())
 }
 
-fn contraste(a: Color, b: Color) -> f32 {
+pub fn contraste(a: Color, b: Color) -> f32 {
     let (a, b) = (luminancia(a), luminancia(b));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
@@ -105,6 +107,14 @@ fn tonos(modelo: slint::ModelRc<Tono>) -> Vec<Tono> {
         );
     }
     tonos
+}
+
+/// Las tintas de `Tema` que se leen en cualquier superficie, por su nombre.
+pub fn tintas() -> HashMap<String, Color> {
+    let _mesa = Mesa::nueva();
+    let paleta = Paleta::new().unwrap();
+    let tintas = tonos(paleta.get_tintas()).into_iter();
+    tintas.map(|t| (t.nombre.into(), t.color)).collect()
 }
 
 #[test]
