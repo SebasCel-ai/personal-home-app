@@ -1,6 +1,6 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Campo, Chico, Globo, Mono, Opcion, Pastilla, Pulsable, Texto } from "../componentes.slint";
+import { Campo, Chico, Globo, Grupo, Mono, Opcion, Pastilla, Pulsable, Texto } from "../componentes.slint";
 import { DatosSelector, DatosTareas, DiaSelector, OpcionSelector, PiezaSelector } from "tareas_datos.slint";
 
 // Los menús de proyecto, fricción y fecha. Quien los usa pone `Selectores`, con
@@ -50,7 +50,7 @@ export component Escribe inherits Rectangle {
     height: 36px;
     border-radius: 8px;
     border-width: campo.enfocado ? 2px : 0px;
-    border-color: Tema.texto-claro;
+    border-color: Tema.foco;
 
     campo := Campo {
         x: root.aire-izquierda;
@@ -109,7 +109,7 @@ component FilaOpcion inherits Pulsable {
     height: 34px;
     radio: 9px;
     border-radius: 9px;
-    background: root.opcion.elegida ? Tema.fondo-acento : root.clara ? #222222 : transparent;
+    background: root.opcion.elegida ? Tema.fondo-acento : root.clara ? Tema.fila-elevada : transparent;
     accessible-checkable: true;
     accessible-checked: root.opcion.elegida;
 
@@ -134,7 +134,7 @@ component FilaOpcion inherits Pulsable {
             horizontal-stretch: 1;
             min-width: 0px;
             text: root.opcion.nombre;
-            color: root.clara ? Tema.texto-fuerte : #B8B8B8;
+            color: root.clara ? Tema.texto-fuerte : Tema.texto;
             overflow: elide;
             accessible-role: none;
         }
@@ -234,7 +234,7 @@ component ListaSelector inherits Globo {
 
 component Dia inherits Pulsable {
     in property <DiaSelector> dia;
-    property <color> tinta: root.dia.elegido ? Tema.fondo : root.encima ? Tema.texto-fuerte : #C4C4C4;
+    property <color> tinta: root.dia.elegido ? Tema.fondo : root.encima ? Tema.texto-fuerte : Tema.texto;
 
     nombre: root.dia.nombre;
     height: 34px;
@@ -242,7 +242,7 @@ component Dia inherits Pulsable {
     border-radius: 9px;
     background: root.dia.elegido ? Tema.principal
         : root.dia.dentro ? Tema.fondo-acento
-        : root.encima ? #262626 : transparent;
+        : root.encima ? Tema.fila-elevada : transparent;
 
     Mono {
         y: 7px;
@@ -287,8 +287,9 @@ component CampoHora inherits Rectangle {
     width: 130px;
     height: 30px;
     border-width: 1px;
-    border-color: #2A2A2A;
+    border-color: teclas.has-focus ? Tema.foco : Tema.borde-campo;
     border-radius: 15px;
+    background: Tema.campo;
     forward-focus: teclas;
 
     if teclas.has-focus: Rectangle {
@@ -297,7 +298,7 @@ component CampoHora inherits Rectangle {
         width: parent.width + 8px;
         height: parent.height + 8px;
         border-width: 2px;
-        border-color: Tema.texto-claro;
+        border-color: Tema.foco;
         border-radius: 19px;
     }
     teclas := FocusScope {
@@ -329,7 +330,7 @@ component CampoHora inherits Rectangle {
         caja-ancho: 16;
         grosor: 1.4;
         dibujo: "M8 1.7a6.3 6.3 0 1 0 0 12.6 6.3 6.3 0 0 0 0-12.6zM8 4.3v3.9h2.8";
-        tinta: white;
+        tinta: Tema.texto-claro;
     }
     TouchArea {
         mouse-cursor: self.mouse-x > 100px ? pointer : text;
@@ -358,8 +359,10 @@ component FechaSelector inherits Globo {
 
             Rectangle {
                 height: 34px;
+                border-width: 1px;
+                border-color: Tema.borde-zona;
                 border-radius: 17px;
-                background: #0A0A0A;
+                background: Tema.grupo;
                 HorizontalLayout {
                     padding: 3px;
                     spacing: 3px;
@@ -369,7 +372,6 @@ component FechaSelector inherits Globo {
                         min-width: 0px;
                         height: 28px;
                         radio: 14px;
-                        border-color: transparent;
                         texto: "Entrega";
                         elegida: !DatosSelector.varios-dias;
                         pulsado => { DatosSelector.poner-varios(false); }
@@ -380,7 +382,6 @@ component FechaSelector inherits Globo {
                         min-width: 0px;
                         height: 28px;
                         radio: 14px;
-                        border-color: transparent;
                         texto: "Varios días";
                         elegida: DatosSelector.varios-dias;
                         pulsado => { DatosSelector.poner-varios(true); }
@@ -391,11 +392,15 @@ component FechaSelector inherits Globo {
                 padding-top: 12px;
                 padding-bottom: 12px;
                 alignment: start;
-                spacing: 6px;
-                for rapida in DatosSelector.rapidas: Opcion {
-                    texto: rapida.nombre;
-                    elegida: rapida.elegida;
-                    pulsado => { DatosSelector.elegir-rapida(rapida.id); }
+                Grupo {
+                    HorizontalLayout {
+                        spacing: 4px;
+                        for rapida in DatosSelector.rapidas: Opcion {
+                            texto: rapida.nombre;
+                            elegida: rapida.elegida;
+                            pulsado => { DatosSelector.elegir-rapida(rapida.id); }
+                        }
+                    }
                 }
             }
             Rectangle {
@@ -405,7 +410,6 @@ component FechaSelector inherits Globo {
                     y: 0px;
                     nombre: "Mes anterior";
                     activo: !DatosSelector.es-el-primero;
-                    opacity: self.activo ? 1 : 0.25;
                     pulsado => { DatosSelector.pasar-mes(false); }
                     Flecha { tinta: parent.tinta; }
                 }

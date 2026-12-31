@@ -110,7 +110,7 @@ component Dentro inherits Rectangle {
     background: Tema.borde-luz;
     letrero := Texto {
         text: "Meter dentro";
-        color: #0A0F24;
+        color: Tema.sobre-luz;
         font-size: 11px;
         font-weight: 600;
         overflow: clip;
@@ -143,7 +143,7 @@ export component Tarjeta inherits Movil {
             width: parent.width + 6px;
             height: 50px;
             border-radius: 15px;
-            background: rgba(108, 140, 255, 0.22);
+            background: Tema.halo;
         }
         latido := Rectangle {
             property <color> borde: Tema.borde-ayer;
@@ -157,9 +157,9 @@ export component Tarjeta inherits Movil {
             clip: root.se-va;
             border-radius: 12px;
             border-width: 1px;
-            border-color: root.mete ? Tema.borde-luz : zona.has-hover ? #4A4A4A
-                : root.fila.ayer ? latido.borde : #202020;
-            background: root.mete ? Tema.fondo-acento : @linear-gradient(180deg, #141414 0%, #0F0F0F 100%);
+            border-color: root.mete ? Tema.borde-luz : zona.has-hover ? Tema.borde-encima
+                : root.fila.ayer ? latido.borde : Tema.borde-zona;
+            background: root.mete ? Tema.fondo-acento : zona.has-hover ? Tema.fila-zona : Tema.zona;
             animate y { duration: Movimiento.medio; easing: Movimiento.curva; }
 
             zona := TouchArea {
@@ -241,15 +241,15 @@ export component FilaCurso inherits Movil {
             width: parent.width + 6px;
             height: parent.height + 6px;
             border-radius: 14px;
-            background: rgba(108, 140, 255, 0.22);
+            background: Tema.halo;
         }
         Rectangle {
             border-radius: 11px;
             border-width: 1px;
-            border-color: root.mete ? Tema.borde-luz : root.elegida ? rgba(143, 166, 255, 0.3) : transparent;
+            border-color: root.mete ? Tema.borde-luz : root.elegida ? Tema.borde-luz.with-alpha(0.4) : transparent;
             background: root.mete ? Tema.fondo-acento
-                : root.elegida ? rgba(108, 140, 255, 0.13)
-                : zona.has-hover ? rgba(255, 255, 255, 0.04) : transparent;
+                : root.elegida ? Tema.luz.with-alpha(0.16)
+                : zona.has-hover ? Tema.texto-fuerte.with-alpha(0.06) : transparent;
             animate background { duration: Movimiento.rapido; }
         }
         zona := TouchArea {
@@ -289,7 +289,7 @@ export component FilaCurso inherits Movil {
                 Texto {
                     width: parent.width;
                     text: root.fila.nombre;
-                    color: root.fila.ayer ? Tema.ayer : root.elegida ? Tema.texto-fuerte : #B8B8B8;
+                    color: root.fila.ayer ? Tema.ayer : root.elegida ? Tema.texto-fuerte : Tema.texto-medio;
                     font-size: root.elegida ? 18px : 14px;
                     font-weight: root.elegida ? 600 : 500;
                     letter-spacing: root.elegida ? -0.36px : 0px;
@@ -340,7 +340,7 @@ export component FilaHecha inherits Movil {
     Rectangle {
         height: root.height;
         border-radius: 8px;
-        background: zona.has-hover ? #141414 : transparent;
+        background: zona.has-hover ? Tema.fila-panel : transparent;
         zona := TouchArea { }
         HorizontalLayout {
             height: 36px;

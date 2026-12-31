@@ -1,5 +1,5 @@
 import { Movimiento, Tema } from "../tema.slint";
-import { BotonMas, Chico, Menu, Mono, Opcion, OpcionMenu, Panel, Pantalla, Pulsable, Texto, Titulo } from "../componentes.slint";
+import { Boton, BotonMas, Chico, Grupo, Menu, Mono, Opcion, OpcionMenu, Panel, Pantalla, Pulsable, Texto, Titulo } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { ColumnaTareas, DatosTablero, DatosTareas } from "tareas_datos.slint";
 import { Flecha } from "tareas_selector.slint";
@@ -7,19 +7,20 @@ import { Orden } from "tareas_ficha.slint";
 import { Agregar, FantasmaTarea, TarjetaTarea } from "tareas_tarjeta.slint";
 import { AgendaTareas, MesTareas, SemanaTareas } from "tareas_calendario.slint";
 
-component VistasTareas inherits HorizontalLayout {
-    spacing: 6px;
+component VistasTareas inherits VerticalLayout {
     alignment: center;
-    for vista in [
-        { id: "tablero", nombre: "Tablero" },
-        { id: "semana", nombre: "Semana" },
-        { id: "mes", nombre: "Mes" },
-    ]: VerticalLayout {
-        alignment: center;
-        Opcion {
-            texto: vista.nombre;
-            elegida: DatosTareas.vista == vista.id;
-            pulsado => { DatosTareas.ver(vista.id); }
+    Grupo {
+        HorizontalLayout {
+            spacing: 4px;
+            for vista in [
+                { id: "tablero", nombre: "Tablero" },
+                { id: "semana", nombre: "Semana" },
+                { id: "mes", nombre: "Mes" },
+            ]: Opcion {
+                texto: vista.nombre;
+                elegida: DatosTareas.vista == vista.id;
+                pulsado => { DatosTareas.ver(vista.id); }
+            }
         }
     }
 }
@@ -60,14 +61,14 @@ component Llave inherits Pulsable {
         width: 28px;
         height: 16px;
         border-radius: 8px;
-        background: root.puesta ? Tema.texto-claro : #2E2E2E;
+        background: root.puesta ? Tema.texto-claro : Tema.boton;
         animate background { duration: Movimiento.rapido; }
         Rectangle {
             x: root.puesta ? 14px : 2px;
             width: 12px;
             height: 12px;
             border-radius: 6px;
-            background: root.puesta ? black : #8D8D8D;
+            background: root.puesta ? Tema.fondo : Tema.texto-suave;
             animate x, background { duration: Movimiento.rapido; }
         }
     }
@@ -138,13 +139,12 @@ component AjustesVista inherits HorizontalLayout {
         }
         if DatosTareas.movido: VerticalLayout {
             alignment: center;
-            hoy := Pulsable {
+            hoy := Boton {
                 nombre: "Hoy";
                 height: 26px;
                 width: letras.preferred-width;
                 radio: 13px;
                 border-radius: 13px;
-                background: self.encima ? #1A1A1A : #1C1C1C;
                 pulsado => { DatosTareas.volver-a-hoy(); }
                 letras := HorizontalLayout {
                     padding-left: 9px;
@@ -154,7 +154,7 @@ component AjustesVista inherits HorizontalLayout {
                         alignment: center;
                         Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Tema.luz; }
                     }
-                    Texto { text: "Hoy"; color: Tema.texto-claro; font-size: 12px; accessible-role: none; }
+                    Texto { text: "Hoy"; color: hoy.tinta; font-size: 12px; accessible-role: none; }
                 }
             }
         }

@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Cabecera, Campo, Chico, Consejo, Mono, Panel, Pantalla, Primario, Texto } from "../componentes.slint";
+import { Cabecera, Campo, Chico, Consejo, Grupo, Mono, Panel, Pantalla, Primario, Texto } from "../componentes.slint";
 import { ZonaVentana } from "../marco.slint";
 import { DatosAjustes, SitioAjustes } from "ajustes_datos.slint";
 import { OpcionJusta, Paso } from "rutinas_campos.slint";
@@ -97,9 +97,9 @@ component Sitio inherits Rectangle {
     width: fila.width - 1px;
     height: 36px;
     border-width: 1px;
-    border-color: zona.has-hover ? #6A6A6A : #262626;
+    border-color: Tema.borde-zona;
     border-radius: 17px;
-    background: #1B1B1B;
+    background: Tema.zona;
 
     zona := TouchArea { }
     fila := HorizontalLayout {
@@ -150,7 +150,7 @@ component OtroSitio inherits Rectangle {
     height: 34px;
     border-radius: 17px;
     border-width: campo.enfocado ? 1px : 0px;
-    border-color: #4C63C8;
+    border-color: Tema.foco;
 
     if !campo.enfocado: Path {
         // Slint encoge el dibujo lo que ocupa el trazo.
@@ -224,7 +224,7 @@ component PanelBloqueo inherits Panel {
                 width: 8 * minutos.parte;
                 height: self.width;
                 border-radius: self.width / 2;
-                background: i < DatosAjustes.minutos ? Tema.luz : #262626;
+                background: i < DatosAjustes.minutos ? Tema.luz : Tema.punto;
                 animate background { duration: Movimiento.rapido; }
             }
         }
@@ -288,12 +288,14 @@ component PanelTareas inherits Panel {
             VerticalLayout {
                 horizontal-stretch: 0;
                 alignment: center;
-                HorizontalLayout {
-                    spacing: 6px;
-                    for i in 5: OpcionJusta {
-                        texto: i + 1;
-                        elegida: DatosAjustes.en-proceso == i + 1;
-                        pulsado => { DatosAjustes.poner-en-proceso(i + 1); }
+                Grupo {
+                    HorizontalLayout {
+                        spacing: 4px;
+                        for i in 5: OpcionJusta {
+                            texto: i + 1;
+                            elegida: DatosAjustes.en-proceso == i + 1;
+                            pulsado => { DatosAjustes.poner-en-proceso(i + 1); }
+                        }
                     }
                 }
             }
@@ -306,17 +308,21 @@ component PanelTareas inherits Panel {
         TituloAjuste { texto: "Pomodoro"; }
         HorizontalLayout {
             padding-bottom: 8px;
-            spacing: 6px;
             alignment: start;
-            for par in [
-                { trabajo: 15, descanso: 5 },
-                { trabajo: 25, descanso: 5 },
-                { trabajo: 50, descanso: 10 },
-                { trabajo: 90, descanso: 10 },
-            ]: OpcionJusta {
-                texto: par.trabajo + " y " + par.descanso;
-                elegida: DatosAjustes.trabajo == par.trabajo && DatosAjustes.descanso == par.descanso;
-                pulsado => { DatosAjustes.poner-pomodoro(par.trabajo, par.descanso); }
+            Grupo {
+                HorizontalLayout {
+                    spacing: 4px;
+                    for par in [
+                        { trabajo: 15, descanso: 5 },
+                        { trabajo: 25, descanso: 5 },
+                        { trabajo: 50, descanso: 10 },
+                        { trabajo: 90, descanso: 10 },
+                    ]: OpcionJusta {
+                        texto: par.trabajo + " y " + par.descanso;
+                        elegida: DatosAjustes.trabajo == par.trabajo && DatosAjustes.descanso == par.descanso;
+                        pulsado => { DatosAjustes.poner-pomodoro(par.trabajo, par.descanso); }
+                    }
+                }
             }
         }
         Contador {

@@ -1,6 +1,6 @@
 // «Tu día»: un punto por minuto, de 00:00 a 04:00 del día siguiente.
 import { Movimiento, Tema } from "../tema.slint";
-import { Mono, Panel, Pulsable, Texto } from "../componentes.slint";
+import { Boton, Mono, Panel, Pulsable, Texto } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { DatosHome, NombreDia } from "home_datos.slint";
 import { Renglon } from "home_textos.slint";
@@ -8,7 +8,7 @@ import { Latidos, Pulso } from "pomodoro_luna.slint";
 
 component NombreBloque inherits Pulsable {
     in property <NombreDia> dato;
-    property <color> tinta: root.encima ? Tema.texto-fuerte : #8F96AD;
+    property <color> tinta: root.encima ? Tema.texto-fuerte : Tema.texto-suave;
 
     nombre: "Pomodoro: " + root.dato.nombre;
     height: 18px;
@@ -46,19 +46,19 @@ component NombreCita inherits Pulsable {
     Rectangle {
         x: 0px;
         width: 1px;
-        background: #5A5A5A;
+        background: Tema.aro;
     }
     Rectangle {
         x: 8px;
         y: 0px;
         width: min(texto.preferred-width + 6px, parent.width - 8px);
         height: 16px;
-        background: #0C0C0C;
+        background: Tema.panel;
         texto := Texto {
             x: 0px;
             width: parent.width - 6px;
             text: root.dato.nombre;
-            color: #B8B8B8;
+            color: Tema.texto-medio;
             font-size: 12px;
             accessible-role: none;
         }
@@ -113,13 +113,12 @@ export component TuDia inherits Panel {
         }
         Rectangle {
             horizontal-stretch: 1;
-            if DatosHome.desde >= 0 || DatosHome.dia != 0: Pulsable {
+            if DatosHome.desde >= 0 || DatosHome.dia != 0: Boton {
                 x: 0px;
                 width: 66px;
                 height: 26px;
                 radio: 13px;
                 border-radius: 13px;
-                background: self.encima ? #1A1A1A : #1C1C1C;
                 nombre: "Volver a la hora de ahora";
                 pulsado => { DatosHome.ver-dia(0); }
                 Rectangle {
@@ -133,7 +132,7 @@ export component TuDia inherits Panel {
                     x: 23px;
                     y: (parent.height - self.height) / 2 - Tema.sube;
                     text: "Ahora";
-                    color: parent.encima ? Tema.texto-fuerte : Tema.texto-claro;
+                    color: parent.tinta;
                     font-size: 12px;
                     accessible-role: none;
                 }
@@ -148,6 +147,7 @@ export component TuDia inherits Panel {
                     width: 7px;
                     height: 7px;
                     border-radius: 3.5px;
+                    // El de los puntos de pomodoro, en `home_franja.rs`.
                     background: #BFC3D0;
                 }
             }
@@ -324,7 +324,7 @@ export component TuDia inherits Panel {
                 height: 14px;
                 text: self.hora == 24 ? DatosHome.manana
                     : (mod(self.hora, 24) < 10 ? "0" : "") + mod(self.hora, 24);
-                color: self.hora == 24 ? Tema.texto-claro : #7A7A7A;
+                color: self.hora == 24 ? Tema.texto-claro : Tema.texto-suave;
                 font-size: 11px;
             }
         }
@@ -333,12 +333,12 @@ export component TuDia inherits Panel {
         Rectangle {
             x: 0px;
             width: 3%;
-            background: @linear-gradient(90deg, #0B0B0B 0%, #0B0B0B00 100%);
+            background: @linear-gradient(90deg, Tema.panel 0%, Tema.panel.with-alpha(0) 100%);
         }
         Rectangle {
             x: parent.width - self.width;
             width: 3%;
-            background: @linear-gradient(90deg, #0B0B0B00 0%, #0B0B0B 100%);
+            background: @linear-gradient(90deg, Tema.panel.with-alpha(0) 0%, Tema.panel 100%);
         }
     }
 
@@ -349,7 +349,7 @@ export component TuDia inherits Panel {
         height: foco.height + 8px;
         border-width: 2px;
         border-radius: 4px;
-        border-color: Tema.texto-claro;
+        border-color: Tema.foco;
     }
 
     if root.mirado != "": Rectangle {

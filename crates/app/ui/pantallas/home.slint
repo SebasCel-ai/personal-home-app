@@ -1,6 +1,6 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono } from "../iconos.slint";
-import { BotonMas, Campo, Desliza, Globo, Mono, Opcion, Panel, Pantalla, Parte, Pulsable, Texto, Titulo } from "../componentes.slint";
+import { Boton, BotonMas, Campo, Desliza, Globo, Mono, Opcion, Panel, Pantalla, Parte, Pulsable, Texto, Titulo } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { DatosHome, DiaHome } from "home_datos.slint";
 import { Cuenta, Renglon } from "home_textos.slint";
@@ -36,8 +36,8 @@ component Dia inherits Pulsable {
     radio: 10px;
     border-radius: 10px;
     border-width: 1px;
-    border-color: root.aqui ? #2E2E2E : transparent;
-    background: root.aqui ? #161616 : root.encima ? #111111 : transparent;
+    border-color: root.aqui ? Tema.borde-encima : transparent;
+    background: root.aqui ? Tema.boton-encima : root.encima ? Tema.fila-zona : transparent;
     animate background, border-color { duration: Movimiento.rapido; }
     pulsado => { DatosHome.ver-dia(root.lugar); }
 
@@ -92,14 +92,14 @@ component Nueva inherits Rectangle {
     width: 230px;
     height: 40px;
     border-width: 1px;
-    border-color: #262626;
+    border-color: escribe.enfocado ? Tema.foco : Tema.borde-campo;
     border-radius: 20px;
-    background: #0D0D0D;
+    background: Tema.campo;
     HorizontalLayout {
         // El campo del navegador deja 2 px a cada lado.
         padding-left: 19px;
         padding-right: 5px;
-        Campo {
+        escribe := Campo {
             // El texto va 1 px más arriba, como en el navegador.
             height: 37px;
             pista: "Nueva tarea";
@@ -124,31 +124,30 @@ component FilaOrden inherits Pulsable {
     height: 32px;
     radio: 8px;
     border-radius: 8px;
-    background: root.encima ? #222222 : root.elegida ? #1C1C1C : transparent;
+    background: root.elegida ? Tema.fondo-acento : root.encima ? Tema.fila-elevada : transparent;
     accessible-checkable: true;
     accessible-checked: root.elegida;
     Texto {
         x: 10px;
         y: (parent.height - self.height) / 2 - Tema.sube;
         text: root.texto;
-        color: root.encima || root.elegida ? Tema.texto-fuerte : Tema.texto-medio;
+        color: root.encima || root.elegida ? Tema.texto-fuerte : Tema.texto;
         accessible-role: none;
     }
 }
 
-component BotonOrden inherits Pulsable {
+component BotonOrden inherits Boton {
     // Dónde queda el menú, contado desde este botón.
     in property <length> menu-x;
     in property <length> menu-y;
     property <string> texto: DatosHome.por-friccion ? "Fricción" : "Mi orden";
-    property <color> tinta: root.encima ? Tema.texto-fuerte : Tema.texto-medio;
 
+    abierto: menu.is-open;
     nombre: "Orden: " + root.texto;
     height: 26px;
     width: letrero.preferred-width + 37px;
     radio: 13px;
     border-radius: 13px;
-    background: root.encima ? #1A1A1A : transparent;
     accessible-expandable: true;
     accessible-expanded: menu.is-open;
     pulsado => { menu.show(); }
@@ -275,7 +274,7 @@ component PorHacer inherits Panel {
             for rutina in DatosHome.rutinas-del-dia: Rectangle {
                 height: 36px;
                 border-radius: 8px;
-                background: encima.has-hover ? #141414 : transparent;
+                background: encima.has-hover ? Tema.fila-panel : transparent;
                 encima := TouchArea { }
                 HorizontalLayout {
                     padding-left: 8px;
@@ -313,7 +312,7 @@ component PorHacer inherits Panel {
                     viewbox-width: self.w;
                     viewbox-height: 73;
                     commands: "M11.5 0H" + (self.w - 11.5) + "a11.5 11.5 0 0 1 11.5 11.5v50a11.5 11.5 0 0 1-11.5 11.5H11.5a11.5 11.5 0 0 1-11.5-11.5v-50a11.5 11.5 0 0 1 11.5-11.5z";
-                    stroke: #262626;
+                    stroke: Tema.borde-zona;
                     stroke-width: 1px;
                     stroke-dash-array: [3px, 3px];
                 }
@@ -402,7 +401,7 @@ component Pomodoros inherits Panel {
                 width: 8px * root.k;
                 height: self.width;
                 border-radius: self.width / 2;
-                background: f >= cuantos ? #262626 : c == 6 ? Tema.texto-fuerte : Tema.texto-suave;
+                background: f >= cuantos ? Tema.punto : c == 6 ? Tema.texto-fuerte : Tema.texto-suave;
             }
         }
     }
@@ -411,7 +410,7 @@ component Pomodoros inherits Panel {
         y: 182px;
         height: 16px;
         text: letra;
-        color: #7A7A7A;
+        color: Tema.texto-suave;
         font-size: 11px;
     }
 }
@@ -420,10 +419,23 @@ component Pestanas inherits Rectangle {
     in property <string> pestana;
     in property <bool> con-nota;
 
-    marca := Desliza { }
-    HorizontalLayout {
+    height: 34px;
+    Rectangle {
+        x: 0px;
+        width: opciones.preferred-width;
+        border-width: 1px;
+        border-color: Tema.borde-zona;
+        border-radius: 17px;
+        background: Tema.grupo;
+    }
+    marca := Desliza {
+        y: 2px;
+        height: 30px;
+    }
+    opciones := HorizontalLayout {
+        padding: 2px;
         alignment: start;
-        spacing: 6px;
+        spacing: 4px;
         if root.con-nota: Opcion {
             texto: "Nota";
             con-desliza: true;

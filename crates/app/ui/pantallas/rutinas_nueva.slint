@@ -1,5 +1,5 @@
 import { Tema } from "../tema.slint";
-import { Campo, Opcion, Primario, Pulsable, Texto } from "../componentes.slint";
+import { Campo, Grupo, Opcion, Primario, Secundario, Texto } from "../componentes.slint";
 import { DatosRutinas } from "rutinas_datos.slint";
 import { HoraRutina } from "rutinas_campos.slint";
 import { MenuRutina, Proximos, Repetir } from "rutinas_repetir.slint";
@@ -15,25 +15,6 @@ component Rotulo inherits VerticalLayout {
         color: Tema.texto-suave;
         font-weight: 500;
         accessible-role: text;
-    }
-}
-
-component Cancelar inherits Pulsable {
-    nombre: "Cancelar";
-    height: 40px;
-    preferred-width: etiqueta.preferred-width + 32px;
-    min-width: self.preferred-width;
-    horizontal-stretch: 0;
-    radio: 13px;
-    border-radius: 13px;
-    background: root.encima ? #1A1A1A : transparent;
-    etiqueta := Texto {
-        x: (parent.width - self.width) / 2 + 0.6px;
-        y: (parent.height - self.height) / 2 - Tema.sube;
-        text: root.nombre;
-        color: root.encima ? Tema.texto-fuerte : Tema.texto-medio;
-        font-size: 12px;
-        accessible-role: none;
     }
 }
 
@@ -60,7 +41,7 @@ export component NuevaRutina inherits MenuRutina {
         Rectangle {
             y: parent.height - 1px;
             height: 1px;
-            background: nombre.enfocado ? #4C63C8 : #2A2A2A;
+            background: nombre.enfocado ? Tema.foco : Tema.borde-campo;
         }
     }
 
@@ -71,25 +52,29 @@ export component NuevaRutina inherits MenuRutina {
     HorizontalLayout {
         padding-top: 1.5px;
         padding-bottom: 1px;
-        spacing: 6px;
         alignment: start;
-        Opcion {
-            texto: "Cualquiera";
-            elegida: !DatosRutinas.con-hora;
-            pulsado => { DatosRutinas.quitar-hora(); }
-        }
-        if !DatosRutinas.con-hora: Opcion {
-            texto: "A una hora";
-            pulsado => { DatosRutinas.poner-hora(); }
-        }
-        if DatosRutinas.con-hora: HoraRutina {
-            nombre: "Hora de la rutina";
-            clara: true;
-            width: 74px;
-            height: 30px;
-            border-radius: 15px;
-            background: Tema.principal;
-            aceptada => { DatosRutinas.crear(); }
+        Grupo {
+            HorizontalLayout {
+                spacing: 4px;
+                Opcion {
+                    texto: "Cualquiera";
+                    elegida: !DatosRutinas.con-hora;
+                    pulsado => { DatosRutinas.quitar-hora(); }
+                }
+                if !DatosRutinas.con-hora: Opcion {
+                    texto: "A una hora";
+                    pulsado => { DatosRutinas.poner-hora(); }
+                }
+                if DatosRutinas.con-hora: HoraRutina {
+                    nombre: "Hora de la rutina";
+                    clara: true;
+                    width: 74px;
+                    height: 30px;
+                    border-radius: 15px;
+                    background: Tema.principal;
+                    aceptada => { DatosRutinas.crear(); }
+                }
+            }
         }
     }
 
@@ -98,13 +83,18 @@ export component NuevaRutina inherits MenuRutina {
         padding-top: 18px;
         spacing: 6px;
         alignment: end;
-        Cancelar { pulsado => { DatosRutinas.cancelar(); } }
+        Secundario {
+            height: 40px;
+            radio: 20px;
+            border-radius: 20px;
+            texto: "Cancelar";
+            pulsado => { DatosRutinas.cancelar(); }
+        }
         Primario {
             // Slint redondea hacia arriba el ancho del texto.
             width: self.preferred-width - 0.6px;
             texto: "Crear rutina";
             activo: DatosRutinas.se-puede-crear;
-            opacity: self.activo ? 1 : 0.35;
             pulsado => { DatosRutinas.crear(); }
         }
     }

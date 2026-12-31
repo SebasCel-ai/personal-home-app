@@ -3,6 +3,8 @@
 // Sin edición, como build.rs, para probar lo mismo que ve la app.
 #[allow(deprecated)]
 mod componentes;
+#[allow(deprecated)]
+mod contraste;
 mod guardado;
 mod movimiento;
 mod primer_dia;

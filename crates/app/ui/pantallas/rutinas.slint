@@ -17,7 +17,6 @@ global Tabla {
     out property <length> cuenta: root.angosta ? 74px : 92px;
     out property <length> fila: 63px;
     out property <length> edicion: 54px;
-    out property <color> hoy: rgba(108, 140, 255, 0.1);
 }
 
 // Un día de una rutina: el círculo que se marca.
@@ -28,7 +27,7 @@ component Punto inherits Pulsable {
 
     activo: root.marca.toca;
     nombre: root.marca.nombre;
-    background: root.hoy ? Tabla.hoy : transparent;
+    background: root.hoy ? Tema.tinte-hoy : transparent;
     accessible-checkable: true;
     accessible-checked: root.marca.hecha;
 
@@ -37,7 +36,7 @@ component Punto inherits Pulsable {
         width: 4px;
         height: 4px;
         border-radius: 2px;
-        background: #303030;
+        background: Tema.aro;
     }
     if root.marca.toca && (!root.marca.libre || root.encima): Rectangle {
         width: root.apretado ? 21px : 24px;
@@ -45,9 +44,9 @@ component Punto inherits Pulsable {
         border-radius: self.width / 2;
         // Los navegadores redondean el borde hacia abajo al píxel de la pantalla.
         border-width: Math.floor(1.5px / 1phx) * 1phx;
-        border-color: root.marca.hecha ? (root.hoy ? Tema.texto-fuerte : #C4C4C4)
+        border-color: root.marca.hecha ? (root.hoy ? Tema.texto-fuerte : Tema.texto-medio)
             : root.hoy ? Tema.texto-medio : root.encima ? Tema.texto-suave : Tema.borde;
-        background: !root.marca.hecha ? transparent : root.hoy ? Tema.texto-fuerte : #C4C4C4;
+        background: !root.marca.hecha ? transparent : root.hoy ? Tema.texto-fuerte : Tema.texto-medio;
         animate width, border-color, background { duration: Movimiento.rapido; }
 
         Icono {
@@ -67,12 +66,12 @@ component CabezaDia inherits Rectangle {
 
     border-top-left-radius: 12px;
     border-top-right-radius: 12px;
-    background: root.dia.hoy ? Tabla.hoy : transparent;
+    background: root.dia.hoy ? Tema.tinte-hoy : transparent;
     Texto {
         y: 8.8px;
         height: 16px;
         text: root.dia.letra;
-        color: root.dia.hoy ? Tema.luz-clara : #7F7F7F;
+        color: root.dia.hoy ? Tema.luz-clara : Tema.texto-suave;
         font-size: 11px;
         accessible-role: text;
     }
@@ -112,8 +111,9 @@ component EditarRutina inherits Rectangle {
             x: 0px;
             width: root.ancho-nombre;
             border-width: 1px;
-            border-color: nombre.enfocado ? #4C63C8 : #2A2A2A;
+            border-color: nombre.enfocado ? Tema.foco : Tema.borde-campo;
             border-radius: 10px;
+            background: Tema.campo;
             nombre := Campo {
                 x: 13px;
                 y: 1px - Tema.sube;
@@ -158,9 +158,9 @@ component EditarRutina inherits Rectangle {
             width: 86px;
             height: 30px;
             border-width: 1px;
-            border-color: encima.has-hover ? #6A6A6A : #262626;
+            border-color: encima.has-hover ? Tema.borde-encima : Tema.borde-boton;
             border-radius: 15px;
-            background: #1B1B1B;
+            background: Tema.boton;
             encima := TouchArea {
                 HoraRutina {
                     x: 12px;
@@ -228,7 +228,7 @@ component FilaTabla inherits Rectangle {
     Rectangle {
         y: 0px;
         height: 1px;
-        background: Tema.linea;
+        background: Tema.borde-panel;
     }
     abrir := Pulsable {
         x: 0px;
@@ -262,7 +262,7 @@ component FilaTabla inherits Rectangle {
             height: 16px;
             text: root.fila.lado;
             overflow: elide;
-            color: #7F7F7F;
+            color: Tema.texto-suave;
             font-size: 11px;
             accessible-role: none;
         }

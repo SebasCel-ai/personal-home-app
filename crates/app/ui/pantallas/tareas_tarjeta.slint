@@ -78,7 +78,7 @@ component Cuenta inherits HorizontalLayout {
 export component CuerpoTarjeta inherits Rectangle {
     in property <TarjetaTareas> tarjeta;
     in property <bool> encima;
-    in property <color> borde: #202020;
+    in property <color> borde: Tema.borde-zona;
     // Dónde se toca para abrirla.
     out property <length> titulo-x: titulo.x + fila.x;
     out property <length> titulo-ancho: titulo.width;
@@ -87,9 +87,9 @@ export component CuerpoTarjeta inherits Rectangle {
 
     height: caja.preferred-height;
     border-width: 1px;
-    border-color: root.tarjeta.recibe ? Tema.borde-luz : root.clara ? #4A4A4A : root.borde;
+    border-color: root.tarjeta.recibe ? Tema.borde-luz : root.clara ? Tema.borde-encima : root.borde;
     border-radius: 12px;
-    background: root.tarjeta.recibe ? Tema.fondo-acento : @linear-gradient(180deg, #141414 0%, #0F0F0F 100%);
+    background: root.tarjeta.recibe ? Tema.fondo-acento : root.clara ? Tema.fila-zona : Tema.zona;
     animate border-color { duration: Movimiento.rapido; }
 
     caja := VerticalLayout {
@@ -157,7 +157,7 @@ export component CuerpoTarjeta inherits Rectangle {
             y: -Tema.sube;
             height: 100%;
             text: "Meter dentro";
-            color: #0A0F24;
+            color: Tema.sobre-luz;
             font-size: 11px;
             font-weight: 600;
         }
@@ -199,7 +199,7 @@ export component TarjetaTarea inherits Rectangle {
             width: parent.width + 6px;
             height: parent.height + 6px;
             border-width: 3px;
-            border-color: rgba(108, 140, 255, 0.22);
+            border-color: Tema.halo;
             border-radius: 15px;
         }
         latido := Latido {
@@ -213,7 +213,7 @@ export component TarjetaTarea inherits Rectangle {
             width: 100%;
             tarjeta: root.tarjeta;
             encima: root.encima;
-            borde: root.tarjeta.vencida ? latido.borde : #202020;
+            borde: root.tarjeta.vencida ? latido.borde : Tema.borde-zona;
         }
         zona := Tomable {
             property <bool> en-titulo: self.mouse-x > cuerpo.titulo-x
@@ -250,7 +250,7 @@ export component TarjetaTarea inherits Rectangle {
             width: teclas.width + 8px;
             height: teclas.height + 8px;
             border-width: 2px;
-            border-color: Tema.texto-claro;
+            border-color: Tema.foco;
             border-radius: 4px;
         }
         marca := Marca {
@@ -272,9 +272,9 @@ export component CuerpoBarra inherits Rectangle {
     border-width: 1px;
     border-radius: 6px;
     border-color: root.encima || root.barra.recibe ? Tema.borde-luz
-        : root.barra.hecha ? #2A2A2A : root.barra.vencida ? Tema.borde-ayer : rgba(108, 140, 255, 0.42);
+        : root.barra.hecha ? Tema.borde-zona : root.barra.vencida ? Tema.borde-ayer : Tema.borde-acento;
     background: root.barra.recibe ? Tema.borde-luz
-        : root.barra.hecha ? #121212 : root.barra.vencida ? #2A1210 : Tema.fondo-acento;
+        : root.barra.hecha ? Tema.zona : root.barra.vencida ? Tema.fondo-ayer : Tema.fondo-acento;
     preferred-width: letras.preferred-width + 2 * (root.aire + 1px);
 
     letras := Texto {
@@ -283,8 +283,8 @@ export component CuerpoBarra inherits Rectangle {
         width: parent.width - 2 * self.x;
         height: 100%;
         text: root.barra.texto;
-        color: root.barra.recibe ? #0A0F24
-            : root.barra.hecha ? Tema.texto-suave : root.barra.vencida ? Tema.ayer : #EEF1FF;
+        color: root.barra.recibe ? Tema.sobre-luz
+            : root.barra.hecha ? Tema.texto-suave : root.barra.vencida ? Tema.ayer : Tema.tinta-acento;
         font-size: 12px;
         accessible-role: none;
     }
@@ -303,7 +303,7 @@ export component BarraTarea inherits CuerpoBarra {
         width: parent.width + 6px;
         height: parent.height + 6px;
         border-width: 3px;
-        border-color: rgba(108, 140, 255, 0.22);
+        border-color: Tema.halo;
         border-radius: 9px;
     }
     if teclas.has-focus: Rectangle {
@@ -312,7 +312,7 @@ export component BarraTarea inherits CuerpoBarra {
         width: parent.width + 8px;
         height: parent.height + 8px;
         border-width: 2px;
-        border-color: Tema.texto-claro;
+        border-color: Tema.foco;
         border-radius: 10px;
     }
     teclas := FocusScope {
@@ -357,7 +357,7 @@ export component FantasmaTarea inherits Rectangle {
             y: 0px;
             width: 100%;
             tarjeta: DatosTablero.fantasma.tarjeta;
-            borde: self.tarjeta.vencida ? Tema.borde-ayer : #4A4A4A;
+            borde: self.tarjeta.vencida ? Tema.borde-ayer : Tema.borde-encima;
         }
         if !DatosTablero.fantasma.es-tarjeta: CuerpoBarra {
             barra: DatosTablero.fantasma.barra;

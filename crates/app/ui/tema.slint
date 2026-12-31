@@ -5,7 +5,8 @@ import "../fuentes/geist-pixel/GeistPixel-Square.ttf";
 import "../fuentes/jetbrains-mono/JetBrainsMono-Regular.ttf";
 import "../fuentes/jetbrains-mono/JetBrainsMono-Medium.ttf";
 
-// Los colores del diseño aprobado. Los que usa un solo dibujo van con él.
+// Los colores y las letras. Una pantalla no escribe un color suelto: solo un dibujo, como
+// la luna, tiene los suyos con él.
 export global Tema {
     out property <string> letra: "Geist";
     // Para números, horas y fechas cortas.
@@ -18,31 +19,83 @@ export global Tema {
     // abajo. Con esto un texto centrado queda como en las capturas.
     out property <length> sube: 0.6px;
 
+    // Superficies. Cada una se distingue de la que tiene debajo por su fondo, no
+    // solo por el borde. `pruebas/contraste.rs` comprueba que todo se lea.
+
+    // El lienzo y el lateral.
     out property <color> fondo: #000000;
-    out property <color> texto: #D4D4D4;
+    // Una hoja, una columna, un bloque de Home.
+    out property <color> panel: #111111;
+    out property <color> borde-panel: #2B2B2B;
+    // Dentro de un panel: una tarjeta, el pie de subtareas, lo que se edita.
+    out property <color> zona: #1B1B1B;
+    out property <color> borde-zona: #363636;
+    // Donde se escribe un dato. Nunca alrededor del texto de una nota.
+    out property <color> campo: #0A0A0A;
+    out property <color> borde-campo: #5A5A5A;
+    // La ficha y las ventanitas.
+    out property <color> ventana: #171717;
+    out property <color> borde-ventana: #3F3F3F;
+    // Menús y avisos.
+    out property <color> elevado: #242424;
+    out property <color> borde-elevado: #474747;
+    // Una fila con el ratón encima, según dónde está.
+    out property <color> fila-panel: #1F1F1F;
+    out property <color> fila-zona: #262626;
+    out property <color> fila-elevada: #333333;
+
+    // Botones con cuerpo: los secundarios, los de ícono y los selectores.
+    out property <color> boton: #2A2A2A;
+    out property <color> borde-boton: #454545;
+    out property <color> tinta-boton: #EDEDED;
+    out property <color> boton-encima: #363636;
+    out property <color> borde-encima: #6A6A6A;
+    out property <color> boton-apretado: #1E1E1E;
+    out property <color> boton-apagado: #151515;
+    out property <color> borde-apagado: #2B2B2B;
+    out property <color> tinta-apagada: #858585;
+    // El fondo que comparten las opciones de un grupo.
+    out property <color> grupo: #1B1B1B;
+    // Lo principal, y lo elegido o encendido.
+    out property <color> principal: #F2F2F2;
+    // El anillo del teclado, y el borde del campo donde se escribe.
+    out property <color> foco: #6C8CFF;
+
+    // Tintas
     out property <color> texto-fuerte: #FFFFFF;
     out property <color> texto-claro: #EDEDED;
-    out property <color> texto-medio: #A6A6A6;
-    out property <color> texto-suave: #8D8D8D;
+    out property <color> texto: #D4D4D4;
+    out property <color> texto-medio: #B8B8B8;
+    out property <color> texto-suave: #A6A6A6;
     // Lo que se lee en un campo vacío.
-    out property <color> pista: #777777;
+    out property <color> pista: #8F8F8F;
 
+    // La luna
     out property <color> acento: #3D56C6;
     out property <color> luz: #6C8CFF;
     out property <color> luz-clara: #9DB1FF;
     out property <color> borde-luz: #8FA6FF;
     out property <color> fondo-acento: #1A2142;
+    // El borde de lo que tiene ese fondo, y lo que se escribe en él.
+    out property <color> borde-acento: #4C63C8;
+    out property <color> tinta-acento: #EEF1FF;
+    // Lo que se escribe sobre `borde-luz`.
+    out property <color> sobre-luz: #0A0F24;
+    // Lo de hoy, en una tabla o un calendario. Va encima de un panel.
+    out property <color> tinte-hoy: rgba(108, 140, 255, 0.10);
+    // Alrededor de lo que recibe algo que se arrastra.
+    out property <color> halo: rgba(108, 140, 255, 0.22);
 
     // Solo para lo que quedó de ayer.
     out property <color> ayer: #FF7A70;
     out property <color> borde-ayer: #7A2C26;
+    out property <color> fondo-ayer: #2A1210;
 
-    // Botones y marcas encendidos.
-    out property <color> principal: #F2F2F2;
+    // Dibujos: el aro de lo que falta marcar, el punto que falta llenar y una raya.
+    out property <color> aro: #6A6A6A;
+    out property <color> punto: #363636;
     out property <color> linea: #1A1A1A;
     out property <color> borde: #333333;
-    out property <color> borde-boton: #3A3A3A;
-    out property <color> borde-panel: #1C1C1C;
 }
 
 // Ninguna animación impide tocar, y todas se pueden interrumpir. Siguen aunque Windows tenga

@@ -1,5 +1,5 @@
 import { Movimiento, Tema } from "../tema.slint";
-import { Texto } from "../componentes.slint";
+import { Grupo, Texto } from "../componentes.slint";
 import { DatosRutinas, PasoRutina } from "rutinas_datos.slint";
 import { BotonDia, OpcionJusta, Paso } from "rutinas_campos.slint";
 
@@ -23,9 +23,9 @@ export component MenuRutina inherits Rectangle {
 
         Rectangle {
             border-width: 1px;
-            border-color: Tema.borde;
+            border-color: Tema.borde-ventana;
             border-radius: 16px;
-            background: #111111;
+            background: Tema.ventana;
             drop-shadow-offset-y: 30px;
             drop-shadow-blur: 80px;
             drop-shadow-color: black;
@@ -97,35 +97,43 @@ component PasoRepetir inherits HorizontalLayout {
 
 // Lo común a un toque y, con «Otra…», el resto.
 export component Repetir inherits VerticalLayout {
-    FlexboxLayout {
-        spacing: 6px;
-        cross-axis-line-alignment: start;
-        for texto[i] in ["Todos los días", "Entre semana", "Día de por medio", "Días…", "Otra…"]: OpcionJusta {
-            texto: texto;
-            elegida: DatosRutinas.comun == i;
-            pulsado => { DatosRutinas.elegir-comun(i); }
+    Grupo {
+        FlexboxLayout {
+            spacing: 4px;
+            cross-axis-line-alignment: start;
+            for texto[i] in ["Todos los días", "Entre semana", "Día de por medio", "Días…", "Otra…"]: OpcionJusta {
+                texto: texto;
+                elegida: DatosRutinas.comun == i;
+                pulsado => { DatosRutinas.elegir-comun(i); }
+            }
         }
     }
     if DatosRutinas.comun == 4: VerticalLayout {
         padding-top: 14px;
-        FlexboxLayout {
-            spacing: 6px;
-            cross-axis-line-alignment: start;
-            for texto[i] in ["Cada varios días", "Cada varias semanas", "Veces por semana", "Cada mes"]: OpcionJusta {
-                texto: texto;
-                elegida: DatosRutinas.otra == i;
-                pulsado => { DatosRutinas.elegir-otra(i); }
+        Grupo {
+            FlexboxLayout {
+                spacing: 4px;
+                cross-axis-line-alignment: start;
+                for texto[i] in ["Cada varios días", "Cada varias semanas", "Veces por semana", "Cada mes"]: OpcionJusta {
+                    texto: texto;
+                    elegida: DatosRutinas.otra == i;
+                    pulsado => { DatosRutinas.elegir-otra(i); }
+                }
             }
         }
     }
     if DatosRutinas.forma >= 0: HorizontalLayout {
         padding-top: 14px;
-        spacing: 6px;
         alignment: start;
-        for texto[i] in [DatosRutinas.dia-fijo, DatosRutinas.dia-suelto]: OpcionJusta {
-            texto: texto;
-            elegida: DatosRutinas.forma == i;
-            pulsado => { DatosRutinas.elegir-forma(i); }
+        Grupo {
+            HorizontalLayout {
+                spacing: 4px;
+                for texto[i] in [DatosRutinas.dia-fijo, DatosRutinas.dia-suelto]: OpcionJusta {
+                    texto: texto;
+                    elegida: DatosRutinas.forma == i;
+                    pulsado => { DatosRutinas.elegir-forma(i); }
+                }
+            }
         }
     }
     if DatosRutinas.con-letras: HorizontalLayout {
@@ -152,7 +160,7 @@ export component Proximos inherits VerticalLayout {
     padding-top: 22px;
     Rectangle {
         height: 1px;
-        background: #222222;
+        background: Tema.borde-zona;
     }
     VerticalLayout {
         padding-top: 16px;

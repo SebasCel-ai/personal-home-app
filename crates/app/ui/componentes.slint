@@ -94,7 +94,7 @@ export component Pulsable inherits TouchArea {
         width: parent.width + 8px;
         height: parent.height + 8px;
         border-width: 2px;
-        border-color: Tema.texto-claro;
+        border-color: Tema.foco;
         border-radius: root.radio + 4px;
     }
     zona := TouchArea {
@@ -113,6 +113,30 @@ export component Pulsable inherits TouchArea {
     }
 }
 
+// Un botón que se ve como botón aunque nadie lo toque. Lo que lleva adentro usa
+// `tinta`.
+export component Boton inherits Pulsable {
+    // Falso si se repite en cada fila: toma cuerpo al llegar a él.
+    in property <bool> cuerpo: true;
+    // Su menú está abierto.
+    in property <bool> abierto;
+    out property <color> tinta: !root.activo ? Tema.tinta-apagada
+        : root.encima || root.abierto ? Tema.texto-fuerte
+        : root.cuerpo ? Tema.tinta-boton : Tema.texto-suave;
+    property <bool> se-ve: root.cuerpo || root.encima || root.enfocado || root.abierto;
+
+    border-width: 1px;
+    border-color: !root.se-ve ? transparent
+        : !root.activo ? Tema.borde-apagado
+        : root.abierto ? Tema.borde-luz
+        : root.encima ? Tema.borde-encima : Tema.borde-boton;
+    background: !root.se-ve ? transparent
+        : !root.activo ? Tema.boton-apagado
+        : root.apretado ? Tema.boton-apretado
+        : root.encima ? Tema.boton-encima : Tema.boton;
+    animate background, border-color { duration: Movimiento.rapido; }
+}
+
 // El círculo para marcar algo como hecho.
 export component Marca inherits Pulsable {
     in property <bool> puesta;
@@ -125,8 +149,8 @@ export component Marca inherits Pulsable {
     border-radius: root.lado / 2;
     // Los navegadores redondean el borde hacia abajo al píxel de la pantalla.
     border-width: Math.floor(1.5px / 1phx) * 1phx;
-    border-color: root.puesta ? Tema.texto-claro : root.encima ? Tema.texto-fuerte : #6A6A6A;
-    opacity: root.activo ? 1 : 0.35;
+    border-color: root.puesta ? Tema.texto-claro : !root.activo ? Tema.borde-apagado
+        : root.encima ? Tema.texto-fuerte : Tema.aro;
     accessible-checkable: true;
     accessible-checked: root.puesta;
     animate border-color, tinta { duration: Movimiento.rapido; }
@@ -149,27 +173,24 @@ export component Marca inherits Pulsable {
     }
 }
 
-// Un botón de 24 px con solo un ícono, que va como hijo.
-export component Chico inherits Pulsable {
-    out property <color> tinta: root.encima ? Tema.texto-fuerte : Tema.texto-suave;
-
+// Un botón de 24 px con solo un ícono, que va como hijo. Sin `cuerpo: true` es
+// para lo que se repite en cada fila o va dentro de otro botón.
+export component Chico inherits Boton {
+    cuerpo: false;
     width: 24px;
     height: 24px;
     radio: 12px;
     border-radius: 12px;
-    background: root.encima ? #242424 : transparent;
 }
 
-// Un botón redondo con borde. El ícono va como hijo.
-export component Redondo inherits Pulsable {
+// Un botón redondo. El ícono va como hijo.
+export component Redondo inherits Boton {
     in property <length> lado: 40px;
 
     width: root.lado;
     height: root.lado;
     radio: root.lado / 2;
     border-radius: root.lado / 2;
-    border-width: 1px;
-    border-color: root.encima ? Tema.texto-suave : Tema.borde-boton;
 }
 
 // El botón blanco con el más.
@@ -180,7 +201,8 @@ export component BotonMas inherits Pulsable {
     height: root.lado;
     radio: root.lado / 2;
     border-radius: root.lado / 2;
-    background: Tema.principal;
+    background: root.apretado ? Tema.texto : root.encima ? Tema.texto-fuerte : Tema.principal;
+    animate background { duration: Movimiento.rapido; }
 
     Icono {
         width: root.lado >= 40px ? 16px : 14px;
@@ -191,7 +213,7 @@ export component BotonMas inherits Pulsable {
     }
 }
 
-// La acción principal.
+// La acción principal: una por pantalla.
 export component Primario inherits Pulsable {
     in property <string> texto;
     in property <length> alto: 40px;
@@ -207,13 +229,16 @@ export component Primario inherits Pulsable {
 
     Rectangle {
         border-radius: self.height / 2;
-        background: root.encima ? Tema.texto-fuerte : Tema.principal;
+        border-width: root.activo ? 0px : 1px;
+        border-color: Tema.borde-apagado;
+        background: !root.activo ? Tema.boton-apagado : root.apretado ? Tema.texto
+            : root.encima ? Tema.texto-fuerte : Tema.principal;
         animate background { duration: Movimiento.rapido; }
 
         etiqueta := Texto {
             y: (parent.height - self.height) / 2 - (root.letra == Tema.cuerpo ? 1.4px : 0px);
             text: root.texto;
-            color: Tema.fondo;
+            color: root.activo ? Tema.fondo : Tema.tinta-apagada;
             font-size: root.letra;
             font-weight: 600;
             accessible-role: none;
@@ -221,7 +246,7 @@ export component Primario inherits Pulsable {
     }
 }
 
-export component Secundario inherits Pulsable {
+export component Secundario inherits Boton {
     in property <string> texto;
 
     nombre: root.texto;
@@ -231,15 +256,26 @@ export component Secundario inherits Pulsable {
     horizontal-stretch: 0;
     radio: 22px;
     border-radius: 22px;
-    border-width: 1px;
-    border-color: root.encima ? Tema.texto-suave : Tema.borde-boton;
 
     etiqueta := Texto {
         y: (parent.height - self.height) / 2 - 1.4px;
         text: root.texto;
-        color: Tema.texto-claro;
+        color: root.tinta;
         font-weight: 500;
         accessible-role: none;
+    }
+}
+
+// El fondo que comparten las opciones de un grupo, para leerse como un solo
+// control. Adentro va el layout que las reparte, con 4 px entre una y otra.
+export component Grupo inherits Rectangle {
+    border-width: 1px;
+    border-color: Tema.borde-zona;
+    border-radius: min(17px, self.height / 2);
+    background: Tema.grupo;
+    VerticalLayout {
+        padding: 2px;
+        @children
     }
 }
 
@@ -277,7 +313,7 @@ export component Desliza inherits Rectangle {
     }
 }
 
-// Una opción de un grupo: la elegida queda en blanco.
+// Una opción de un `Grupo`: la elegida queda en blanco.
 export component Opcion inherits Pulsable {
     in property <string> texto;
     in property <bool> elegida;
@@ -304,17 +340,16 @@ export component Opcion inherits Pulsable {
     horizontal-stretch: 0;
     radio: 15px;
     border-radius: 15px;
-    border-width: 1px;
-    border-color: root.elegida ? (root.con-desliza ? transparent : Tema.principal) : root.encima ? #6A6A6A : #2A2A2A;
-    background: root.elegida && !root.con-desliza ? Tema.principal : transparent;
-    opacity: root.activo ? 1 : 0.35;
+    background: root.elegida ? (root.con-desliza ? transparent : Tema.principal)
+        : root.apretado ? Tema.boton-apretado : root.encima ? Tema.boton-encima : transparent;
     accessible-checkable: true;
     accessible-checked: root.elegida;
 
     etiqueta := Texto {
         y: (parent.height - self.height) / 2 - Tema.sube;
         text: root.texto;
-        color: root.elegida ? Tema.fondo : root.encima ? Tema.texto-fuerte : Tema.texto-medio;
+        color: root.elegida ? Tema.fondo : !root.activo ? Tema.tinta-apagada
+            : root.encima ? Tema.texto-fuerte : Tema.texto-medio;
         font-size: 12px;
         font-weight: root.elegida ? 500 : 400;
         accessible-role: none;
@@ -339,18 +374,21 @@ export component Friccion inherits HorizontalLayout {
 }
 
 // Una propiedad de una tarea: su valor o, si está vacía, lo que falta poner.
-export component Pastilla inherits Pulsable {
+export component Pastilla inherits Boton {
     in property <string> texto;
-    // Con borde punteado: todavía no tiene valor.
+    // Todavía no tiene valor: se lee más tenue.
     in property <bool> vacia;
     // Su menú está abierto.
     in property <bool> abierta;
+    // Abre un menú, y lo dice con una flecha.
+    in property <bool> con-flecha;
     // En una caja de 15 × 13, como los de carpeta y proyecto.
     in property <string> icono;
     // Los puntos de la fricción.
     in property <int> puntos;
-    property <color> tinta: root.abierta || (root.vacia && root.encima) ? Tema.texto-fuerte
-        : root.vacia ? #9A9A9A : Tema.texto-claro;
+    property <color> letra: root.vacia && root.activo && !root.encima && !root.abierta
+        ? Tema.texto-medio : root.tinta;
+    abierto: root.abierta;
 
     nombre: root.texto;
     height: 28px;
@@ -359,23 +397,6 @@ export component Pastilla inherits Pulsable {
     horizontal-stretch: 0;
     radio: 14px;
     border-radius: 14px;
-    border-width: root.punteada ? 0px : 1px;
-    border-color: root.abierta ? Tema.borde-luz : root.encima ? #6A6A6A : #262626;
-    background: root.vacia ? transparent : #1B1B1B;
-
-    property <bool> punteada: root.vacia && !root.abierta;
-
-    if root.punteada: Path {
-        property <float> w: root.width / 1px;
-        width: root.width;
-        height: root.height;
-        viewbox-width: self.w;
-        viewbox-height: 28;
-        commands: "M14 .5H" + (self.w - 14) + "a13.5 13.5 0 0 1 0 27H14a13.5 13.5 0 0 1 0-27z";
-        stroke: root.encima ? #6A6A6A : Tema.borde;
-        stroke-width: 1px;
-        stroke-dash-array: [3px, 3px];
-    }
 
     fila := HorizontalLayout {
         padding-left: 12px;
@@ -383,7 +404,7 @@ export component Pastilla inherits Pulsable {
         spacing: 7px;
         if root.puntos > 0: VerticalLayout {
             alignment: center;
-            Friccion { nivel: root.puntos; color: root.tinta; }
+            Friccion { nivel: root.puntos; color: root.letra; }
         }
         if root.icono != "": VerticalLayout {
             alignment: center;
@@ -393,28 +414,40 @@ export component Pastilla inherits Pulsable {
                 caja-alto: 13;
                 grosor: 1.5;
                 dibujo: root.icono;
-                tinta: root.tinta;
+                tinta: root.letra;
             }
         }
         VerticalLayout {
             padding-bottom: 2 * Tema.sube;
             Texto {
                 text: root.texto;
-                color: root.tinta;
+                color: root.letra;
                 font-size: 12px;
                 overflow: clip;
                 accessible-role: none;
             }
         }
+        if root.con-flecha: VerticalLayout {
+            alignment: center;
+            Icono {
+                width: 8px;
+                caja-ancho: 8;
+                grosor: 1.5;
+                dibujo: Iconos.abajo;
+                tinta: root.letra;
+            }
+        }
     }
 }
 
-// El nombre de un proyecto o una carpeta. La grande se puede tocar.
+// El nombre de un proyecto o una carpeta. La grande se toca y tiene cuerpo; la
+// otra solo se lee.
 export component Etiqueta inherits Pulsable {
     in property <string> texto;
     in property <string> icono: Iconos.proyecto;
     in property <bool> grande;
-    property <color> tinta: root.grande ? Tema.texto-claro : #C4C4C4;
+    property <color> tinta: !root.grande ? Tema.texto-medio
+        : root.encima ? Tema.texto-fuerte : Tema.tinta-boton;
 
     activo: root.grande;
     nombre: root.texto;
@@ -425,13 +458,14 @@ export component Etiqueta inherits Pulsable {
     horizontal-stretch: 0;
     radio: self.height / 2;
     border-radius: self.height / 2;
-    border-width: 1px;
-    border-color: root.encima ? #6A6A6A : #2C2C2C;
-    background: #1B1B1B;
+    border-width: root.grande ? 1px : 0px;
+    border-color: root.encima ? Tema.borde-encima : Tema.borde-boton;
+    background: !root.grande ? transparent : root.apretado ? Tema.boton-apretado
+        : root.encima ? Tema.boton-encima : Tema.boton;
 
     fila := HorizontalLayout {
-        padding-left: root.grande ? 11px : 9px;
-        padding-right: root.grande ? 13px : 10px;
+        padding-left: root.grande ? 11px : 0px;
+        padding-right: root.grande ? 13px : 0px;
         spacing: 6px;
         VerticalLayout {
             alignment: center;
@@ -462,7 +496,7 @@ export component Etiqueta inherits Pulsable {
 export component Latido inherits Rectangle {
     in property <length> radio: 12px;
     in property <bool> activo: true;
-    out property <color> borde: Tema.borde-ayer.mix(#FF6A5E, 1 - root.fuerza);
+    out property <color> borde: Tema.borde-ayer.mix(Tema.ayer, 1 - root.fuerza);
     property <float> vuelta: 0;
     property <float> sube: 1 - abs(1 - 2 * mod(root.vuelta, 1));
     // Entra y sale suave, como en el diseño.
@@ -506,6 +540,7 @@ export component Campo inherits Rectangle {
     in property <int> peso: 400;
     in property <length> entre-letras: 0px;
     in property <color> tinta: Tema.texto;
+    in property <color> tinta-pista: Tema.pista;
     in property <string> familia: Tema.letra;
     in-out property <string> texto <=> entrada.text;
     out property <bool> enfocado: entrada.has-focus;
@@ -535,7 +570,7 @@ export component Campo inherits Rectangle {
         x: 0px;
         width: parent.width;
         text: root.pista;
-        color: Tema.pista;
+        color: root.tinta-pista;
         font-size: root.letra;
         font-weight: root.peso;
         font-family: root.familia;
@@ -651,7 +686,7 @@ component FilaMenu inherits Rectangle {
 
     height: 34px;
     border-radius: 9px;
-    background: root.opcion.elegida ? Tema.fondo-acento : root.clara ? #222222 : transparent;
+    background: root.opcion.elegida ? Tema.fondo-acento : root.clara ? Tema.fila-elevada : transparent;
     accessible-role: list-item;
     accessible-label: root.opcion.nombre;
     accessible-item-selected: root.opcion.elegida;
@@ -681,7 +716,7 @@ component FilaMenu inherits Rectangle {
         Texto {
             horizontal-stretch: 1;
             text: root.opcion.nombre;
-            color: root.clara ? Tema.texto-fuerte : #B8B8B8;
+            color: root.clara ? Tema.texto-fuerte : Tema.texto;
         }
         if root.opcion.puntos > 0: VerticalLayout {
             alignment: center;
@@ -814,9 +849,7 @@ export component Panel inherits Rectangle {
     border-width: 1px;
     border-color: Tema.borde-panel;
     border-radius: 14px;
-    background: @linear-gradient(180deg, #0D0D0D 0%, #080808 100%);
-    inner-shadow-offset-y: 1px;
-    inner-shadow-color: rgba(255, 255, 255, 0.03);
+    background: Tema.panel;
 }
 
 // Lo que dice algo que solo tiene ícono, al dejar el ratón encima.
@@ -824,9 +857,9 @@ export component Consejo inherits Rectangle {
     in property <string> texto;
 
     border-width: 1px;
-    border-color: Tema.borde;
+    border-color: Tema.borde-elevado;
     border-radius: 8px;
-    background: #161616;
+    background: Tema.elevado;
 
     HorizontalLayout {
         padding: 5px;

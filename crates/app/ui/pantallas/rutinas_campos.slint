@@ -12,11 +12,11 @@ export component Paso inherits Redondo {
     in property <string> signo;
 
     lado: 34px;
-    opacity: root.activo ? 1 : 0.3;
     Texto {
         x: (parent.width - self.width) / 2 + 0.4px;
         y: (parent.height - self.height) / 2 - Tema.sube;
         text: root.signo;
+        color: root.tinta;
         font-size: 14px;
         accessible-role: none;
     }
@@ -34,8 +34,9 @@ export component BotonDia inherits Pulsable {
     radio: root.lado / 2;
     border-radius: root.lado / 2;
     border-width: 1px;
-    border-color: root.dia.puesto ? Tema.texto-claro : root.encima ? #6A6A6A : #2A2A2A;
-    background: root.dia.puesto ? Tema.texto-claro : transparent;
+    border-color: root.dia.puesto ? Tema.texto-claro : root.encima ? Tema.borde-encima : Tema.borde-boton;
+    background: root.dia.puesto ? Tema.texto-claro : root.apretado ? Tema.boton-apretado
+        : root.encima ? Tema.boton-encima : Tema.boton;
     accessible-checkable: true;
     accessible-checked: root.dia.puesto;
     animate background, border-color { duration: Movimiento.rapido; }
@@ -43,7 +44,7 @@ export component BotonDia inherits Pulsable {
     Mono {
         y: (parent.height - self.height) / 2 - Tema.sube - (root.lado > 30px ? 1px : 0px);
         text: root.dia.letra;
-        color: root.dia.puesto ? Tema.fondo : Tema.texto-suave;
+        color: root.dia.puesto ? Tema.fondo : Tema.texto-medio;
         font-size: root.letra;
         accessible-role: none;
         animate color { duration: Movimiento.rapido; }

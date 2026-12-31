@@ -6,7 +6,7 @@ import { Agregar, BarraTarea, TarjetaTarea } from "tareas_tarjeta.slint";
 component PuntoRutina inherits Rectangle {
     in property <bool> hecha;
     in property <length> lado: 7px;
-    in property <color> borde: #6E6E6E;
+    in property <color> borde: Tema.texto-suave;
     in property <length> grosor: 1.2px;
 
     width: root.lado;
@@ -14,7 +14,7 @@ component PuntoRutina inherits Rectangle {
     border-radius: root.lado / 2;
     border-width: root.grosor;
     border-color: root.borde;
-    background: root.hecha ? #8D8D8D : transparent;
+    background: root.hecha ? Tema.texto-suave : transparent;
 }
 
 // Un punto por cada tarea del día.
@@ -37,14 +37,14 @@ component ColumnaDia inherits Rectangle {
     in property <ColumnaTareas> columna;
     in property <bool> ultima;
 
-    background: root.columna.hoy ? rgba(108, 140, 255, 0.07) : transparent;
+    background: root.columna.hoy ? Tema.tinte-hoy : transparent;
     accessible-role: groupbox;
     accessible-label: root.columna.largo;
 
     Rectangle {
         x: parent.width - 1px;
         width: 1px;
-        background: #181818;
+        background: Tema.borde-panel;
     }
     Mono {
         x: 10px;
@@ -85,7 +85,6 @@ component ColumnaDia inherits Rectangle {
             PuntoRutina {
                 x: 4px;
                 hecha: rutina.hecha;
-                borde: #8D8D8D;
                 grosor: 1.4px;
             }
             Texto {
@@ -94,7 +93,7 @@ component ColumnaDia inherits Rectangle {
                 width: parent.width - 22px;
                 height: 100%;
                 text: rutina.nombre;
-                color: rutina.hecha ? #707070 : Tema.texto-medio;
+                color: rutina.hecha ? Tema.texto-suave : Tema.texto-medio;
                 font-size: 12px;
                 accessible-role: text;
             }
@@ -156,7 +155,7 @@ component FilaAgenda inherits Rectangle {
     in property <int> numero;
 
     height: max(caja.preferred-height, DatosTareas.con-rutinas && root.dia.rutinas.length > 0 ? 56px : 49px);
-    background: root.dia.hoy ? rgba(108, 140, 255, 0.07) : transparent;
+    background: root.dia.hoy ? Tema.tinte-hoy : transparent;
     accessible-role: groupbox;
     accessible-label: root.dia.largo;
     init => { DatosTablero.medida-fila(root.numero, root.height); }
@@ -165,7 +164,7 @@ component FilaAgenda inherits Rectangle {
     Rectangle {
         y: parent.height - 1px;
         height: 1px;
-        background: #181818;
+        background: Tema.borde-panel;
     }
     if root.dia.dia != "": Mono {
         x: 14px;
@@ -252,14 +251,14 @@ component CeldaMes inherits Rectangle {
     in property <DiaTareas> dia;
 
     clip: true;
-    background: root.dia.hoy ? rgba(108, 140, 255, 0.07) : transparent;
+    background: root.dia.hoy ? Tema.tinte-hoy : transparent;
     accessible-role: groupbox;
     accessible-label: root.dia.largo;
 
     Rectangle {
         x: parent.width - 1px;
         width: 1px;
-        background: #181818;
+        background: Tema.borde-panel;
     }
     Pulsable {
         x: 5px;

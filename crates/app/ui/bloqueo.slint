@@ -1,6 +1,6 @@
 import { Movimiento, Tema } from "tema.slint";
 import { Icono } from "iconos.slint";
-import { Primario, Pulsable, Texto } from "componentes.slint";
+import { Boton, Primario, Texto } from "componentes.slint";
 import { Cuadros, Latidos, Pulso } from "pantallas/pomodoro_luna.slint";
 
 export struct OpcionBloqueo {
@@ -9,17 +9,13 @@ export struct OpcionBloqueo {
 }
 
 // Una tarea de hoy, para empezarla desde aquí.
-component Opcional inherits Pulsable {
+component Opcional inherits Boton {
     in property <string> texto;
 
     nombre: root.texto;
     height: 50px;
     radio: 16px;
     border-radius: 16px;
-    border-width: 1px;
-    border-color: root.encima ? Tema.luz : #2A2A2A;
-    background: root.encima ? #10142A : rgba(0, 0, 0, 0.45);
-    animate border-color, background { duration: Movimiento.rapido; }
 
     HorizontalLayout {
         padding-left: 21px;
@@ -28,7 +24,7 @@ component Opcional inherits Pulsable {
 
         Texto {
             text: root.texto;
-            color: Tema.texto-claro;
+            color: root.tinta;
             font-size: 15px;
             horizontal-stretch: 1;
             accessible-role: none;
@@ -40,7 +36,7 @@ component Opcional inherits Pulsable {
                 caja-ancho: 10;
                 grosor: 1.6;
                 dibujo: "M3.5 1.5L7 5l-3.5 3.5";
-                tinta: Tema.texto-claro;
+                tinta: root.tinta;
             }
         }
     }
@@ -91,7 +87,7 @@ export component AvisoBloqueo inherits Window {
     title: "Aviso de Moon";
     icon: @image-url("../iconos/moon.svg");
     no-frame: true;
-    background: #161616;
+    background: Tema.elevado;
     default-font-family: Tema.letra;
     default-font-size: Tema.cuerpo;
     preferred-width: root.ancho;

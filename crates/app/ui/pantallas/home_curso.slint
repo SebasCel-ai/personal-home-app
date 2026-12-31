@@ -2,7 +2,7 @@
 // la pregunta.
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Campo, Consejo, Etiqueta, Marca, Mono, Panel, Primario, Pulsable, Texto } from "../componentes.slint";
+import { Boton, Campo, Consejo, Etiqueta, Marca, Mono, Panel, Primario, Pulsable, Texto } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { Editor, Editores } from "../papeles.slint";
 import { DatosHome, SubtareaHome } from "home_datos.slint";
@@ -13,15 +13,10 @@ import { LunaQuieta, LunaViva } from "pomodoro_luna.slint";
 
 component Activa inherits Rectangle {
     border-width: 1px;
-    border-color: Tema.borde;
+    border-color: Tema.borde-ventana;
     border-radius: 14px;
     background: @radial-gradient(ellipse self.width * 1.2 self.height * 1.5 at 0px 0px,
-        #1A2142 0%, #131313 52%, #0D0D0D 100%);
-    inner-shadow-offset-y: 1px;
-    inner-shadow-color: rgba(255, 255, 255, 0.07);
-    drop-shadow-offset-y: 18px;
-    drop-shadow-blur: 40px;
-    drop-shadow-color: rgba(0, 0, 0, 0.6);
+        Tema.fondo-acento 0%, Tema.ventana 52%, Tema.panel 100%);
 }
 
 component BotonLuna inherits Pulsable {
@@ -126,7 +121,7 @@ component Subtarea inherits VerticalLayout {
     Rectangle {
         height: 36px;
         border-radius: 8px;
-        background: zona.has-hover ? #141414 : transparent;
+        background: zona.has-hover ? Tema.fila-panel : transparent;
         zona := TouchArea { }
         HorizontalLayout {
             padding-left: 8px + root.dato.nivel * 26px;
@@ -215,7 +210,7 @@ export component NotaElegida inherits Panel {
                         width: 6px;
                         height: 6px;
                         border-radius: 3px;
-                        background: i < DatosHome.pasos-hechos ? Tema.texto-claro : #383838;
+                        background: i < DatosHome.pasos-hechos ? Tema.texto-claro : Tema.punto;
                     }
                 }
             }
@@ -228,7 +223,7 @@ export component NotaElegida inherits Panel {
                     height: self.preferred-height;
                     cual: 0;
                     rotulo: "Nota de la tarea";
-                    color-texto: #B8B8B8;
+                    color-texto: Tema.texto-medio;
                     tamano: 14px;
                     visible-desde: -vista.content-y - 54px;
                     visible-alto: vista.height;
@@ -264,7 +259,7 @@ export component NotaElegida inherits Panel {
     }
 }
 
-component Sugerencia inherits Pulsable {
+component Sugerencia inherits Boton {
     in property <string> id;
     in property <string> texto;
 
@@ -275,8 +270,6 @@ component Sugerencia inherits Pulsable {
     min-width: 0px;
     radio: 16px;
     border-radius: 16px;
-    border-width: 1px;
-    border-color: root.encima ? Tema.texto-suave : #303030;
     pulsado => {
         Arrastre.partir(root.id, root.texto, false, root.absolute-position.x, root.absolute-position.y,
             root.width, root.height);
@@ -287,7 +280,7 @@ component Sugerencia inherits Pulsable {
         y: (parent.height - self.height) / 2 - Tema.sube;
         width: parent.width - 22px;
         text: root.texto;
-        color: root.encima ? Tema.texto-fuerte : #B8B8B8;
+        color: root.tinta;
         font-size: 12px;
         accessible-role: none;
     }
@@ -315,9 +308,9 @@ export component Pregunta inherits Activa {
         Rectangle {
             height: 54px;
             border-width: 1px;
-            border-color: Tema.borde;
+            border-color: idea.enfocado ? Tema.foco : Tema.borde-campo;
             border-radius: 27px;
-            background: Tema.fondo;
+            background: Tema.campo;
             HorizontalLayout {
                 padding-left: 23px;
                 padding-right: 7px;

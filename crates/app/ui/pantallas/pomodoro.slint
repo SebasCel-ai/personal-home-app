@@ -1,13 +1,13 @@
 // El pomodoro cubre la app entera. Mientras corre, solo se sale al pausar.
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Marca, Mono, Primario, Pulsable, Redondo, Texto } from "../componentes.slint";
+import { Boton, Marca, Mono, Primario, Pulsable, Redondo, Texto } from "../componentes.slint";
 import { Toque } from "../vidrio.slint";
 import { BotonesVentana, ZonaVentana } from "../marco.slint";
 import { DatosPomodoro, FasePomodoro, PasoPomodoro, TareaPomodoro } from "pomodoro_datos.slint";
 import { Cuadros, Latidos, Luna, TintaLuna } from "pomodoro_luna.slint";
 
-component Otro inherits Pulsable {
+component Otro inherits Boton {
     in property <string> texto;
 
     nombre: root.texto;
@@ -17,11 +17,9 @@ component Otro inherits Pulsable {
     horizontal-stretch: 0;
     radio: 24px;
     border-radius: 24px;
-    border-width: 1px;
-    border-color: root.encima ? Tema.texto-suave : Tema.borde-boton;
     letrero := Texto {
         text: root.texto;
-        color: Tema.texto-claro;
+        color: root.tinta;
         font-size: 14px;
         font-weight: 500;
         accessible-role: none;
@@ -34,19 +32,17 @@ component Grande inherits Primario {
     letra: 14px;
 }
 
-component Chapa inherits Pulsable {
+component Chapa inherits Boton {
     in property <string> texto;
 
     height: 28px;
     width: letrero.preferred-width + 22px;
     radio: 14px;
     border-radius: 14px;
-    border-width: 1px;
-    border-color: root.encima ? Tema.texto-suave : #303030;
     letrero := Texto {
         y: (parent.height - self.height) / 2 - Tema.sube;
         text: root.texto;
-        color: root.encima ? Tema.texto-fuerte : #B8B8B8;
+        color: root.tinta;
         font-size: 12px;
         accessible-role: none;
     }
@@ -83,7 +79,7 @@ component Paso inherits VerticalLayout {
             // Las subtareas son redondas y las casillas de una nota, cuadradas.
             border-radius: root.dato.casilla < 0 ? 8px : 5px;
             border-width: Math.floor(1.5px / 1phx) * 1phx;
-            border-color: root.dato.hecho ? Tema.texto-claro : parent.encima ? Tema.texto-fuerte : #6A6A6A;
+            border-color: root.dato.hecho ? Tema.texto-claro : parent.encima ? Tema.texto-fuerte : Tema.aro;
             background: root.dato.hecho ? Tema.texto-claro : transparent;
             animate background, border-color { duration: Movimiento.rapido; }
             Icono {
@@ -116,8 +112,8 @@ component Tarea inherits VerticalLayout {
         height: 48px;
         border-radius: 12px;
         opacity: root.dato.incluida ? 1 : 0.4;
-        background: root.desplegada ? rgba(108, 140, 255, 0.1)
-            : zona.has-hover ? rgba(255, 255, 255, 0.04) : transparent;
+        background: root.desplegada ? Tema.tinte-hoy
+            : zona.has-hover ? Tema.texto-fuerte.with-alpha(0.06) : transparent;
         animate background, opacity { duration: Movimiento.rapido; }
         zona := TouchArea { }
 
@@ -258,7 +254,7 @@ component Mando inherits VerticalLayout {
                     width: 14px;
                     caja-ancho: 12;
                     dibujo: "M2.5 6h7";
-                    tinta: Tema.texto;
+                    tinta: parent.tinta;
                 }
             }
             Redondo {
@@ -268,7 +264,7 @@ component Mando inherits VerticalLayout {
                     width: 14px;
                     caja-ancho: 12;
                     dibujo: "M2.5 6h7M6 2.5v7";
-                    tinta: Tema.texto;
+                    tinta: parent.tinta;
                 }
             }
         }
@@ -459,7 +455,7 @@ export component PantallaPomodoro inherits Rectangle {
                     caja-ancho: 10;
                     grosor: 1.2;
                     dibujo: Iconos.cerrar;
-                    tinta: Tema.texto;
+                    tinta: parent.tinta;
                 }
             }
         }
