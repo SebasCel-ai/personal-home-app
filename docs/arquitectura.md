@@ -76,6 +76,10 @@ Guardar en cada tecla trababa las notas largas. Por eso `ctx.escribir` espera 40
 - Las duraciones y los resortes están en `Movimiento`. Usa `resorte` en lo que cambia de sitio o de tamaño, y `asienta` en opacidades y altos, que no pueden pasarse. Un resorte interrumpido sigue con la velocidad que llevaba.
 - Lo que se abre va dentro de `Brota`, de `vidrio.slint`: nace de lo último que se tocó y vuelve ahí. Cada orilla lleva su resorte, con los tiempos de `Fluido`: la que tiene más camino sale primero y la otra la sigue. Al cerrarlo no lo quites: pon `abierta` en falso y quítalo en `cerrada`. Mientras se va, un toque llega a lo de abajo.
 - `Vidrio` es solo para lo que flota: menús, ventanitas, avisos, lo que se arrastra y la pastilla del lateral. Es opaco: su color va en `fondo` y `filo`.
+- Lo que se abre desde una tarjeta lleva `de-origen: true` en su `Brota`: la tarjeta se va con ella y reaparece al posarse. Al tocarla se llama a `Origen.sale`, y en `cerrada`, a `Origen.llega`.
+- `Sombra` es una imagen que se estira: desenfocarla de nuevo en cada cuadro era lo más lento de abrir algo. `fija: true` la desenfoca de verdad, y solo sirve si la caja no cambia de tamaño.
+- La marca blanca de un `Grupo` es una sola y viaja. `Opcion` no pinta su fondo: le dice dónde está con `aqui(d) => { grupo.ir(d); }`.
+- `Pasa` hace entrar su contenido cuando cambia `cual`, desde el lado que diga `lado`. Nada espera a que termine: se puede tocar desde el primer cuadro.
 - Slint ignora `opacity` y `transform-*` en la raíz de un componente que se usa sin hijos; lo avisa al compilar. Ponlos en un elemento de adentro.
 - Las animaciones siguen aunque Windows tenga apagados sus efectos, porque el usuario las pidió. Slint las apagaría cada vez que la ventana recibe el foco; `movimiento.rs` lo repone. La tapa de los sitios bloqueados sí respeta a Windows.
 - Las pantallas pasan a su versión angosta por debajo de 1080 px: con menos, las tres columnas de Home no caben. El lateral queda en íconos, y al abrirlo sale encima (`LateralEncima`). A lo ancho se abre y se cierra con su botón o Ctrl+B y se recuerda en `preferencias`.
@@ -332,6 +336,8 @@ En release no se abre consola.
 
 `iconos/moon.svg` es la luna en píxeles del diseño, para la ventana y el lateral. `iconos/moon.ico` es el del ejecutable, con 16 a 256 px. Si cambia el dibujo, cambian los dos archivos.
 
+`iconos/sombra.png` es la sombra de lo que flota, de 240 × 240 con 118 px de cada lado que no se estiran. La usa `Sombra`.
+
 ## Dibujo
 
 Slint dibuja con Skia en la tarjeta gráfica, por OpenGL. Si no hay una que sirva o deja de responder, dibuja con el procesador: todo funciona igual, menos fluido. Se eligió Skia porque el grueso de las letras queda como en el diseño, y las dos formas dan la misma letra. OpenGL y no wgpu, porque wgpu tardaba más de un segundo en abrir y pedía el triple de memoria.
@@ -339,7 +345,7 @@ Slint dibuja con Skia en la tarjeta gráfica, por OpenGL. Si no hay una que sirv
 - `motor/` elige antes de crear cualquier ventana, porque después Slint ya no cambia. Si la tarjeta falla con Moon abierta, guarda, se cierra y se abre otra con `--sin-tarjeta`.
 - Crear una ventana tarda más con la tarjeta. Por eso `bloqueo.rs` deja lista una tapa a los 2 segundos de abrir.
 - Un archivo `sin-tarjeta.txt` junto a la base de datos obliga a usar el procesador.
-- `motor.txt`, en la misma carpeta, dice qué motor quedó en los últimos diez arranques, cuánto tardó el primer cuadro y cada cuánto dibujó mientras algo se movía.
+- `motor.txt`, en la misma carpeta, dice qué motor quedó en los últimos diez arranques, cuánto tardó el primer cuadro y cada cuánto dibujó mientras algo se movía con la ventana al frente. También anota los cinco cuadros más largos y qué pasaba en ellos.
 - `renderer-software` está para las pruebas en memoria: no dibuja transformaciones ni desenfoque. FemtoVG no se compila.
 - Lo que cubre toda la ventana con `opacity`, `clip` o desenfoque tarda 7 a 10 ms por cuadro en la tarjeta y 20 a 95 en el procesador. Úsalo solo en movimientos cortos.
 - Con OpenGL, `take_snapshot` dibuja la imagen con el procesador: una captura no prueba lo que pintó la tarjeta.
