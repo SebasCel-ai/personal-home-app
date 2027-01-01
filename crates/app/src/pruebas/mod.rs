@@ -182,6 +182,12 @@ impl App {
         Self { mesa, ventana, ctx }
     }
 
+    /// Cambia el tamaño de la ventana.
+    pub fn medir(&self, ancho: u32, alto: u32) {
+        self.mesa.abrir(PhysicalSize::new(ancho, alto));
+        self.pasar(Duration::from_millis(600));
+    }
+
     pub fn seccion(&self) -> Seccion {
         self.ventana.global::<Navegacion>().get_seccion()
     }

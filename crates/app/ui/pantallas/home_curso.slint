@@ -2,7 +2,7 @@
 // la pregunta.
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Boton, Campo, Consejo, Etiqueta, Marca, Mono, Panel, Primario, Pulsable, Texto } from "../componentes.slint";
+import { Boton, Campo, Consejo, Etiqueta, Marca, Mono, Panel, Primario, Pulsable, Sigue, Texto } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { Editor, Editores } from "../papeles.slint";
 import { DatosHome, SubtareaHome } from "home_datos.slint";
@@ -293,6 +293,14 @@ export component NotaElegida inherits Panel {
                 }
             }
         }
+    }
+    Sigue {
+        x: vista.x;
+        y: vista.y + vista.height - self.height;
+        width: vista.width;
+        border-bottom-left-radius: 13px;
+        border-bottom-right-radius: 13px;
+        falta: vista.content-height + vista.content-y - vista.height;
     }
 }
 

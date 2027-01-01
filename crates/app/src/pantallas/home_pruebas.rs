@@ -104,6 +104,22 @@ fn se_arrastra_a_en_proceso_y_de_vuelta() {
 }
 
 #[test]
+fn en_una_ventana_baja_en_proceso_y_por_hacer_van_lado_a_lado() {
+    let app = con_tareas(1024, &["Uno", "Dos", "Tres"], 1);
+    app.medir(1024, 675);
+    let (tarjeta, curso) = ((640.0, 404.0), (250.0, 361.0));
+    arrastrar(&app, tarjeta, (curso.0, 600.0));
+    assert_eq!(en_proceso(&app), ["Uno", "Dos"]);
+    arrastrar(&app, curso, (780.0, 600.0));
+    assert_eq!(en_proceso(&app), ["Dos"]);
+    assert_eq!(por_hacer(&app).len(), 2);
+    // Elegir una no quita la lista que se mira al lado.
+    datos(&app).set_pestana("hecho".into());
+    app.tocar(curso.0, curso.1);
+    assert_eq!(datos(&app).get_pestana(), "hecho");
+}
+
+#[test]
 fn con_el_maximo_no_entra_otra_y_se_avisa() {
     let app = con_tareas(1280, &["A", "B", "C", "D"], 3);
     arrastrar(&app, TARJETA, (CURSO.0, 600.0));

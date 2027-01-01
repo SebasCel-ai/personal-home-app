@@ -67,10 +67,12 @@ component NombreCita inherits Pulsable {
 
 export component TuDia inherits Panel {
     in property <bool> angosta;
+    // La ventana es baja: puntos más pequeños, y así se ven más horas en menos alto.
+    in property <bool> baja;
 
     property <length> vano: max(120px, self.width - 38px);
-    // Los minutos que se ven: los que quepan sin cambiar el tamaño de los puntos.
-    property <float> ve: max(120, floor(root.vano / 1.02px / 120) * 120);
+    // Los minutos que se ven: los que quepan con ese tamaño de los puntos.
+    property <float> ve: max(120, floor(root.vano / (root.baja ? 0.72px : 1.02px) / 120) * 120);
     property <length> escala: root.vano / root.ve;
     property <float> tope: 1680 - root.ve;
     property <float> vista: clamp(round(DatosHome.desde >= 0 ? DatosHome.desde
@@ -356,7 +358,7 @@ export component TuDia inherits Panel {
         property <float> pie: (root.mira - root.vista) / root.ve;
         x: 19px + root.vano * self.pie
             - (self.pie < 0.08 ? 0px : self.pie > 0.88 ? self.width : self.width / 2);
-        y: root.height - 135px - self.height;
+        y: root.height - 30px - root.alto-puntos - self.height;
         width: frase.preferred-width;
         height: 29px;
         border-radius: 8px;

@@ -1,6 +1,6 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Boton, BotonMas, Campo, Desliza, Globo, Mono, Opcion, Panel, Pantalla, Parte, Pasa, Pulsable, Texto, Titulo } from "../componentes.slint";
+import { Boton, BotonMas, Campo, Desliza, Globo, Mono, Opcion, Panel, Pantalla, Parte, Pasa, Pulsable, Sigue, Texto, Titulo } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { DatosHome, DiaHome } from "home_datos.slint";
 import { Cuenta, Renglon } from "home_textos.slint";
@@ -355,6 +355,12 @@ component PorHacer inherits Panel {
             }
         }
     }
+    Sigue {
+        x: vista.x;
+        y: vista.y + vista.height - self.height;
+        width: vista.width;
+        falta: vista.content-height + vista.content-y - vista.height;
+    }
 }
 
 component Hecho inherits Panel {
@@ -378,7 +384,7 @@ component Hecho inherits Panel {
         font-size: 13px;
         accessible-role: text;
     }
-    Flickable {
+    vista := Flickable {
         x: 11px;
         y: 42px;
         width: parent.width - 22px;
@@ -391,6 +397,12 @@ component Hecho inherits Panel {
             fila: fila;
             meta-y: fila.lugar * 36px;
         }
+    }
+    Sigue {
+        x: vista.x;
+        y: vista.y + vista.height - self.height;
+        width: vista.width;
+        falta: vista.content-height + vista.content-y - vista.height;
     }
 }
 
@@ -501,12 +513,64 @@ component Pestanas inherits Rectangle {
     }
 }
 
+// Lo que está en proceso, y debajo la nota de la elegida.
+component Curso inherits Rectangle {
+    in property <bool> hay;
+    in property <bool> bloque;
+    in property <bool> baja;
+
+    // En el mismo sitio, no uno debajo del otro.
+    Recibe {
+        llega(id) => { DatosHome.tomar(id); }
+    }
+    VerticalLayout {
+        spacing: 14px;
+        if root.bloque: EnProceso { baja: root.baja; }
+        if root.hay: Pasa {
+            vertical-stretch: 1;
+            cual: DatosHome.elegida;
+            NotaElegida { }
+        }
+        if !root.bloque: Parte { Pregunta { } }
+        if !root.hay: Parte {
+            orden: 1;
+            vertical-stretch: 1;
+            LunaVacia { }
+        }
+    }
+}
+
+// Lo que en una ventana angosta se ve de a uno.
+component Listas inherits VerticalLayout {
+    in property <bool> con-nota;
+    property <string> pestana: DatosHome.pestana == "nota" && !root.con-nota ? "hacer" : DatosHome.pestana;
+
+    spacing: 14px;
+    Pestanas {
+        pestana: root.pestana;
+        con-nota: root.con-nota;
+    }
+    Pasa {
+        vertical-stretch: 1;
+        cual: root.pestana + (root.pestana == "nota" ? DatosHome.elegida : "");
+        lado: DatosHome.viene;
+        if root.pestana == "nota": NotaElegida { }
+        if root.pestana == "hacer": PorHacer { angosta: true; }
+        if root.pestana == "hecho": HorizontalLayout {
+            spacing: 14px;
+            Hecho { horizontal-stretch: 1; }
+            Pomodoros { }
+        }
+    }
+}
+
 export component PantallaHome inherits Pantalla {
     property <bool> hay: DatosHome.ocupadas > 0;
     // El bloque se queda mientras su trama se apaga.
     property <bool> bloque;
     property <bool> baja: root.height < 700px;
-    property <string> pestana: DatosHome.pestana == "nota" && !root.hay ? "hacer" : DatosHome.pestana;
+    // Ancha pero baja: «Tu día» ocupa menos, y lo que iría apilado va lado a lado.
+    property <bool> echada: root.height < 760px && root.width >= 920px;
     // La semana y el campo no caben en una sola fila.
     property <bool> partida: root.angosta || root.width < 960px;
 
@@ -551,7 +615,10 @@ export component PantallaHome inherits Pantalla {
 
     Parte {
         orden: 1;
-        TuDia { angosta: root.angosta; }
+        TuDia {
+            angosta: root.angosta;
+            baja: root.echada;
+        }
     }
 
     if !root.angosta: HorizontalLayout {
@@ -565,26 +632,10 @@ export component PantallaHome inherits Pantalla {
         Parte {
             orden: 3;
             horizontal-stretch: 1;
-            // En el mismo sitio, no uno debajo del otro.
-            Rectangle {
-                Recibe {
-                    llega(id) => { DatosHome.tomar(id); }
-                }
-                VerticalLayout {
-                    spacing: 14px;
-                    if root.bloque: EnProceso { baja: root.baja; }
-                    if root.hay: Pasa {
-                        vertical-stretch: 1;
-                        cual: DatosHome.elegida;
-                        NotaElegida { }
-                    }
-                    if !root.bloque: Parte { Pregunta { } }
-                    if !root.hay: Parte {
-                        orden: 1;
-                        vertical-stretch: 1;
-                        LunaVacia { }
-                    }
-                }
+            Curso {
+                hay: root.hay;
+                bloque: root.bloque;
+                baja: root.baja;
             }
         }
         Parte {
@@ -598,7 +649,23 @@ export component PantallaHome inherits Pantalla {
         }
     }
 
-    if root.angosta: Rectangle {
+    if root.angosta && root.echada: Rectangle {
+        vertical-stretch: 1;
+        Curso {
+            x: 0px;
+            width: (parent.width - 14px) / 2;
+            hay: root.hay;
+            bloque: root.bloque;
+            baja: root.baja;
+        }
+        Listas {
+            x: parent.width - self.width;
+            width: (parent.width - 14px) / 2;
+            height: 100%;
+        }
+    }
+
+    if root.angosta && !root.echada: Rectangle {
         vertical-stretch: 1;
         VerticalLayout {
             spacing: 14px;
@@ -614,21 +681,9 @@ export component PantallaHome inherits Pantalla {
                         if !root.bloque: Parte { Pregunta { angosta: true; } }
                     }
                 }
-            Pestanas {
-                pestana: root.pestana;
-                con-nota: root.hay;
-            }
-            Pasa {
+            Listas {
                 vertical-stretch: 1;
-                cual: root.pestana + (root.pestana == "nota" ? DatosHome.elegida : "");
-                lado: DatosHome.viene;
-                if root.pestana == "nota": NotaElegida { }
-                if root.pestana == "hacer": PorHacer { angosta: true; }
-                if root.pestana == "hecho": HorizontalLayout {
-                    spacing: 14px;
-                    Hecho { horizontal-stretch: 1; }
-                    Pomodoros { }
-                }
+                con-nota: root.hay;
             }
         }
     }

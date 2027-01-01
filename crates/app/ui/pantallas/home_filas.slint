@@ -303,7 +303,9 @@ export component FilaCurso inherits Movil {
                     if (root.elegida && root.a-la-vista) {
                         DatosHome.abrir(root.fila.id);
                     } else {
-                        DatosHome.pestana = "nota";
+                        if (!root.a-la-vista) {
+                            DatosHome.pestana = "nota";
+                        }
                         DatosHome.elegir(root.fila.id);
                     }
                 }
