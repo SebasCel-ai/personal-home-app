@@ -210,7 +210,7 @@ impl Medida {
             dibujar,
             donde,
         });
-        self.peores.sort_by(|a, b| b.paso.cmp(&a.paso));
+        self.peores.sort_by_key(|a| std::cmp::Reverse(a.paso));
         self.peores.truncate(PEORES);
     }
 

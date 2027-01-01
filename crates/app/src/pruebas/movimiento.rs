@@ -275,6 +275,50 @@ fn ctrl_b_abre_y_cierra_el_lateral_menos_al_escribir_una_nota() {
 }
 
 #[test]
+fn la_ficha_nace_de_lo_que_se_toco_y_vuelve_ahi() {
+    let app = App::abrir(1280, |almacen| tareas_en_proceso(almacen, 1));
+    let navegacion = app.ventana.global::<Navegacion>();
+    navegacion.invoke_ir(Seccion::Tareas);
+    app.pasar(Duration::from_secs(1));
+    let id = app
+        .ctx
+        .leer(|almacen, ahora| Ok(almacen.en_proceso(ahora)?[0].id));
+    let id = id.unwrap().to_string();
+    let sin_nada = app.dibujar();
+    let ficha = app.ventana.global::<crate::DatosFicha>();
+    let toque = app.ventana.global::<crate::Toque>();
+    let tareas = app.ventana.global::<crate::DatosTareas>();
+
+    // Abajo a la izquierda, sobre el negro del lateral, donde la ficha se nota.
+    toque.invoke_en(8.0, 600.0, 200.0, 80.0, 12.0);
+    tareas.invoke_abrir(id.as_str().into());
+    cuadros(&app, 3);
+    let cerca = ([20, 200], [620, 670]);
+    // A la derecha de la tarjeta, que se marca mientras está abierta.
+    let lejos = ([910, 1250], [30, 200]);
+    let al_nacer = app.dibujar();
+    let nacio = cambian(&sin_nada, &al_nacer, cerca.0, cerca.1);
+    assert!(nacio > 3000, "{nacio}");
+    assert_eq!(cambian(&sin_nada, &al_nacer, lejos.0, lejos.1), 0);
+    app.pasar(Duration::from_secs(1));
+    let abierta = app.dibujar();
+    assert_eq!(cambian(&sin_nada, &abierta, cerca.0, cerca.1), 0);
+    let llego = cambian(&sin_nada, &abierta, lejos.0, lejos.1);
+    assert!(llego > 3000, "{llego}");
+
+    ficha.invoke_cerrar();
+    let vuelve = (0..30).map(|_| {
+        cuadros(&app, 1);
+        cambian(&sin_nada, &app.dibujar(), cerca.0, cerca.1)
+    });
+    let vuelve = vuelve.max().unwrap();
+    assert!(vuelve > 3000, "{vuelve}");
+    app.pasar(Duration::from_secs(1));
+    assert!(!ficha.get_presente());
+    assert_eq!(cambian(&sin_nada, &app.dibujar(), cerca.0, cerca.1), 0);
+}
+
+#[test]
 fn una_carpeta_se_abre_fila_por_fila_y_se_cierra_sin_dejar_nada() {
     let app = App::abrir(1280, |almacen| {
         let ahora = reloj::ahora();
