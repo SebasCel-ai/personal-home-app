@@ -154,6 +154,10 @@ pub fn sobra(tramos: &[Tramo], ancho: f32, corrido: f32) -> f32 {
     (fin + corrido - ancho).max(0.0)
 }
 
+/// Lo que ocupa, al pie de un día de la semana, el botón de agregar: 3 de aire,
+/// 28 de alto y 7 hasta el borde.
+const AGREGAR: f32 = 38.0;
+
 /// Lo que ocupa, en un día de la semana, el botón que dice cuántas no se ven.
 pub const FALTAN: f32 = 29.0;
 
@@ -208,7 +212,7 @@ pub fn semana(
             entre: 5.0,
             contenido: 0.0,
         };
-        tramo.llenar(altos, alto - 46.0);
+        tramo.llenar(altos, alto - AGREGAR);
         tramo
     });
     std::iter::once(sin_fecha).chain(dias).collect()
@@ -356,7 +360,7 @@ mod pruebas {
                 .filter(|(y, alto)| y + alto > tramo.tope && *y < tramo.fondo)
                 .count();
             assert_eq!((enteras, faltan), (tocan, 6 - enteras), "con {pide}");
-            assert!(enteras > 1 && tramo.fondo <= 400.0 - 46.0 - FALTAN);
+            assert!(enteras > 1 && tramo.fondo <= 400.0 - AGREGAR - FALTAN);
         }
         // Desplazada del todo se ve la última.
         let tramo = &mut armar()[1];

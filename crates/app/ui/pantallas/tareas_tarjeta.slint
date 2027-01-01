@@ -396,8 +396,10 @@ export component BarraTarea inherits CuerpoBarra {
 // Crea una tarea ahí mismo.
 export component Agregar inherits Suma {
     in property <string> columna;
+    // Se repite en cada día: dice lo que hace al tocarlo.
+    in property <bool> corto;
 
-    pista: "+ Agregar";
+    pista: root.corto && !root.escribiendo ? "+" : "+ Agregar";
     cancelado => { DatosTareas.escapar(); }
     init => { self.texto = DatosTablero.escrito(root.columna); }
     cambiado(texto) => { DatosTablero.escribir(root.columna, texto); }

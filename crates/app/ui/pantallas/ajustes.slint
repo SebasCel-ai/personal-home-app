@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Cabecera, Chico, Consejo, Grupo, Mono, Panel, Pantalla, Pasa, Primario, Suma, Texto } from "../componentes.slint";
+import { Cabecera, Chico, Consejo, Grupo, Mono, Panel, Pantalla, Pasa, Primario, Sigue, Suma, Texto } from "../componentes.slint";
 import { ZonaVentana } from "../marco.slint";
 import { DatosAjustes, SitioAjustes } from "ajustes_datos.slint";
 import { OpcionJusta, Paso } from "rutinas_campos.slint";
@@ -384,6 +384,11 @@ export component PantallaAjustes inherits Rectangle {
                     y: root.angosta ? bloqueo.height + 10px : 0px;
                     width: root.angosta ? hoja.width : hoja.width - hoja.primero - 10px;
                     angosta: root.angosta;
+                }
+                Sigue {
+                    y: hoja.visible-height - self.height - hoja.content-y;
+                    fondo: Tema.fondo;
+                    falta: hoja.content-height + hoja.content-y - hoja.visible-height;
                 }
             }
         }

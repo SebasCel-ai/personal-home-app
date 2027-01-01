@@ -505,6 +505,14 @@ fn una_columna_larga_se_desplaza_con_la_rueda() {
     assert_eq!(tarjeta(&app, &primera.titulo).y, primera.y - 60.0);
     app.evento(rueda(500.0));
     assert_eq!(tarjeta(&app, &primera.titulo).y, primera.y);
+    // El pie se desvanece mientras quede algo debajo, y al final no tapa nada.
+    let sigue = || {
+        let columnas = app.ventana.global::<DatosTablero>().get_columnas();
+        columnas.row_data(0).unwrap().sigue
+    };
+    assert!(sigue() > 0.0);
+    app.evento(rueda(-9000.0));
+    assert_eq!(sigue(), 0.0);
     assert_eq!(elementos(&app).len(), 20);
 }
 

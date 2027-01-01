@@ -1,6 +1,6 @@
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Boton, BotonMas, Chico, Grupo, Menu, Mono, Opcion, OpcionMenu, Panel, Pantalla, Parte, Pasa, Pulsable, Texto, Titulo } from "../componentes.slint";
+import { Boton, BotonMas, Chico, Grupo, Menu, Mono, Opcion, OpcionMenu, Panel, Pantalla, Parte, Pasa, Pulsable, Sigue, Texto, Titulo } from "../componentes.slint";
 import { Arrastre } from "../arrastre.slint";
 import { ColumnaTareas, DatosTablero, DatosTareas } from "tareas_datos.slint";
 import { Flecha } from "tareas_selector.slint";
@@ -304,6 +304,12 @@ component TableroTareas inherits Rectangle {
     for tarjeta[i] in DatosTablero.tarjetas: TarjetaTarea {
         tarjeta: tarjeta;
         orden: i;
+    }
+    for columna in DatosTablero.columnas: Sigue {
+        x: columna.x + 12px;
+        y: columna.agregar-y - 4px - self.height;
+        width: columna.ancho - 24px;
+        falta: columna.sigue;
     }
 }
 

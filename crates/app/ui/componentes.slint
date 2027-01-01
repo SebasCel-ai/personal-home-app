@@ -118,22 +118,28 @@ export component Pulsable inherits TouchArea {
 export component Boton inherits Pulsable {
     // Falso si se repite en cada fila: toma cuerpo al llegar a él.
     in property <bool> cuerpo: true;
+    // Para agregar algo a una lista: pesa menos que lo que ya está en ella.
+    in property <bool> callado;
     // Su menú está abierto.
     in property <bool> abierto;
     out property <color> tinta: !root.activo ? Tema.tinta-apagada
         : root.encima || root.abierto ? Tema.texto-fuerte
+        : root.en-voz-baja ? Tema.texto-suave
         : root.cuerpo ? Tema.tinta-boton : Tema.texto-suave;
+    property <bool> en-voz-baja: root.callado && !root.encima && !root.enfocado;
     property <bool> se-ve: root.cuerpo || root.encima || root.enfocado || root.abierto;
 
     border-width: 1px;
     border-color: !root.se-ve ? transparent
         : !root.activo ? Tema.borde-apagado
         : root.abierto ? Tema.borde-luz
-        : root.encima ? Tema.borde-encima : Tema.borde-boton;
+        : root.encima ? Tema.borde-encima
+        : root.en-voz-baja ? Tema.borde-zona : Tema.borde-boton;
     background: !root.se-ve ? transparent
         : !root.activo ? Tema.boton-apagado
         : root.apretado ? Tema.boton-apretado
-        : root.encima ? Tema.boton-encima : Tema.boton;
+        : root.encima ? Tema.boton-encima
+        : root.en-voz-baja ? Tema.boton-callado : Tema.boton;
     animate background, border-color { duration: Movimiento.rapido; }
 }
 
@@ -710,9 +716,9 @@ export component Suma inherits Rectangle {
     border-radius: 8px;
     border-width: campo.enfocado ? 2px : 1px;
     border-color: campo.enfocado ? Tema.foco : root.escribiendo ? Tema.borde-campo
-        : toque.has-hover ? Tema.borde-encima : Tema.borde-boton;
+        : toque.has-hover ? Tema.borde-encima : Tema.borde-zona;
     background: root.escribiendo ? Tema.campo : toque.pressed ? Tema.boton-apretado
-        : toque.has-hover ? Tema.boton-encima : Tema.boton;
+        : toque.has-hover ? Tema.boton : Tema.boton-callado;
     animate background, border-color { duration: Movimiento.rapido; }
 
     campo := Campo {
@@ -723,7 +729,7 @@ export component Suma inherits Rectangle {
         pista: root.pista;
         nombre: root.nombre;
         letra: root.letra;
-        tinta-pista: self.enfocado ? Tema.pista : toque.has-hover ? Tema.texto-fuerte : Tema.tinta-boton;
+        tinta-pista: self.enfocado ? Tema.pista : toque.has-hover ? Tema.texto-fuerte : Tema.texto-suave;
         cambiado(texto) => { root.cambiado(texto); }
         aceptado(texto) => { root.aceptado(texto); }
         cancelado => { root.cancelado(); }
@@ -940,6 +946,18 @@ export component Menu inherits Rectangle {
 // Dónde va cada cosa
 
 // El recuadro de cada parte de una pantalla.
+// Al pie de lo que se desplaza: lo que sigue se desvanece. Al llegar al final no tapa nada.
+export component Sigue inherits Rectangle {
+    // Lo que queda por ver debajo.
+    in property <length> falta;
+    in property <color> fondo: Tema.panel;
+    property <float> cubre: clamp(root.falta / root.height, 0, 1);
+
+    height: 24px;
+    visible: root.falta > 0.5px;
+    background: @linear-gradient(180deg, root.fondo.with-alpha(0) 0%, root.fondo.with-alpha(root.cubre) 100%);
+}
+
 export component Panel inherits Rectangle {
     border-width: 1px;
     border-color: Tema.borde-panel;
@@ -1012,13 +1030,14 @@ export component ConIcono inherits Boton {
 // La papelera. Va separada de lo demás, y con su verbo si cabe.
 export component Borrar inherits Boton {
     in property <bool> con-verbo: true;
+    in property <length> lado: 28px;
 
-    height: 28px;
-    width: root.con-verbo ? verbo.preferred-width + 41px : 28px;
-    radio: 14px;
-    border-radius: 14px;
+    height: root.lado;
+    width: root.con-verbo ? verbo.preferred-width + 41px : root.lado;
+    radio: root.lado / 2;
+    border-radius: root.lado / 2;
     Icono {
-        x: root.con-verbo ? 11px : 7px;
+        x: root.con-verbo ? 11px : (root.lado - self.width) / 2;
         width: 14px;
         caja-ancho: 14;
         grosor: 1.3;

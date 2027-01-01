@@ -47,6 +47,8 @@ slint::slint! {
         ];
         // Tinta y fondo que solo van juntos, uno detrás del otro.
         out property <[Tono]> parejas: [
+            { nombre: "texto-suave", color: Tema.texto-suave },
+            { nombre: "boton-callado", color: Tema.boton-callado },
             { nombre: "tinta-apagada", color: Tema.tinta-apagada },
             { nombre: "boton-apagado", color: Tema.boton-apagado },
             { nombre: "tinta-apagada", color: Tema.tinta-apagada },

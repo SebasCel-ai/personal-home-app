@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Borrar, Boton, BotonMas, Cabecera, Campo, Chico, Consejo, Marca, Mono, Panel, Pantalla, Pulsable, Suma, Texto } from "../componentes.slint";
+import { Borrar, Boton, BotonMas, Cabecera, Campo, Chico, Consejo, Marca, Mono, Panel, Pantalla, Pulsable, Sigue, Suma, Texto } from "../componentes.slint";
 import { ZonaVentana } from "../marco.slint";
 import { Brota } from "../vidrio.slint";
 import { Navegacion, Seccion } from "../navegacion.slint";
@@ -121,7 +121,7 @@ component ListaProyectos inherits Rectangle {
     accessible-role: groupbox;
     accessible-label: "Lista de proyectos";
 
-    ScrollView {
+    rollo := ScrollView {
         vertical-scrollbar-policy: always-off;
         horizontal-scrollbar-policy: always-off;
         content-width: self.visible-width;
@@ -157,6 +157,11 @@ component ListaProyectos inherits Rectangle {
             caja: caja;
             pulsado => { DatosProyectos.abrir(caja.id); }
         }
+    }
+    Sigue {
+        y: parent.height - self.height;
+        fondo: Tema.fondo;
+        falta: rollo.content-height + rollo.content-y - rollo.visible-height;
     }
 }
 
@@ -413,7 +418,7 @@ component PaginaProyecto inherits Panel {
         height: root.alto;
         background: Tema.borde-panel;
     }
-    ScrollView {
+    lista-tareas := ScrollView {
         x: 41px;
         y: root.arriba;
         width: root.ancho-tareas;
@@ -459,7 +464,14 @@ component PaginaProyecto inherits Panel {
         }
     }
 
-    ScrollView {
+    Sigue {
+        x: lista-tareas.x;
+        y: lista-tareas.y + lista-tareas.height - self.height;
+        width: lista-tareas.width;
+        falta: lista-tareas.content-height + lista-tareas.content-y - lista-tareas.visible-height;
+    }
+
+    lista-notas := ScrollView {
         x: 41px + root.ancho-tareas + 36px;
         y: root.arriba;
         width: root.ancho - root.ancho-tareas - 36px;
@@ -492,6 +504,7 @@ component PaginaProyecto inherits Panel {
                 radio: 8px;
                 border-radius: 8px;
                 nombre: "+ Nota";
+                callado: true;
                 pulsado => { DatosProyectos.crear-nota(); }
                 Texto {
                     x: 13px;
@@ -504,6 +517,12 @@ component PaginaProyecto inherits Panel {
                 }
             }
         }
+    }
+    Sigue {
+        x: lista-notas.x;
+        y: lista-notas.y + lista-notas.height - self.height;
+        width: lista-notas.width;
+        falta: lista-notas.content-height + lista-notas.content-y - lista-notas.visible-height;
     }
 }
 

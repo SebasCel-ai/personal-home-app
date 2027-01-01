@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Boton, Campo, Chico, ConIcono, Etiqueta, Marca, Menu, Mono, Primario, Pulsable, Suma, Texto } from "../componentes.slint";
+import { Boton, Campo, Chico, ConIcono, Etiqueta, Marca, Menu, Mono, Primario, Pulsable, Sigue, Suma, Texto } from "../componentes.slint";
 import { DatosFicha, DatosSelector, DatosTareas, SubtareaFicha } from "tareas_datos.slint";
 import { Brota, Origen } from "../vidrio.slint";
 import { Flecha, Fuera, GloboSelector, PuntosFriccion, Selectores } from "tareas_selector.slint";
@@ -399,6 +399,11 @@ export component FichaTarea inherits Rectangle {
                                 }
                             }
                         }
+                    }
+                    Sigue {
+                        y: zona.visible-height - self.height - zona.content-y;
+                        fondo: Tema.ventana;
+                        falta: zona.content-height + zona.content-y - zona.visible-height;
                     }
                 }
                 HorizontalLayout {

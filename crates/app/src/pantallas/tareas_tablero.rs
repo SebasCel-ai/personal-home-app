@@ -370,6 +370,7 @@ impl Tablero {
                 x: tramo.caja.x,
                 ancho: tramo.caja.ancho,
                 agregar_y: tramo.fondo + 4.0,
+                sigue: tramo.desborda() - desplazo,
                 rutinas: ModelRc::from(i.rutinas[n % LISTAS].clone()),
                 ..ColumnaTareas::default()
             });

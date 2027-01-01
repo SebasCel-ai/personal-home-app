@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Boton, Campo, Chico, Consejo, Mono, Panel, Pulsable, Texto } from "../componentes.slint";
+import { Boton, Campo, Chico, Consejo, Mono, Panel, Pulsable, Sigue, Texto } from "../componentes.slint";
 import { Navegacion, Seccion } from "../navegacion.slint";
 import { DatosNotas, FilaNotas, HalladaNotas, PideNotas, QueFilaNotas } from "notas_datos.slint";
 
@@ -590,6 +590,14 @@ export component ListaNotas inherits Panel {
                 suelta: true;
             }
         }
+    }
+    Sigue {
+        x: rollo.x;
+        y: rollo.y + rollo.height - self.height;
+        width: rollo.width;
+        border-bottom-left-radius: 13px;
+        border-bottom-right-radius: 13px;
+        falta: rollo.content-height + rollo.content-y - rollo.visible-height;
     }
 }
 

@@ -1,5 +1,5 @@
 import { Movimiento, Tema } from "../tema.slint";
-import { Mono, Panel, Pulsable, Texto } from "../componentes.slint";
+import { Mono, Panel, Pulsable, Sigue, Texto } from "../componentes.slint";
 import { DatosTablero, DatosTareas, DiaTareas, ColumnaTareas, RutinaTareas } from "tareas_datos.slint";
 import { Agregar, BarraTarea, Faltan, TarjetaTarea } from "tareas_tarjeta.slint";
 
@@ -111,6 +111,8 @@ component ColumnaDia inherits Rectangle {
         x: 5px;
         y: root.columna.agregar-y;
         width: parent.width - 11px;
+        height: 28px;
+        corto: !root.columna.hoy;
         columna: root.columna.clave;
         nombre: "Agregar en " + root.columna.largo;
         animate y { duration: DatosTablero.quieto ? 0ms : Movimiento.medio; easing: Movimiento.curva; }
@@ -150,6 +152,17 @@ export component SemanaTareas inherits Rectangle {
     for tarjeta[i] in DatosTablero.tarjetas: TarjetaTarea {
         tarjeta: tarjeta;
         orden: i;
+    }
+    // En los días no hace falta: ahí ninguna tarjeta queda cortada.
+    for columna[i] in DatosTablero.columnas: Rectangle {
+        if i == 0: Sigue {
+            x: 1px;
+            y: parent.height - 1px - self.height;
+            width: 176px;
+            border-bottom-left-radius: 13px;
+            border-bottom-right-radius: 13px;
+            falta: columna.sigue;
+        }
     }
     for barra in DatosTablero.barras: BarraTarea {
         x: barra.x;
@@ -244,11 +257,13 @@ component FilaAgenda inherits Rectangle {
                 barra: tarea;
             }
             if root.dia.dia != "": Agregar {
+                property <length> ancho: root.dia.hoy ? 90px : 34px;
                 height: 26px;
-                preferred-width: 90px;
-                min-width: 90px;
+                corto: !root.dia.hoy;
+                preferred-width: self.escribiendo ? 90px : self.ancho;
+                min-width: self.preferred-width;
                 // Ancho solo mientras se escribe.
-                max-width: self.escribiendo ? caja.width : 90px;
+                max-width: self.escribiendo ? caja.width : self.ancho;
                 horizontal-stretch: 1;
                 columna: root.dia.dia;
                 nombre: "Agregar en " + root.dia.largo;
@@ -263,12 +278,20 @@ export component AgendaTareas inherits Panel {
     accessible-role: groupbox;
     accessible-label: "Semana";
 
-    VerticalLayout {
+    filas := VerticalLayout {
         x: 1px;
         y: 1px - DatosTablero.desplazo;
         width: parent.width - 2px;
         height: self.preferred-height;
         for dia[i] in DatosTablero.dias: FilaAgenda { dia: dia; numero: i; }
+    }
+    Sigue {
+        x: 1px;
+        y: parent.height - 1px - self.height;
+        width: parent.width - 2px;
+        border-bottom-left-radius: 13px;
+        border-bottom-right-radius: 13px;
+        falta: filas.y + filas.height - (parent.height - 1px);
     }
 }
 

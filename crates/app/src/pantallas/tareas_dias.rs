@@ -47,6 +47,7 @@ impl Tablero {
         }
         let mut columnas = vec![ColumnaTareas {
             clave: SIN_FECHA.into(),
+            sigue: tramos[0].desborda() - desplazo,
             rutinas: ModelRc::from(i.rutinas[7].clone()),
             ..ColumnaTareas::default()
         }];

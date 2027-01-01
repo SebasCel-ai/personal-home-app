@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Movimiento, Tema } from "../tema.slint";
 import { Icono, Iconos } from "../iconos.slint";
-import { Chico, Etiqueta, Marca, Mono, Pulsable, Suma, Texto } from "../componentes.slint";
+import { Chico, Etiqueta, Marca, Mono, Pulsable, Sigue, Suma, Texto } from "../componentes.slint";
 import { DatosTareas } from "tareas_datos.slint";
 import { PuntosFriccion } from "tareas_selector.slint";
 import { DatosNotas, PideNotas, SubtareaNotas } from "notas_datos.slint";
@@ -200,5 +200,12 @@ export component PieSubtareas inherits Rectangle {
                 }
             }
         }
+    }
+    if root.abre >= 1: Sigue {
+        x: lista.x;
+        y: lista.y + lista.height - self.height;
+        width: lista.width;
+        fondo: Tema.zona;
+        falta: lista.content-height + lista.content-y - lista.visible-height;
     }
 }
