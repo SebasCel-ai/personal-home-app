@@ -56,7 +56,7 @@ Negro puro, luna azul y poco texto. Geist para leer, JetBrains Mono para número
 - Lo que se toca tiene cuerpo: fondo, borde y otro tono al pasar, al apretar y con el teclado. No lo llevan los títulos, las cuentas, las fechas, las filas ni las celdas. Un ícono que se repite en cada fila lo toma al llegar a él.
 - Una sola cosa blanca principal por pantalla. Lo elegido también es blanco, dentro de su grupo.
 - Lo que borra va separado, con papelera y verbo, sin rojo. El rojo es solo de lo que quedó de ayer.
-- Las opciones que se excluyen comparten un fondo. «+ Agregar», «+ Subtarea» y los parecidos son botones que se vuelven campo al tocarlos.
+- Las opciones que se excluyen comparten un fondo. «+ Agregar», «+ Subtarea» y los parecidos son botones que se vuelven campo al tocarlos, y nunca son más claros que lo que se agrega. En la semana son solo «+», salvo hoy.
 - La trama de cuadritos significa solo «esto está en curso»: en Home dice cuánto va la tarea elegida, y en el pomodoro cuánto tiempo ha pasado. El texto nunca va sobre sus tonos claros.
 - Todo texto se lee con un contraste de 4,5:1.
 
