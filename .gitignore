@@ -3,3 +3,9 @@ target
 .env*
 *.db
 *.db-*
+
+# Archivos de agentes
+.claude/
+.codex/
+AGENTS.md
+CLAUDE.md
