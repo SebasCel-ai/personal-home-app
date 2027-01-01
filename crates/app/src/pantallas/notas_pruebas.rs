@@ -428,7 +428,7 @@ fn borrar_deja_la_hoja_vacia_y_se_deshace() {
         nota(a, "Una", None);
         nota(a, "Otra", None);
     });
-    tocar(&app, (1132.0, 123.0));
+    tocar(&app, (1113.0, 123.0));
     assert_eq!(lista(&app), ["Otra"]);
     assert_eq!(datos(&app).get_abierta(), "");
     assert_eq!(aviso(&app), "Se borró");

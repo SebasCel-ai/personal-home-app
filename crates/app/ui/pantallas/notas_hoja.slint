@@ -431,9 +431,10 @@ export component HojaNota inherits Panel {
                 VerticalLayout {
                     alignment: center;
                     // Lo que borra va aparte.
-                    padding-right: 8px;
-                    quitar := Borrar {
-                        con-verbo: !root.angosta;
+                    padding-right: 14px;
+                    Borrar {
+                        con-verbo: false;
+                        lado: 34px;
                         nombre: "Borrar nota";
                         pulsado => { DatosNotas.borrar(); }
                     }
