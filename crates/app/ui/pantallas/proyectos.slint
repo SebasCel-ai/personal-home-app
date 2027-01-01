@@ -152,6 +152,8 @@ component ListaProyectos inherits Rectangle {
             x: self.columna * (root.ancho + 10px);
             y: self.fila * 186px + 20px * (1 - self.llega);
             opacity: min(1, self.llega);
+            // Mientras entra es una sola imagen: apagar cada pieza aparte cuesta mucho.
+            cache-rendering-hint: self.llega < 1;
             width: root.ancho;
             height: 176px;
             caja: caja;
